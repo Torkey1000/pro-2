@@ -57,7 +57,7 @@ export function CashFlowChart() {
       if (error) throw error;
       
       // Process data to group by date and separate income/expenses
-      const processedData = data.reduce((acc: any[], entry: any) => {
+      const processedData = data.reduce<{ date: string; income: number; expense: number; net: number }[]>((acc, entry) => {
         const date = entry.transaction_date;
         const existingEntry = acc.find(item => item.date === date);
         

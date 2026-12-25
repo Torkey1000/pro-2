@@ -4,14 +4,14 @@ import { useLocation } from "react-router-dom";
 import { DesktopNav } from "./navigation/DesktopNav";
 import { MobileNav } from "./navigation/MobileNav";
 import { getNavigationMenu } from "@/data/navigationMenu";
-import { MenuItem } from "@/types/navigation";
+import type { MenuItem, NavUser } from "@/types/navigation";
 
 export function AppNavigation() {
   const [isMounted, setIsMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const location = useLocation();
   const [pathname, setPathname] = useState("/");
-  const [user, setUser] = useState<any>(null); // Simplified user state
+  const [user, setUser] = useState<NavUser | null>(null); // Simplified user state
   const [groupedMenuItems, setGroupedMenuItems] = useState<Record<string, MenuItem[]>>({});
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
 

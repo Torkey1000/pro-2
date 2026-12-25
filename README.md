@@ -1,71 +1,55 @@
-# Welcome to your Lovable project
+# pro-2 — نظام إدارة الشركات المتكامل
 
-**معد الملف**: تركي هليل السفياني
+نظام عربي لإدارة الشركات والمنشآت، مبني بـ React وTypeScript وVite وTailwind CSS وshadcn-ui، مع Supabase لقاعدة البيانات والمصادقة والتخزين.
 
-## Project info
+## الوحدات
 
-**URL**: https://lovable.dev/projects/6be26ce4-4d9f-4a6e-a12d-647d6df58d7a
+- لوحة معلومات ومؤشرات مالية وتشغيلية
+- بيانات الشركة والشركاء ورأس المال
+- العملاء والمشاريع
+- الموارد البشرية والرواتب
+- المحاسبة والقيود والمالية
+- المستندات والتنبيهات
+- حساب الزكاة
+- الإعدادات
 
-## How can I edit this code?
+## التشغيل محلياً
 
-There are several ways of editing your application.
-
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/6be26ce4-4d9f-4a6e-a12d-647d6df58d7a) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+المتطلبات: Node.js وnpm، ومشروع Supabase مهيأ بالجداول والسياسات المناسبة.
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
+npm install
+cp .env.example .env
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+ضع في `.env` قيم مشروعك:
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+```env
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your-publishable-anon-key
+```
 
-**Use GitHub Codespaces**
+> المفتاح القابل للنشر (publishable/anon) مخصص للواجهة الأمامية، لكن أمان البيانات يعتمد على تفعيل Row Level Security وكتابة سياسات صحيحة في Supabase. لا تضع مفتاح `service_role` في الواجهة أو في هذا المستودع أبداً.
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## الأوامر
 
-## What technologies are used for this project?
+```sh
+npm run dev      # خادم التطوير
+npm run build    # بناء الإنتاج
+npm run preview  # معاينة بناء الإنتاج
+npm run lint     # فحص جودة الكود
+```
 
-This project is built with .
+## بنية المشروع
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+- `src/pages/` صفحات الوحدات الرئيسية
+- `src/components/` المكونات المشتركة ومكونات الوحدات
+- `src/hooks/` خطافات البيانات والحالة
+- `src/integrations/supabase/` عميل Supabase الموحد وأنواع قاعدة البيانات
+- `src/types/` الأنواع المشتركة
+- `src/utils/` أدوات مساعدة
 
-## How can I deploy this project?
+## ملاحظة
 
-Simply open [Lovable](https://lovable.dev/projects/6be26ce4-4d9f-4a6e-a12d-647d6df58d7a) and click on Share -> Publish.
-
-## I want to use a custom domain - is that possible?
-
-We don't support custom domains (yet). If you want to deploy your project under your own domain then we recommend using Netlify. Visit our docs for more details: [Custom domains](https://docs.lovable.dev/tips-tricks/custom-domain/)
+هذا المشروع قيد التهيئة والمراجعة. لا تُدخل بيانات حقيقية قبل اكتمال مراجعة الصلاحيات وسياسات RLS واختبار الوحدات على بيانات تجريبية.

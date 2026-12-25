@@ -1,7 +1,7 @@
 
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
+import autoTable from 'jspdf-autotable';
 import { saveAs } from 'file-saver';
 import Papa from 'papaparse';
 import { supabase } from "@/integrations/supabase/client";
@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
  * @param file ملف Excel المراد تحويله
  * @returns وعد يحتوي على البيانات المحولة
  */
-export const excelToJson = (file: File): Promise<any[]> => {
+export const excelToJson = (file: File): Promise<Record<string, unknown>[]> => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     
@@ -21,7 +21,7 @@ export const excelToJson = (file: File): Promise<any[]> => {
         const workbook = XLSX.read(data, { type: 'binary' });
         const sheetName = workbook.SheetNames[0];
         const sheet = workbook.Sheets[sheetName];
-        const jsonData = XLSX.utils.sheet_to_json(sheet);
+        const jsonData = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
         resolve(jsonData);
       } catch (error) {
         reject(error);
@@ -38,9 +38,9 @@ export const excelToJson = (file: File): Promise<any[]> => {
  * @param file ملف CSV المراد تحويله
  * @returns وعد يحتوي على البيانات المحولة
  */
-export const csvToJson = (file: File): Promise<any[]> => {
+export const csvToJson = (file: File): Promise<Record<string, unknown>[]> => {
   return new Promise((resolve, reject) => {
-    Papa.parse(file, {
+    Papa.parse<Record<string, unknown>>(file, {
       header: true,
       complete: (results) => {
         resolve(results.data);
@@ -58,7 +58,7 @@ export const csvToJson = (file: File): Promise<any[]> => {
  * @param filename اسم الملف
  * @param sheetName اسم ورقة العمل
  */
-export const jsonToExcel = (data: any[], filename: string, sheetName: string = "Sheet1"): void => {
+export const jsonToExcel = (data: Record<string, unknown>[], filename: string, sheetName: string = "Sheet1"): void => {
   try {
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
@@ -75,7 +75,7 @@ export const jsonToExcel = (data: any[], filename: string, sheetName: string = "
  * @param data البيانات المراد تحويلها
  * @param filename اسم الملف
  */
-export const jsonToCsv = (data: any[], filename: string): void => {
+export const jsonToCsv = (data: Record<string, unknown>[], filename: string): void => {
   try {
     const csv = Papa.unparse(data);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -94,7 +94,7 @@ export const jsonToCsv = (data: any[], filename: string): void => {
  * @param isRTL توجيه النص من اليمين إلى اليسار
  */
 export const jsonToPdf = (
-  data: any[], 
+  data: Record<string, unknown>[], 
   filename: string, 
   columns: string[], 
   title: string = "",
@@ -115,10 +115,13 @@ export const jsonToPdf = (
     }
     
     // تحويل البيانات إلى صفوف
-    const rows = data.map(item => columns.map(col => item[col]));
+    const rows = data.map(item => columns.map(col => {
+      const value = item[col];
+      return typeof value === "string" || typeof value === "number" ? value : value == null ? "" : String(value);
+    }));
     
     // إنشاء الجدول
-    (doc as any).autoTable({
+    autoTable(doc, {
       head: [columns],
       body: rows,
       theme: 'striped',

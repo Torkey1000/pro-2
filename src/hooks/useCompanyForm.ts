@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { CompanyInfo } from "@/types/database";
+import type { Address, CompanyInfo, JsonValue } from "@/types/database";
 import useAutoSave from "@/hooks/useAutoSave";
 
 export const useCompanyForm = () => {
@@ -49,8 +49,8 @@ export const useCompanyForm = () => {
             nitaqat_activity: data.nitaqat_activity || '',
             economic_activity: data.economic_activity || '',
             tax_number: data.tax_number || '',
-            address: typeof data.address === 'object' ? data.address as Record<string, any> : { street: '', city: '', postal_code: '' },
-            metadata: data.metadata as Record<string, any> || {},
+            address: data.address && typeof data.address === 'object' && !Array.isArray(data.address) ? data.address as Address : { street: '', city: '', postal_code: '' },
+            metadata: data.metadata && typeof data.metadata === 'object' && !Array.isArray(data.metadata) ? data.metadata as Record<string, JsonValue> : {},
             license_expiry_date: data.license_expiry_date || '',
             created_at: data.created_at
           };
@@ -81,7 +81,7 @@ export const useCompanyForm = () => {
       setFormData(prev => ({
         ...prev,
         address: {
-          ...(prev.address as Record<string, any>),
+          ...(typeof prev.address === "object" ? prev.address : {}),
           [addressField]: value
         }
       }));
@@ -104,7 +104,7 @@ export const useCompanyForm = () => {
     setFormData(prev => ({
       ...prev,
       metadata: {
-        ...((prev.metadata as any) || {}),
+        ...(prev.metadata || {}),
         logo_url: logoUrl
       }
     }));

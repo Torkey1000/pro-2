@@ -25,14 +25,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
-import { MenuItem } from "@/types/navigation";
+import type { MenuItem, NavUser } from "@/types/navigation";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 interface MobileNavProps {
   menuItems: MenuItem[];
   isActive: (href: string) => boolean;
-  user: any;
+  user: NavUser | null;
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
 }

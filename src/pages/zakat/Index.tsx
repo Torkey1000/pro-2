@@ -9,6 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
+
+type ZakatCalculation = Database["public"]["Tables"]["zakat_calculations"]["Row"];
 import { useToast } from "@/hooks/useToast";
 import { 
   Table, 
@@ -133,7 +136,7 @@ export default function ZakatPage() {
       setAnnualProfits("");
       setLoading(false);
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       toast({
         title: "حدث خطأ",
         description: error.message || "لم نتمكن من حساب الزكاة. الرجاء المحاولة مرة أخرى.",
@@ -167,7 +170,7 @@ export default function ZakatPage() {
         description: "تم تحديث حالة دفع الزكاة بنجاح",
       });
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       toast({
         title: "حدث خطأ",
         description: error.message || "لم نتمكن من تحديث الحالة. الرجاء المحاولة مرة أخرى.",
@@ -203,7 +206,7 @@ export default function ZakatPage() {
   };
 
   // تنزيل تقرير الزكاة كملف نصي
-  const handleDownloadReport = (item: any) => {
+  const handleDownloadReport = (item: ZakatCalculation) => {
     const reportContent = `
 تقرير حساب الزكاة والضريبة
 ===============================

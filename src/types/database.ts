@@ -1,6 +1,8 @@
 
 // Add additional types to the existing file
 
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
 export interface FinancialSummaryType {
   total_income: number;
   total_expenses: number;
@@ -42,7 +44,7 @@ export interface Address {
   street?: string;
   city?: string;
   postal_code?: string;
-  [key: string]: any;
+  [key: string]: JsonValue | undefined;
 }
 
 export interface CompanyInfoRecord {
@@ -60,12 +62,12 @@ export interface CompanyInfoRecord {
   economic_activity: string;
   tax_number: string;
   address: string | Address;
-  metadata: Record<string, any>;
+  metadata: Record<string, JsonValue>;
   license_expiry_date: string;
   created_at: string;
 }
 
-export interface CompanyInfo extends CompanyInfoRecord {}
+export type CompanyInfo = CompanyInfoRecord;
 
 export interface Document {
   id: string;
@@ -122,5 +124,5 @@ export interface CompanyPartnerData {
   };
   created_at: string;
   updated_at: string;
-  documents: Record<string, any>[];
+  documents: Record<string, JsonValue>[];
 }

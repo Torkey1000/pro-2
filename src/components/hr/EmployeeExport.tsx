@@ -9,10 +9,13 @@ import autoTable from "jspdf-autotable";
 import Papa from "papaparse";
 import { useToast } from "@/hooks/use-toast";
 import { formatDate, formatSalary } from "@/utils/formatters";
+import type { Database } from "@/integrations/supabase/types";
+
+type EmployeeRow = Database["public"]["Tables"]["employees"]["Row"];
 
 interface EmployeeExportProps {
-  employees: any[];
-  filteredEmployees: any[];
+  employees: EmployeeRow[];
+  filteredEmployees: EmployeeRow[];
 }
 
 const EmployeeExport: React.FC<EmployeeExportProps> = ({ employees, filteredEmployees }) => {

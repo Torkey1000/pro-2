@@ -48,7 +48,7 @@ export function CompanyInfoForm() {
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="md:col-span-2">
             <CompanyLogoUpload 
-              initialLogoUrl={(formData?.metadata as any)?.logo_url} 
+              initialLogoUrl={typeof formData?.metadata?.logo_url === 'string' ? formData.metadata.logo_url : undefined} 
               onLogoChange={handleLogoChange}
             />
           </div>

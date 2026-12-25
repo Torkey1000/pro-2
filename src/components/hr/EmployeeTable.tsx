@@ -2,13 +2,16 @@
 import React from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatSalary } from "@/utils/formatters";
+import type { Database } from "@/integrations/supabase/types";
+
+type EmployeeRow = Database["public"]["Tables"]["employees"]["Row"];
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Eye, Pencil, Trash, AlertCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 interface EmployeeTableProps {
-  employees: any[];
+  employees: EmployeeRow[];
   onDelete?: (id: string) => Promise<boolean>;
 }
 

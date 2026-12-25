@@ -7,29 +7,29 @@ interface CompanyPartnerRecord {
   partner_type?: string;
   ownership_percentage?: number;
   share_value?: number;
-  contact_info?: any;
-  documents?: any;
+  contact_info?: unknown;
+  documents?: unknown;
   created_at: string;
   updated_at?: string;
 }
 
 export const transformPartnerData = (item: CompanyPartnerRecord): Partner => {
-  let contactInfo: Record<string, any> = {};
+  let contactInfo: Record<string, unknown> = {};
   
   if (item.contact_info) {
-    if (typeof item.contact_info === 'object') {
-      contactInfo = item.contact_info as Record<string, any>;
+    if (typeof item.contact_info === 'object' && item.contact_info !== null && !Array.isArray(item.contact_info)) {
+      contactInfo = item.contact_info as Record<string, unknown>;
     } else if (typeof item.contact_info === 'string') {
       try {
-        contactInfo = JSON.parse(item.contact_info);
+        contactInfo = JSON.parse(item.contact_info) as Record<string, unknown>;
       } catch (e) {
         console.error("Failed to parse contact_info string:", e);
       }
     }
   }
   
-  const phone = contactInfo?.phone?.toString() || '';
-  const email = contactInfo?.email?.toString() || '';
+  const phone = typeof contactInfo.phone === 'string' || typeof contactInfo.phone === 'number' ? String(contactInfo.phone) : '';
+  const email = typeof contactInfo.email === 'string' || typeof contactInfo.email === 'number' ? String(contactInfo.email) : '';
   
   // Ensure we have a valid ID
   const id = (item.id !== undefined) ? item.id.toString() : String(Date.now());

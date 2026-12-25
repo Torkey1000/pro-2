@@ -60,7 +60,26 @@ export function DocumentUploadDialog({
         .getPublicUrl(fileName);
             
       // Update partner record with document info
-      const { data: partnerData, error: partnerError } = await supabase
+      type PartnerDocumentsClient = {
+        from: (table: string) => {
+          update: (values: { documents: DocumentInfo[] }) => {
+            eq: (column: string, value: string) => Promise<{
+              error: { message: string } | null;
+            }>;
+          };
+          select: (columns: string) => {
+            eq: (column: string, value: string) => {
+              single: () => Promise<{
+                data: { documents: unknown } | null;
+                error: { message: string } | null;
+              }>;
+            };
+          };
+        };
+      };
+      const { data: partnerData, error: partnerError } = await (
+        supabase as unknown as PartnerDocumentsClient
+      )
         .from('company_partners')
         .select('documents')
         .eq('id', partnerId)
@@ -81,14 +100,17 @@ export function DocumentUploadDialog({
           }
         } else if (Array.isArray(partnerData.documents)) {
           // Cast to DocumentInfo[] with type assertion after validation
-          const docsArray = partnerData.documents as any[];
-          documents = docsArray.map(doc => ({
-            type: doc.type || '',
-            filename: doc.filename || '',
-            url: doc.url || '',
-            size: doc.size || 0,
-            uploaded_at: doc.uploaded_at || new Date().toISOString()
-          }));
+          const docsArray = partnerData.documents as unknown[];
+          documents = docsArray.map((doc) => {
+            const item = (doc && typeof doc === 'object' ? doc : {}) as Record<string, unknown>;
+            return {
+              type: typeof item.type === 'string' ? item.type : '',
+              filename: typeof item.filename === 'string' ? item.filename : '',
+              url: typeof item.url === 'string' ? item.url : '',
+              size: typeof item.size === 'number' ? item.size : 0,
+              uploaded_at: typeof item.uploaded_at === 'string' ? item.uploaded_at : new Date().toISOString(),
+            };
+          });
         }
       }
       
@@ -104,7 +126,9 @@ export function DocumentUploadDialog({
       documents.push(newDocument);
       
       // Update the partner record
-      const { error: updateError } = await supabase
+      const { error: updateError } = await (
+        supabase as unknown as PartnerDocumentsClient
+      )
         .from('company_partners')
         .update({ documents }) // Supabase will handle the JSON conversion
         .eq('id', partnerId);

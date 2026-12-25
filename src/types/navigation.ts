@@ -12,3 +12,9 @@ export interface MenuItem {
   disabled?: boolean; // For disabling menu items
   exact?: boolean; // For exact matching of routes in navigation
 }
+
+export interface NavUser {
+  firstName?: string;
+  username?: string;
+  imageUrl?: string;
+}

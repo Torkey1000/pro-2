@@ -150,7 +150,7 @@ export function ActivityLog() {
     }
   };
 
-  const getBadgeVariant = (type: string) => {
+  const getBadgeVariant = (type: string): "default" | "warning" | "destructive" | "success" => {
     switch(type) {
       case "info": return "default";
       case "warning": return "warning";
@@ -223,7 +223,7 @@ interface LogListProps {
   formatDate: (date: Date) => string;
   getLogIcon: (type: string) => JSX.Element;
   getLogTypeLabel: (type: string) => string;
-  getBadgeVariant: (type: string) => string;
+  getBadgeVariant: (type: string) => "default" | "warning" | "destructive" | "success";
 }
 
 function LogList({ logs, formatDate, getLogIcon, getLogTypeLabel, getBadgeVariant }: LogListProps) {
@@ -262,7 +262,7 @@ function LogList({ logs, formatDate, getLogIcon, getLogTypeLabel, getBadgeVarian
                     </p>
                   </div>
                   <div className="flex items-center gap-2 whitespace-nowrap">
-                    <Badge variant={getBadgeVariant(log.type) as any}>
+                    <Badge variant={getBadgeVariant(log.type)}>
                       {getLogTypeLabel(log.type)}
                     </Badge>
                     <span className="text-sm text-muted-foreground">

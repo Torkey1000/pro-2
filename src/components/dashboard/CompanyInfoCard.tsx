@@ -58,7 +58,7 @@ const CompanyInfoCard: React.FC<CompanyInfoCardProps> = ({ companyId = "1" }) =>
             economic_activity: data.economic_activity,
             tax_number: data.tax_number,
             address: formattedAddress,
-            metadata: typeof data.metadata === 'object' ? data.metadata : {},
+            metadata: data.metadata && typeof data.metadata === 'object' && !Array.isArray(data.metadata) ? data.metadata : {},
             license_expiry_date: data.license_expiry_date || "",
             created_at: data.created_at
           };

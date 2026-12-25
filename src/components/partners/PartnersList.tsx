@@ -62,7 +62,16 @@ export function PartnersList() {
     if (!partnerToDelete) return;
     
     try {
-      const { error } = await supabase
+      type PartnerDeleteClient = {
+        from: (table: string) => {
+          delete: () => {
+            eq: (column: string, value: string) => Promise<{
+              error: { message: string } | null;
+            }>;
+          };
+        };
+      };
+      const { error } = await (supabase as unknown as PartnerDeleteClient)
         .from('company_partners')
         .delete()
         .eq('id', partnerToDelete);

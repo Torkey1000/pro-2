@@ -2,18 +2,19 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 
-interface UseAutoSaveProps {
+interface UseAutoSaveProps<T> {
   formType: string;
-  initialData?: Record<string, any> | null;
+  initialData?: T | null;
   debounceMs?: number;
 }
 
-const useAutoSave = <T extends Record<string, any>>({ 
+const useAutoSave = <T extends object>({ 
   formType, 
   initialData, 
   debounceMs = 2000 
-}: UseAutoSaveProps) => {
+}: UseAutoSaveProps<T>) => {
   const [formData, setFormData] = useState<T>(initialData as T || {} as T);
   const [isLoading, setIsLoading] = useState(false);
   const [lastSaved, setLastSaved] = useState<string>('');
@@ -32,7 +33,7 @@ const useAutoSave = <T extends Record<string, any>>({
           {
             user_id: userId,
             form_type: formType,
-            form_data: formData,
+            form_data: formData as unknown as Json,
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'user_id, form_type' }

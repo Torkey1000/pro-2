@@ -4,17 +4,18 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import AccountingPage from "./pages/accounting/Index";
-import HRPage from "./pages/hr/Index";
-import ProjectsPage from "./pages/projects/Index";
-import ClientsPage from "./pages/clients/Index";
-import PartnersPage from "./pages/partners/Index";
-import DashboardPage from "./pages/dashboard/Index";
-import FinancialPage from "./pages/financial/Index";
-import ZakatPage from "./pages/zakat/Index";
-import DocumentsPage from "./pages/documents/Index";
+import { lazy, Suspense } from "react";
+const AccountingPage = lazy(() => import("./pages/accounting/Index"));
+const HRPage = lazy(() => import("./pages/hr/Index"));
+const ProjectsPage = lazy(() => import("./pages/projects/Index"));
+const ClientsPage = lazy(() => import("./pages/clients/Index"));
+const PartnersPage = lazy(() => import("./pages/partners/Index"));
+const DashboardPage = lazy(() => import("./pages/dashboard/Index"));
+const FinancialPage = lazy(() => import("./pages/financial/Index"));
+const ZakatPage = lazy(() => import("./pages/zakat/Index"));
+const DocumentsPage = lazy(() => import("./pages/documents/Index"));
 import AppLayout from "./components/AppLayout";
-import SettingsPage from "./pages/settings/Index";
+const SettingsPage = lazy(() => import("./pages/settings/Index"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,6 +33,7 @@ function App() {
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <Suspense fallback={<div className="flex min-h-screen items-center justify-center">جارٍ التحميل…</div>}>
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route 
@@ -116,6 +118,7 @@ function App() {
             />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
+          </Suspense>
         </BrowserRouter>
       </TooltipProvider>
     </QueryClientProvider>

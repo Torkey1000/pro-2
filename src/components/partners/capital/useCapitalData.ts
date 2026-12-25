@@ -42,7 +42,7 @@ export function useCapitalData() {
         .select("*");
       
       if (error) throw error;
-      return data as any[];
+      return data ?? [];
     }
   });
 
@@ -50,7 +50,7 @@ export function useCapitalData() {
     if (partners) {
       // Transform partners data to ensure it has all required fields
       const transformedPartners: Partner[] = partners.map(p => ({
-        id: p.id || p.created_at, // Use created_at as fallback ID
+        id: p.created_at,
         name: p.name,
         partner_type: p.partner_type || 'individual',
         ownership_percentage: p.ownership_percentage || 0,

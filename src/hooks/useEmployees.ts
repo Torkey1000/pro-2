@@ -2,10 +2,15 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import type { Database } from "@/integrations/supabase/types";
+
+type EmployeeRow = Database["public"]["Tables"]["employees"]["Row"];
+type EmployeeInsert = Database["public"]["Tables"]["employees"]["Insert"];
+type EmployeeUpdate = Database["public"]["Tables"]["employees"]["Update"];
 
 export const useEmployees = () => {
-  const [employees, setEmployees] = useState<any[]>([]);
-  const [filteredEmployees, setFilteredEmployees] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRow[]>([]);
+  const [filteredEmployees, setFilteredEmployees] = useState<EmployeeRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const { toast } = useToast();
@@ -53,7 +58,7 @@ export const useEmployees = () => {
     }
   };
 
-  const addEmployee = async (employeeData: any) => {
+  const addEmployee = async (employeeData: EmployeeInsert) => {
     try {
       const { data, error } = await supabase
         .from("employees")
@@ -80,7 +85,7 @@ export const useEmployees = () => {
     }
   };
 
-  const updateEmployee = async (id: string, employeeData: any) => {
+  const updateEmployee = async (id: string, employeeData: EmployeeInsert) => {
     try {
       const { data, error } = await supabase
         .from("employees")

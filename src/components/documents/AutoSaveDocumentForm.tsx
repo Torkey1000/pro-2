@@ -9,7 +9,7 @@ interface AutoSaveDocumentFormProps {
   children: React.ReactNode;
   title: string;
   formType: string;
-  initialData?: unknown;
+  initialData?: Record<string, unknown> | null;
   onSubmit?: (data: unknown) => void;
 }
 
@@ -20,7 +20,7 @@ const AutoSaveDocumentForm: React.FC<AutoSaveDocumentFormProps> = ({
   initialData,
   onSubmit,
 }) => {
-  const { formData, setFormData, isLoading, saveData, lastSaved } = useAutoSave({
+  const { formData, setFormData, isLoading, saveData, lastSaved } = useAutoSave<Record<string, unknown>>({
     formType,
     initialData,
   });
@@ -53,7 +53,7 @@ const AutoSaveDocumentForm: React.FC<AutoSaveDocumentFormProps> = ({
       <CardContent>
         {React.Children.map(children, (child) => {
           if (React.isValidElement(child)) {
-            return React.cloneElement(child as React.ReactElement<any>, {
+            return React.cloneElement(child as React.ReactElement<Record<string, unknown>>, {
               formData,
               setFormData,
             });

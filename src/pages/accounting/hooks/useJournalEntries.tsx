@@ -110,7 +110,7 @@ export const useJournalEntries = () => {
       }
       
       // إنشاء كائن التحديث مع فقط الحقول المتوفرة
-      const updateData: Record<string, any> = {};
+      const updateData: Partial<JournalEntry> = {};
       
       if (updates.description !== undefined) updateData.description = updates.description;
       if (updates.entry_date !== undefined) updateData.entry_date = updates.entry_date;

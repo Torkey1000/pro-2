@@ -12,13 +12,13 @@ import {
   DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu";
 import { Settings, LogOut, User } from "lucide-react";
-import type { MenuItem } from "@/types/navigation";
+import type { MenuItem, NavUser } from "@/types/navigation";
 
 interface DesktopNavProps {
   menuItems: MenuItem[];
   groupedMenuItems: Record<string, MenuItem[]>;
   isActive: (href: string) => boolean;
-  user: any;
+  user: NavUser | null;
 }
 
 export function DesktopNav({ menuItems, groupedMenuItems, isActive, user }: DesktopNavProps) {

@@ -79,7 +79,7 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
       }
 
       let photoUrl = '';
-      let documentUrls = [];
+      const documentUrls: { name: string; url: string; type: string }[] = [];
 
       if (photo) {
         const photoPath = `${crypto.randomUUID()}-${photo.name}`;
