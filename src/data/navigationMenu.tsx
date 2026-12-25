@@ -1,29 +1,23 @@
-
 import {
   LayoutDashboard,
   Wallet,
   Users,
   Calculator,
   FileText,
-  Building,
-  Calendar,
   Settings,
   UserSquare2,
   FolderKanban,
   Briefcase,
-  BookOpen,
-  Mail,
   BarChart3,
-  Landmark,
-  FileBarChart,
   CircleDollarSign,
-  Receipt,
-  FileCog,
-  ShieldCheck,
-  BadgeCheck,
 } from "lucide-react";
 import { MenuItem } from "@/types/navigation";
 
+/**
+ * قائمة التنقّل: روابط للمسارات الموجودة فعلياً فقط.
+ * أُزيلت الروابط الميتة (/capital، /tax-reports، /tax-records، /payroll،
+ * /company، /calendar) حتى تُبنى صفحاتها، بدل تحويل صامت للوحة المعلومات.
+ */
 export function getNavigationMenu(): MenuItem[] {
   return [
     {
@@ -48,11 +42,6 @@ export function getNavigationMenu(): MenuItem[] {
           icon: BarChart3,
           href: "/financial",
         },
-        {
-          title: "إدارة رأس المال",
-          icon: Landmark,
-          href: "/capital",
-        },
       ],
     },
     {
@@ -72,16 +61,6 @@ export function getNavigationMenu(): MenuItem[] {
           icon: CircleDollarSign,
           href: "/zakat",
         },
-        {
-          title: "تقارير ضريبية",
-          icon: FileBarChart,
-          href: "/tax-reports",
-        },
-        {
-          title: "السجلات الضريبية",
-          icon: Receipt,
-          href: "/tax-records",
-        },
       ],
     },
     {
@@ -94,11 +73,6 @@ export function getNavigationMenu(): MenuItem[] {
           title: "الموظفين",
           icon: Users,
           href: "/hr",
-        },
-        {
-          title: "كشف الرواتب",
-          icon: Receipt,
-          href: "/payroll",
         },
       ],
     },
@@ -119,30 +93,6 @@ export function getNavigationMenu(): MenuItem[] {
       icon: FileText,
       href: "/documents",
       group: "الشركة",
-    },
-    {
-      title: "معلومات الشركة",
-      icon: Building,
-      href: "/company",
-      group: "الشركة",
-      children: [
-        {
-          title: "المعلومات الأساسية",
-          icon: BadgeCheck,
-          href: "/company",
-        },
-        {
-          title: "شهادات وتراخيص",
-          icon: ShieldCheck,
-          href: "/documents",
-        },
-      ],
-    },
-    {
-      title: "التقويم",
-      icon: Calendar,
-      href: "/calendar",
-      group: "أدوات",
     },
     {
       title: "إدارة النظام",

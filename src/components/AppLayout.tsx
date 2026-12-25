@@ -1,7 +1,7 @@
 
 import { SidebarProvider, Sidebar, SidebarContent, SidebarTrigger } from "@/components/ui/sidebar";
-import { Menu, User, Settings, LogOut, LayoutDashboard, Calculator, Users, Wallet, Calendar, Building, FolderKanban, UserSquare2, FileText } from "lucide-react";
-import { useState } from "react";
+import { Menu, Settings, LogOut, LayoutDashboard, Calculator, Users, Wallet, FolderKanban, UserSquare2, FileText } from "lucide-react";
+import { useEffect, useState } from "react";
 import { AppNavigation } from "./AppNavigation";
 import { 
   DropdownMenu, 
@@ -16,17 +16,23 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { getNavigationMenu } from "@/data/navigationMenu";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const [user] = useState({
-    name: "مستخدم النظام",
-    email: "user@example.com",
-    imageUrl: ""
-  });
+  const [userEmail, setUserEmail] = useState("");
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setUserEmail(data.session?.user.email ?? "");
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user.email ?? "");
+    });
+    return () => subscription.unsubscribe();
+  }, []);
   const { toast } = useToast();
   const navigate = useNavigate();
-  const menuItems = getNavigationMenu();
 
   const handleLogout = async () => {
     try {
@@ -35,7 +41,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         title: "تم تسجيل الخروج",
         description: "تم تسجيل خروجك بنجاح",
       });
-      navigate("/auth/login");
+      navigate("/auth/login", { replace: true });
     } catch (error) {
       console.error("Error during logout:", error);
       toast({
@@ -63,11 +69,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         { icon: FolderKanban, label: "المشاريع", href: "/projects" },
       ],
       "الوثائق والمستندات": [
-        { icon: Building, label: "معلومات الشركة", href: "/company" },
         { icon: FileText, label: "المستندات", href: "/documents" },
       ],
       "الأدوات والإعدادات": [
-        { icon: Calendar, label: "التقويم", href: "/calendar" },
         { icon: Settings, label: "إعدادات النظام", href: "/settings" },
       ],
     };
@@ -128,28 +132,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="h-8 w-8 rounded-full" size="icon">
                   <Avatar className="h-8 w-8">
-                    <AvatarImage src={user.imageUrl} alt={user.name} />
-                    <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                    <AvatarImage src="" alt="المستخدم" />
+                    <AvatarFallback>{userEmail ? userEmail.charAt(0).toUpperCase() : "م"}</AvatarFallback>
                   </Avatar>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56 bg-card bg-opacity-100 border border-border" align="end" forceMount>
                 <DropdownMenuLabel className="font-normal">
                   <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-medium leading-none">{user.name}</p>
+                    <p className="text-sm font-medium leading-none">مستخدم النظام</p>
                     <p className="text-xs leading-none text-muted-foreground">
-                      {user.email}
+                      {userEmail}
                     </p>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="cursor-pointer">
-                  <User className="ml-2 h-4 w-4" />
-                  <span>الملف الشخصي</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem className="cursor-pointer">
-                  <Settings className="ml-2 h-4 w-4" />
-                  <span>الإعدادات</span>
+                <DropdownMenuItem className="cursor-pointer" asChild>
+                  <Link to="/settings" className="flex items-center">
+                    <Settings className="ml-2 h-4 w-4" />
+                    <span>الإعدادات</span>
+                  </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="cursor-pointer" onClick={handleLogout}>

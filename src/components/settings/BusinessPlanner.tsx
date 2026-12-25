@@ -27,35 +27,7 @@ interface BusinessGoal {
 
 export function BusinessPlanner() {
   const [activeTab, setActiveTab] = useState("goals");
-  const [goals, setGoals] = useState<BusinessGoal[]>([
-    {
-      id: "1",
-      title: "زيادة المبيعات",
-      description: "زيادة إجمالي المبيعات بنسبة 20% مقارنة بالعام الماضي",
-      targetAmount: 1000000,
-      currentAmount: 650000,
-      deadline: "2024-12-31",
-      category: "sales"
-    },
-    {
-      id: "2",
-      title: "تحسين هامش الربح",
-      description: "زيادة هامش الربح الإجمالي إلى 40%",
-      targetAmount: 400000,
-      currentAmount: 280000,
-      deadline: "2024-12-31",
-      category: "profit"
-    },
-    {
-      id: "3",
-      title: "افتتاح فرع جديد",
-      description: "توسيع النشاط التجاري من خلال افتتاح فرع جديد",
-      targetAmount: 500000,
-      currentAmount: 150000,
-      deadline: "2025-06-30",
-      category: "expansion"
-    }
-  ]);
+  const [goals, setGoals] = useState<BusinessGoal[]>([]);
   
   const [newGoal, setNewGoal] = useState<Omit<BusinessGoal, "id">>({
     title: "",
@@ -154,6 +126,9 @@ export function BusinessPlanner() {
         </TabsList>
 
         <TabsContent value="goals" className="mt-0">
+          {goals.length === 0 && (
+            <p className="py-6 text-center text-muted-foreground">لا توجد أهداف بعد. أضف هدفاً من تبويب «إضافة هدف».</p>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {goals.map((goal) => (
               <Card key={goal.id}>

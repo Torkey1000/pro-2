@@ -5,17 +5,16 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Edit } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
 import { CompanyInfoRecord, Address } from "@/types/database";
 
-export interface CompanyInfoCardProps {
-  companyId: string;
-}
-
-const CompanyInfoCard: React.FC<CompanyInfoCardProps> = ({ companyId = "1" }) => {
+/**
+ * بطاقة معلومات الشركة: تجلب أول سجل فعلي من company_Info.
+ * (كان الاستعلام يبحث عن id='1' بينما العمود UUID فيفشل دائماً بـ400.)
+ * غياب السجل حالة فارغة نظيفة، لا خطأ.
+ */
+const CompanyInfoCard: React.FC = () => {
   const [company, setCompany] = useState<CompanyInfoRecord | null>(null);
   const [loading, setLoading] = useState(true);
-  const { toast } = useToast();
 
   useEffect(() => {
     async function fetchCompanyInfo() {
@@ -25,12 +24,12 @@ const CompanyInfoCard: React.FC<CompanyInfoCardProps> = ({ companyId = "1" }) =>
         const { data, error } = await supabase
           .from('company_Info')
           .select('*')
-          .eq('id', companyId)
+          .limit(1)
           .maybeSingle();
 
         if (error) {
-          console.error("Error fetching company info:", error);
-          throw error;
+          setCompany(null);
+          return;
         }
 
         if (data) {
@@ -64,20 +63,15 @@ const CompanyInfoCard: React.FC<CompanyInfoCardProps> = ({ companyId = "1" }) =>
           };
           setCompany(formattedData);
         }
-      } catch (error) {
-        console.error("Error fetching company info:", error);
-        toast({
-          title: "خطأ في جلب بيانات الشركة",
-          description: "حدث خطأ أثناء محاولة جلب بيانات الشركة",
-          variant: "destructive",
-        });
+      } catch {
+        setCompany(null);
       } finally {
         setLoading(false);
       }
     }
 
     fetchCompanyInfo();
-  }, [companyId, toast]);
+  }, []);
 
   if (loading) {
     return (

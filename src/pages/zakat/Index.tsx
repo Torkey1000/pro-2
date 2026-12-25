@@ -1,6 +1,5 @@
 
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import AppLayout from "@/components/AppLayout";
 import { Calculator, FileText, Download, FileCheck } from "lucide-react";
@@ -25,7 +24,6 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default function ZakatPage() {
-  const navigate = useNavigate();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [capitalAmount, setCapitalAmount] = useState<string>("");
@@ -33,25 +31,7 @@ export default function ZakatPage() {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("calculator");
 
-  // التحقق من تسجيل دخول المستخدم
-  useEffect(() => {
-    const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        navigate("/auth/login");
-      }
-    };
-    
-    checkAuth();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        navigate("/auth/login");
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [navigate]);
+  // حماية المسار تتم في الحارس العام RequireAuth (تحويل لصفحة الدخول دون جلسة)
 
   // جلب معلومات الشركة
   const { data: companyInfo } = useQuery({
@@ -61,10 +41,9 @@ export default function ZakatPage() {
         .from('company_Info')
         .select('*')
         .limit(1)
-        .single();
-      
+        .maybeSingle();
+
       if (error) {
-        console.error("Error fetching company info:", error);
         return null;
       }
       return data;

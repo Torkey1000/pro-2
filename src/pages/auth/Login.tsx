@@ -1,0 +1,131 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { supabase } from "@/integrations/supabase/client";
+
+interface LoginLocationState {
+  from?: { pathname?: string; search?: string };
+}
+
+/** وجهة آمنة بعد الدخول: المسار المطلوب أصلاً إن كان داخلياً، وإلا لوحة المعلومات. */
+function resolveDestination(state: LoginLocationState | null): string {
+  const pathname = state?.from?.pathname;
+  if (pathname && pathname.startsWith("/") && pathname !== "/auth/login") {
+    return pathname + (state?.from?.search ?? "");
+  }
+  return "/dashboard";
+}
+
+function arabicErrorMessage(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("invalid login credentials")) {
+    return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "هذا البريد غير مؤكد بعد. تواصل مع مسؤول النظام لتفعيل الحساب.";
+  }
+  if (lower.includes("too many requests") || lower.includes("rate limit")) {
+    return "محاولات كثيرة في وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.";
+  }
+  if (lower.includes("fetch") || lower.includes("network")) {
+    return "تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.";
+  }
+  return "تعذر تسجيل الدخول. تحقق من البيانات وحاول مرة أخرى.";
+}
+
+export default function LoginPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // من لديه جلسة أصلاً لا يحتاج صفحة الدخول
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted && data.session) {
+        navigate(resolveDestination(location.state as LoginLocationState | null), { replace: true });
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [location.state, navigate]);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInError) {
+        setError(arabicErrorMessage(signInError.message));
+        return;
+      }
+      navigate(resolveDestination(location.state as LoginLocationState | null), { replace: true });
+    } catch {
+      setError("تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div dir="rtl" className="flex min-h-screen items-center justify-center bg-background px-4">
+      <Card className="w-full max-w-md">
+        <CardHeader className="space-y-1 text-center">
+          <CardTitle className="text-2xl">تسجيل الدخول</CardTitle>
+          <CardDescription>أدخل بريدك الإلكتروني وكلمة المرور للدخول إلى النظام</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="email">البريد الإلكتروني</Label>
+              <Input
+                id="email"
+                type="email"
+                dir="ltr"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="name@company.com"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">كلمة المرور</Label>
+              <Input
+                id="password"
+                type="password"
+                dir="ltr"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </div>
+            {error && (
+              <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting ? "جارٍ تسجيل الدخول…" : "تسجيل الدخول"}
+            </Button>
+            <p className="text-center text-sm text-muted-foreground">
+              الدخول للمستخدمين المسجلين فقط. لإنشاء حساب أو استعادة كلمة المرور تواصل مع مسؤول النظام.
+            </p>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

@@ -23,77 +23,7 @@ export function ActivityLog() {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentFilter, setCurrentFilter] = useState("all");
 
-  useEffect(() => {
-    // In a real application, this would fetch from an API
-    const mockLogs: LogEntry[] = [
-      {
-        id: "1",
-        timestamp: new Date(2024, 5, 15, 10, 30),
-        user: "أحمد محمد",
-        action: "إنشاء",
-        module: "العملاء",
-        details: "تم إضافة عميل جديد: شركة التقنية المتطورة",
-        type: "success"
-      },
-      {
-        id: "2",
-        timestamp: new Date(2024, 5, 15, 11, 45),
-        user: "سارة عبدالله",
-        action: "تعديل",
-        module: "المالية",
-        details: "تم تحديث معلومات الفاتورة رقم INV-2024-0103",
-        type: "info"
-      },
-      {
-        id: "3",
-        timestamp: new Date(2024, 5, 14, 9, 15),
-        user: "محمد علي",
-        action: "حذف",
-        module: "المشاريع",
-        details: "تم حذف مشروع: تطوير نظام المحاسبة",
-        type: "warning"
-      },
-      {
-        id: "4",
-        timestamp: new Date(2024, 5, 14, 14, 20),
-        user: "نورة سعد",
-        action: "تسجيل الدخول",
-        module: "النظام",
-        details: "تم تسجيل الدخول من جهاز جديد",
-        type: "info"
-      },
-      {
-        id: "5",
-        timestamp: new Date(2024, 5, 13, 16, 30),
-        user: "فهد عبدالرحمن",
-        action: "إنشاء",
-        module: "الموظفين",
-        details: "تم إضافة موظف جديد: عبدالله محمد",
-        type: "success"
-      },
-      {
-        id: "6",
-        timestamp: new Date(2024, 5, 13, 11, 10),
-        user: "النظام",
-        action: "خطأ",
-        module: "قاعدة البيانات",
-        details: "فشل في الاتصال بقاعدة البيانات - محاولة إعادة الاتصال",
-        type: "error"
-      },
-      {
-        id: "7",
-        timestamp: new Date(2024, 5, 12, 9, 45),
-        user: "عبدالله محمد",
-        action: "تحديث",
-        module: "الإعدادات",
-        details: "تم تغيير إعدادات الإشعارات للنظام",
-        type: "info"
-      }
-    ];
-    
-    setLogs(mockLogs);
-    setFilteredLogs(mockLogs);
-  }, []);
+  // لا سجلات أنشطة مربوطة بقاعدة البيانات بعد؛ القائمة فارغة بصدق بدل بيانات تجريبية.
 
   useEffect(() => {
     filterLogs();

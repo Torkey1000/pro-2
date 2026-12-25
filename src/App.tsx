@@ -1,10 +1,12 @@
-
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
+import AppLayout from "./components/AppLayout";
+import RequireAuth from "./components/auth/RequireAuth";
+
 const AccountingPage = lazy(() => import("./pages/accounting/Index"));
 const HRPage = lazy(() => import("./pages/hr/Index"));
 const ProjectsPage = lazy(() => import("./pages/projects/Index"));
@@ -14,8 +16,9 @@ const DashboardPage = lazy(() => import("./pages/dashboard/Index"));
 const FinancialPage = lazy(() => import("./pages/financial/Index"));
 const ZakatPage = lazy(() => import("./pages/zakat/Index"));
 const DocumentsPage = lazy(() => import("./pages/documents/Index"));
-import AppLayout from "./components/AppLayout";
 const SettingsPage = lazy(() => import("./pages/settings/Index"));
+const LoginPage = lazy(() => import("./pages/auth/Login"));
+const NotFoundPage = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -26,6 +29,17 @@ const queryClient = new QueryClient({
   },
 });
 
+/** صفحة داخلية: تتطلب جلسة، وتُعرض داخل التخطيط الرئيسي. */
+function ProtectedPage({ page: Page }: { page: ComponentType }) {
+  return (
+    <RequireAuth>
+      <AppLayout>
+        <Page />
+      </AppLayout>
+    </RequireAuth>
+  );
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -34,90 +48,21 @@ function App() {
         <Sonner />
         <BrowserRouter>
           <Suspense fallback={<div className="flex min-h-screen items-center justify-center">جارٍ التحميل…</div>}>
-          <Routes>
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route 
-              path="/dashboard" 
-              element={
-                <AppLayout>
-                  <DashboardPage />
-                </AppLayout>
-              } 
-            />
-            <Route 
-              path="/accounting" 
-              element={
-                <AppLayout>
-                  <AccountingPage />
-                </AppLayout>
-              } 
-            />
-            <Route 
-              path="/hr" 
-              element={
-                <AppLayout>
-                  <HRPage />
-                </AppLayout>
-              } 
-            />
-            <Route 
-              path="/projects" 
-              element={
-                <AppLayout>
-                  <ProjectsPage />
-                </AppLayout>
-              } 
-            />
-            <Route 
-              path="/clients" 
-              element={
-                <AppLayout>
-                  <ClientsPage />
-                </AppLayout>
-              } 
-            />
-            <Route 
-              path="/partners" 
-              element={
-                <AppLayout>
-                  <PartnersPage />
-                </AppLayout>
-              } 
-            />
-            <Route 
-              path="/financial" 
-              element={
-                <AppLayout>
-                  <FinancialPage />
-                </AppLayout>
-              } 
-            />
-            <Route 
-              path="/zakat" 
-              element={
-                <AppLayout>
-                  <ZakatPage />
-                </AppLayout>
-              } 
-            />
-            <Route 
-              path="documents" 
-              element={
-                <AppLayout>
-                  <DocumentsPage />
-                </AppLayout>
-              } 
-            />
-            <Route 
-              path="settings" 
-              element={
-                <AppLayout>
-                  <SettingsPage />
-                </AppLayout>
-              } 
-            />
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
+            <Routes>
+              <Route path="/auth/login" element={<LoginPage />} />
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<ProtectedPage page={DashboardPage} />} />
+              <Route path="/accounting" element={<ProtectedPage page={AccountingPage} />} />
+              <Route path="/hr" element={<ProtectedPage page={HRPage} />} />
+              <Route path="/projects" element={<ProtectedPage page={ProjectsPage} />} />
+              <Route path="/clients" element={<ProtectedPage page={ClientsPage} />} />
+              <Route path="/partners" element={<ProtectedPage page={PartnersPage} />} />
+              <Route path="/financial" element={<ProtectedPage page={FinancialPage} />} />
+              <Route path="/zakat" element={<ProtectedPage page={ZakatPage} />} />
+              <Route path="/documents" element={<ProtectedPage page={DocumentsPage} />} />
+              <Route path="/settings" element={<ProtectedPage page={SettingsPage} />} />
+              <Route path="*" element={<ProtectedPage page={NotFoundPage} />} />
+            </Routes>
           </Suspense>
         </BrowserRouter>
       </TooltipProvider>

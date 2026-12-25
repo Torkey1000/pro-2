@@ -24,35 +24,7 @@ interface Task {
 }
 
 export function TaskScheduler() {
-  const [tasks, setTasks] = useState<Task[]>([
-    {
-      id: "1",
-      title: "تجديد السجل التجاري",
-      description: "تجديد السجل التجاري للشركة قبل انتهاء المدة الحالية",
-      dueDate: new Date(2024, 7, 15),
-      priority: "high",
-      status: "pending",
-      repeat: "yearly"
-    } as Task,
-    {
-      id: "2",
-      title: "دفع التأمينات",
-      description: "إكمال إجراءات دفع التأمينات الاجتماعية للموظفين",
-      dueDate: new Date(2024, 6, 5),
-      priority: "medium",
-      status: "pending",
-      repeat: "monthly"
-    },
-    {
-      id: "3",
-      title: "إعداد تقرير الزكاة",
-      description: "إعداد وتجهيز جميع المستندات اللازمة لتقرير الزكاة السنوي",
-      dueDate: new Date(2024, 11, 20),
-      priority: "medium",
-      status: "pending",
-      repeat: "yearly"
-    } as Task
-  ]);
+  const [tasks, setTasks] = useState<Task[]>([]);
 
   const [newTask, setNewTask] = useState<Omit<Task, "id" | "status">>({
     title: "",

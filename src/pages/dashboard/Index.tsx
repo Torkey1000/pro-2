@@ -1,127 +1,81 @@
-import React from "react";
-import { Container } from "@/components/ui/container";
+import { useQuery } from "@tanstack/react-query";
 import CompanyInfoCard from "@/components/dashboard/CompanyInfoCard";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
 import { DashboardTabs } from "@/components/dashboard/DashboardTabs";
-import { 
-  Users, 
-  FileText, 
-  Building, 
-  DollarSign, 
-  TrendingUp, 
-  Calendar, 
-  AlertTriangle, 
-  Clock 
-} from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Users, FileText, FolderKanban, UserSquare2 } from "lucide-react";
+
+/** عدّ حقيقي لصفوف جدول، دون جلب البيانات نفسها. */
+async function countRows(table: "employees" | "projects" | "clients" | "company_documents") {
+  const { count, error } = await supabase
+    .from(table)
+    .select("*", { count: "exact", head: true });
+  if (error) return 0;
+  return count ?? 0;
+}
 
 export default function DashboardPage() {
-  // Sample data for quick stats
+  const { data: counts, isLoading } = useQuery({
+    queryKey: ["dashboard_counts"],
+    queryFn: async () => {
+      const [employees, projects, clients, documents] = await Promise.all([
+        countRows("employees"),
+        countRows("projects"),
+        countRows("clients"),
+        countRows("company_documents"),
+      ]);
+      return { employees, projects, clients, documents };
+    },
+  });
+
+  const value = (n: number | undefined) => (isLoading ? "…" : String(n ?? 0));
   const stats = [
     {
-      title: "رأس المال",
-      value: "1,000,000 ريال",
-      change: "+5.2%",
-      changeType: "increase",
-      icon: <Building className="text-blue-500" />
+      title: "عدد الموظفين",
+      value: value(counts?.employees),
+      change: "من قاعدة البيانات",
+      changeType: "neutral",
+      icon: <Users className="text-green-500" />,
     },
     {
-      title: "عدد الموظفين",
-      value: "24",
-      change: "+2",
-      changeType: "increase",
-      icon: <Users className="text-green-500" />
+      title: "المشاريع",
+      value: value(counts?.projects),
+      change: "من قاعدة البيانات",
+      changeType: "neutral",
+      icon: <FolderKanban className="text-blue-500" />,
+    },
+    {
+      title: "العملاء",
+      value: value(counts?.clients),
+      change: "من قاعدة البيانات",
+      changeType: "neutral",
+      icon: <UserSquare2 className="text-purple-500" />,
     },
     {
       title: "المستندات",
-      value: "16",
-      change: "3 قيد الانتهاء",
-      changeType: "warning",
-      icon: <FileText className="text-amber-500" />
-    },
-    {
-      title: "مستحقات الرواتب",
-      value: "87,500 ريال",
-      change: "5 أيام",
+      value: value(counts?.documents),
+      change: "من قاعدة البيانات",
       changeType: "neutral",
-      icon: <DollarSign className="text-purple-500" />
-    }
+      icon: <FileText className="text-amber-500" />,
+    },
   ];
 
-  // Sample financial data
+  // لا ملخص مالي محسوباً بعد من جدول financials (دلالة حقل type غير موثقة)،
+  // فتُعرض أصفار صادقة بدل أرقام تجريبية.
   const financialData = {
-    total_income: 450000,
-    total_expenses: 327500,
-    net_profit: 122500,
-    profit_margin: 27.2
+    total_income: 0,
+    total_expenses: 0,
+    net_profit: 0,
+    profit_margin: 0,
   };
 
-  // Sample notifications
-  const notifications = [
-    {
-      id: "1",
-      title: "تجديد السجل التجاري",
-      message: "يجب تجديد السجل التجاري قبل 15/06/2023",
-      type: "warning",
-      date: "2023-05-20T10:30:00"
-    },
-    {
-      id: "2",
-      title: "دفع مستحقات التأمينات",
-      message: "تم دفع مستحقات التأمينات الاجتماعية لشهر مايو",
-      type: "success",
-      date: "2023-05-15T14:45:00"
-    },
-    {
-      id: "3",
-      title: "إضافة موظف جديد",
-      message: "تم إضافة الموظف أحمد محمد إلى النظام",
-      type: "info",
-      date: "2023-05-10T09:15:00"
-    },
-    {
-      id: "4",
-      title: "تحديث بيانات الشركة",
-      message: "تم تحديث بيانات الشركة بنجاح",
-      type: "info",
-      date: "2023-05-05T16:30:00"
-    }
-  ];
-
-  // Sample documents
-  const expiringDocuments = [
-    {
-      id: "1",
-      title: "السجل التجاري",
-      type: "commercial_registration",
-      expiry_date: "2023-06-15",
-      days_remaining: 25,
-      status: "soon-expire"
-    },
-    {
-      id: "2",
-      title: "رخصة البلدية",
-      type: "municipal_license",
-      expiry_date: "2023-06-01",
-      days_remaining: 11,
-      status: "soon-expire"
-    },
-    {
-      id: "3",
-      title: "شهادة الزكاة",
-      type: "zakat_certificate",
-      expiry_date: "2023-07-10",
-      days_remaining: 50,
-      status: "active"
-    }
-  ];
-
-  // Sample salary data
+  // مكوّن الرواتب يجلب بياناته الحقيقية بنفسه؛ هذه قيمة ابتدائية صفرية فقط.
   const salarySummary = {
-    total_salaries: 87500,
-    payment_date: "2023-05-30",
-    days_remaining: 5,
-    employees_count: 24,
-    status: "upcoming" as const
+    total_salaries: 0,
+    payment_date: new Date().toISOString(),
+    days_remaining: 0,
+    employees_count: 0,
+    status: "upcoming" as const,
   };
 
   return (
@@ -130,16 +84,11 @@ export default function DashboardPage() {
 
       <div className="grid gap-4 md:grid-cols-12">
         <div className="md:col-span-3">
-          <CompanyInfoCard companyId="1" />
+          <CompanyInfoCard />
         </div>
-        
+
         <div className="md:col-span-9">
-          <DashboardTabs 
-            financialData={financialData}
-            salarySummary={salarySummary}
-            notifications={notifications}
-            expiringDocuments={expiringDocuments}
-          />
+          <DashboardTabs financialData={financialData} salarySummary={salarySummary} />
         </div>
       </div>
     </div>
