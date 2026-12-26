@@ -18,6 +18,7 @@ const ZakatPage = lazy(() => import("./pages/zakat/Index"));
 const DocumentsPage = lazy(() => import("./pages/documents/Index"));
 const SettingsPage = lazy(() => import("./pages/settings/Index"));
 const LoginPage = lazy(() => import("./pages/auth/Login"));
+const ResetPasswordPage = lazy(() => import("./pages/auth/ResetPassword"));
 const NotFoundPage = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient({
@@ -50,6 +51,7 @@ function App() {
           <Suspense fallback={<div className="flex min-h-screen items-center justify-center">جارٍ التحميل…</div>}>
             <Routes>
               <Route path="/auth/login" element={<LoginPage />} />
+              <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<ProtectedPage page={DashboardPage} />} />
               <Route path="/accounting" element={<ProtectedPage page={AccountingPage} />} />

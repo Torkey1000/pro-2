@@ -1,0 +1,179 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { supabase } from "@/integrations/supabase/client";
+
+type PageState = "checking" | "ready" | "invalid" | "done";
+
+function arabicErrorMessage(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("password") && (lower.includes("least") || lower.includes("characters") || lower.includes("weak"))) {
+    return "كلمة المرور ضعيفة أو قصيرة. اختر كلمة مرور من 12 حرفاً على الأقل.";
+  }
+  if (lower.includes("same") || lower.includes("different")) {
+    return "كلمة المرور الجديدة مطابقة للحالية. اختر كلمة مرور مختلفة.";
+  }
+  if (lower.includes("session") || lower.includes("token") || lower.includes("expired") || lower.includes("invalid")) {
+    return "انتهت صلاحية رابط الاستعادة. اطلب رابطاً جديداً من مسؤول النظام.";
+  }
+  if (lower.includes("fetch") || lower.includes("network")) {
+    return "تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.";
+  }
+  return "تعذر تعيين كلمة المرور. حاول مرة أخرى، وإن استمرت المشكلة تواصل مع مسؤول النظام.";
+}
+
+export default function ResetPasswordPage() {
+  const navigate = useNavigate();
+  const [state, setState] = useState<PageState>("checking");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // جلسة الاستعادة تأتي في رابط Supabase ويكتشفها العميل تلقائياً.
+  // ننتظر اكتشافها، وإن لم توجد جلسة فالرابط منتهٍ أو غير صالح.
+  useEffect(() => {
+    let mounted = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    if (params.has("error") || hashParams.has("error")) {
+      setState("invalid");
+      return;
+    }
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted && session) {
+        setState((current) => (current === "done" ? current : "ready"));
+      }
+    });
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted && data.session) {
+        setState((current) => (current === "done" ? current : "ready"));
+      }
+    });
+
+    const timer = window.setTimeout(() => {
+      if (mounted) {
+        setState((current) => (current === "checking" ? "invalid" : current));
+      }
+    }, 3000);
+
+    return () => {
+      mounted = false;
+      window.clearTimeout(timer);
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+
+    if (password.length < 12) {
+      setError("كلمة المرور يجب أن تكون 12 حرفاً على الأقل.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("كلمتا المرور غير متطابقتين. أعد إدخالهما.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (updateError) {
+        setError(arabicErrorMessage(updateError.message));
+        return;
+      }
+      setState("done");
+      window.setTimeout(() => navigate("/dashboard", { replace: true }), 2000);
+    } catch {
+      setError("تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div dir="rtl" className="flex min-h-screen items-center justify-center bg-background px-4">
+      <Card className="w-full max-w-md">
+        <CardHeader className="space-y-1 text-center">
+          <CardTitle className="text-2xl">تعيين كلمة مرور جديدة</CardTitle>
+          <CardDescription>اختر كلمة مرور جديدة لحسابك في النظام</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {state === "checking" && (
+            <p className="py-6 text-center text-sm text-muted-foreground">جارٍ التحقق من رابط الاستعادة…</p>
+          )}
+
+          {state === "invalid" && (
+            <div className="space-y-4">
+              <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                رابط الاستعادة منتهٍ أو غير صالح. اطلب رابطاً جديداً من مسؤول النظام، ثم افتحه مباشرة دون تأخير.
+              </p>
+              <Button asChild variant="outline" className="w-full">
+                <Link to="/auth/login">العودة إلى تسجيل الدخول</Link>
+              </Button>
+            </div>
+          )}
+
+          {state === "done" && (
+            <div className="space-y-4">
+              <p role="status" className="rounded-md bg-primary/10 px-3 py-2 text-center text-sm text-primary">
+                تم تعيين كلمة المرور الجديدة بنجاح. جارٍ تحويلك إلى لوحة المعلومات…
+              </p>
+              <Button asChild className="w-full">
+                <Link to="/dashboard">الانتقال إلى لوحة المعلومات</Link>
+              </Button>
+            </div>
+          )}
+
+          {state === "ready" && (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="new-password">كلمة المرور الجديدة</Label>
+                <Input
+                  id="new-password"
+                  type="password"
+                  dir="ltr"
+                  autoComplete="new-password"
+                  required
+                  minLength={12}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">12 حرفاً على الأقل.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="confirm-password">تأكيد كلمة المرور</Label>
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  dir="ltr"
+                  autoComplete="new-password"
+                  required
+                  minLength={12}
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                />
+              </div>
+              {error && (
+                <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+              <Button type="submit" className="w-full" disabled={submitting}>
+                {submitting ? "جارٍ تعيين كلمة المرور…" : "تعيين كلمة المرور"}
+              </Button>
+            </form>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
