@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Wallet, Calculator, Users, Users2, UserSquare2,
-  FolderKanban, FileText, Settings, ShieldCheck, LogOut, Menu, X, Eye, Building2, ReceiptText, Boxes, ShoppingCart, Banknote, CalendarClock, Landmark, LockKeyhole, Handshake, Bot, PieChart, CreditCard,
+  FolderKanban, FileText, Settings, ShieldCheck, LogOut, Menu, X, Eye, Building2, ReceiptText, Boxes, ShoppingCart, Banknote, CalendarClock, Landmark, LockKeyhole, Handshake, Bot, PieChart, CreditCard, Scissors,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -32,6 +32,7 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: typeo
     { href: "/projects", label: "المشاريع", icon: FolderKanban },
     { href: "/inventory", label: "المخزون", icon: Boxes },
     { href: "/purchasing", label: "المشتريات", icon: ShoppingCart },
+    { href: "/salon", label: "عمليات الصالون الموجهة", icon: Scissors },
   ]},
   { title: "الشركة", items: [
     { href: "/hr", label: "الموارد البشرية", icon: Users },
@@ -49,7 +50,7 @@ const TITLES: Record<string, string> = {
   "/dashboard": "لوحة المعلومات", "/accounting": "المحاسبة", "/financial": "التقارير المالية",
   "/zakat": "الزكاة والضرائب", "/partners": "الشركاء والحصص", "/clients": "العملاء",
   "/projects": "المشاريع", "/inventory": "المخزون", "/purchasing": "المشتريات", "/hr": "الموارد البشرية", "/payroll": "الرواتب", "/attendance": "الحضور والانصراف", "/documents": "المستندات والتراخيص",
-  "/assets": "الأصول الثابتة والإهلاك", "/periods": "إقفال الفترات", "/crm": "علاقات العملاء CRM", "/assistant": "مساعد النظام", "/investor": "بوابة المستثمر", "/billing": "اشتراك الشركة والفوترة", "/settings": "الأدوات والإعدادات",
+  "/salon": "عمليات الصالون الموجهة", "/assets": "الأصول الثابتة والإهلاك", "/periods": "إقفال الفترات", "/crm": "علاقات العملاء CRM", "/assistant": "مساعد النظام", "/investor": "بوابة المستثمر", "/billing": "اشتراك الشركة والفوترة", "/settings": "الأدوات والإعدادات",
 };
 
 /** الهيكل الوحيد للنظام: شريط جانبي منظم وترويسة ثابتة ومحتوى بعرض كامل. */

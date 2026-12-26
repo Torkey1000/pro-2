@@ -2696,5 +2696,7 @@
  "بلا تاريخ انتهاء": "No expiry date",
  "مقدم للاعتماد": "Submitted for approval",
  "مستندات تنتهي خلال 90 يوماً": "Documents expiring within 90 days",
- "لا مستندات تنتهي خلال 90 يوماً.": "No documents expiring within 90 days."
+ "لا مستندات تنتهي خلال 90 يوماً.": "No documents expiring within 90 days.",
+ "عمليات الصالون الموجهة": "Guided Salon Operations",
+ "خطوات مشروحة لكل عملية صالون، محاكاة موسومة قبل الافتتاح، مشغّل برمز PIN داخل حساب دخول واحد": "Explained steps for every salon operation, labelled simulation before opening, PIN operator inside one login"
 }

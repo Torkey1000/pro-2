@@ -36,7 +36,8 @@
     "test:display": "node --experimental-strip-types scripts/test-display.mjs",
     "test:governance": "node --experimental-strip-types scripts/test-governance.mjs",
     "test:activation": "node scripts/test-activation-migration.mjs",
-    "test:zakat": "node --experimental-strip-types scripts/test-zakat.mjs"
+    "test:zakat": "node --experimental-strip-types scripts/test-zakat.mjs",
+    "test:guided-salon": "node --experimental-strip-types scripts/test-guided-salon.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
