@@ -13,7 +13,20 @@
     "check:ui": "node scripts/check-ui.mjs",
     "test:ownership": "node --experimental-strip-types scripts/test-ownership.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
-    "test:finance": "node --experimental-strip-types scripts/test-finance.mjs"
+    "test:finance": "node --experimental-strip-types scripts/test-finance.mjs",
+    "test:bank": "node --experimental-strip-types scripts/test-bank.mjs",
+    "test:inventory": "node --experimental-strip-types scripts/test-inventory.mjs",
+    "test:purchasing": "node --experimental-strip-types scripts/test-purchasing.mjs",
+    "test:payroll": "node --experimental-strip-types scripts/test-payroll.mjs",
+    "test:attendance": "node --experimental-strip-types scripts/test-attendance.mjs",
+    "test:assets": "node --experimental-strip-types scripts/test-assets.mjs",
+    "test:periods": "node --experimental-strip-types scripts/test-periods.mjs",
+    "test:crm": "node --experimental-strip-types scripts/test-crm.mjs",
+    "test:search": "node --experimental-strip-types scripts/test-search.mjs",
+    "test:assistant": "node --experimental-strip-types scripts/test-assistant.mjs",
+    "test:investor": "node --experimental-strip-types scripts/test-investor.mjs",
+    "test:tenant": "node --experimental-strip-types scripts/test-tenant.mjs",
+    "test:billing": "node --experimental-strip-types scripts/test-billing.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

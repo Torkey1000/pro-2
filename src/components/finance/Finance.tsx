@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
+import { lockedPeriodError } from "@/lib/ops";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,8 @@ import {
   remainingAmount, statements, validatePayment, zatcaQrBase64, zatcaUblXml,
   type InvoiceKind, type InvoiceLineInput, type InvoiceStatus,
 } from "./calc";
+import { adaptInsertBody, bankInsertPayload, bankLabel, bankLedgerAccountId, txnDate } from "./bank";
+import { cogsJournalLines, stockByProduct, validateOutflow, warehouseQty, type Movement, type MovementKind } from "../inventory/calc";
 
 type Row = Record<string, unknown>;
 type Loose = {
@@ -31,20 +34,16 @@ const db = supabase as unknown as Loose;
 const fmt = (n: number) => n.toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
 const num = (v: unknown) => Number(v) || 0;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-/** الجدول القائم قد يسمي الحساب name أو account_name أو bank_name؛ العرض واحد. */
-const bankLabel = (b: Row) => str(b.name) || str(b.account_name) || str(b.bank_name) || "—";
-const txnDate = (t: Row) => str(t.txn_date) || str(t.transaction_date) || str(t.date) || str(t.created_at).slice(0, 10);
-/** إدراج متكيف: يحذف فقط العمود الذي يسميه خطأ القاعدة صراحة ويعيد، فلا يفشل الحفظ لاختلاف بنية قديمة. */
+/** إدراج متكيف مع بنية القاعدة القائمة: يحذف عموداً غير معروف يسميه الخطأ صراحة،
+    ويملأ NOT NULL بافتراضي آمن، ولا يحذف company_id/bank_name أبداً (خطؤهما يُعرض). */
 async function insertAdaptive(table: string, payload: Row) {
-  const body = { ...payload };
-  for (let attempt = 0; attempt < 12; attempt++) {
+  let body = { ...payload };
+  for (let attempt = 0; attempt < 16; attempt++) {
     const res = await db.from(table).insert(body).select("*").single();
     if (!res.error) return res;
-    const m = res.error.message || "";
-    const col = m.match(/'([a-zA-Z_][a-zA-Z0-9_]*)' column/)?.[1]
-      || m.match(/column "?([a-zA-Z_][a-zA-Z0-9_]*)"? (?:of relation|does not exist)/)?.[1];
-    if (!col || !(col in body)) return res;
-    delete body[col];
+    const next = adaptInsertBody(body, res.error.message || "");
+    if (!next) return res;
+    body = next;
   }
   return { data: null, error: { message: "insert" } };
 }
@@ -54,9 +53,9 @@ const STATUS_LABEL: Record<InvoiceStatus, string> = {
   paid: "مدفوعة", overdue: "متأخرة", cancelled: "ملغاة",
 };
 
-interface DraftLine extends InvoiceLineInput { key: number }
+interface DraftLine extends InvoiceLineInput { key: number; product_id: string; warehouse_id: string }
 let lk = 0;
-const emptyLine = (): DraftLine => ({ key: ++lk, description: "", quantity: 1, unit_price: 0, discount_percent: 0, vat_rate: 15 });
+const emptyLine = (): DraftLine => ({ key: ++lk, description: "", quantity: 1, unit_price: 0, discount_percent: 0, vat_rate: 15, product_id: "", warehouse_id: "" });
 
 export default function Finance() {
   const { toast } = useToast();
@@ -71,7 +70,10 @@ export default function Finance() {
   const [payments, setPayments] = useState<Row[]>([]);
   const [banks, setBanks] = useState<Row[]>([]);
   const [bankTxns, setBankTxns] = useState<Row[]>([]);
+  const [bankError, setBankError] = useState<string | null>(null);
   const [clients, setClients] = useState<Row[]>([]);
+  const [products, setProducts] = useState<Row[]>([]);
+  const [warehouses, setWarehouses] = useState<Row[]>([]);
   const [projects, setProjects] = useState<Row[]>([]);
   const [company, setCompany] = useState<Row | null>(null);
   const [saving, setSaving] = useState(false);
@@ -106,6 +108,12 @@ export default function Finance() {
       q("invoice_lines"), q("invoice_payments", "payment_date"), db.from("bank_accounts").select("*"),
       db.from("bank_transactions").select("*"), q("clients"), q("projects"), fetchCurrentCompany(),
     ]);
+    // منتجات/مستودعات اختيارية: غياب هجرة المخزون لا يعطل الفواتير.
+    const [prodRes, whRes] = await Promise.all([
+      db.from("products").select("*"), db.from("warehouses").select("*"),
+    ]);
+    if (!prodRes.error) setProducts(prodRes.data ?? []);
+    if (!whRes.error) setWarehouses(whRes.data ?? []);
     const invError = inv.error || il.error || pay.error;
     if (invError) {
       const m = invError.message || "";
@@ -117,8 +125,10 @@ export default function Finance() {
       setInvoices(inv.data ?? []); setInvLines(il.data ?? []); setPayments(pay.data ?? []);
       
     }
+    // خطأ البنوك لا يُبتلع: كان يترك القائمة وخيار التحصيل فارغين بلا سبب ظاهر.
     if (!bk.error) setBanks(bk.data ?? []);
     if (!bt.error) setBankTxns((bt.data ?? []).sort((a, b) => txnDate(a).localeCompare(txnDate(b))));
+    setBankError(bk.error?.message ?? bt.error?.message ?? null);
     if (!acc.error) setAccounts((acc.data as unknown as Account[]) ?? []);
     if (!ent.error) setEntries((ent.data as unknown as JournalEntry[]) ?? []);
     if (!jl.error) setJournalLines((jl.data as unknown as JournalLine[]) ?? []);
@@ -164,7 +174,7 @@ export default function Finance() {
   const recvAging = agingOf(sales);
   const payAging = agingOf(purchases);
   const cashIds = useMemo(() => {
-    const ids = new Set<string>(banks.map((b) => str(b.account_id)).filter(Boolean));
+    const ids = new Set<string>(banks.map((b) => bankLedgerAccountId(b)).filter(Boolean));
     const cash = postable.find((a) => a.account_number === "1110");
     if (cash) ids.add(cash.id);
     return [...ids];
@@ -172,6 +182,9 @@ export default function Finance() {
   const stmts = useMemo(() => statements(accounts, entries, journalLines, cashIds), [accounts, entries, journalLines, cashIds]);
 
   async function insertJournal(description: string, date: string, ref: string, lines: ReturnType<typeof issueJournalLines>) {
+    // حارس إقفال الفترات (مرحلة 6): لا قيد مرحلاً بتاريخ داخل فترة مقفلة.
+    const locked = await lockedPeriodError(date);
+    if (locked) return { id: null, error: locked };
     const { data: auth } = await db.auth.getUser();
     let nextNo = entries.reduce((m, e) => Math.max(m, Number(e.entry_no) || 0), 0) + 1;
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -227,23 +240,122 @@ export default function Finance() {
       company_id: company?.id ?? null, invoice_id: invoiceId, description: l.description.trim(),
       quantity: num(l.quantity), unit_price: num(l.unit_price),
       discount_percent: num(l.discount_percent), vat_rate: l.vat_rate ?? 15,
+      ...(l.product_id ? { product_id: l.product_id } : {}),
+      ...(l.warehouse_id ? { warehouse_id: l.warehouse_id } : {}),
     })));
     if (le.error) toast({ title: tr("فشل حفظ بنود الفاتورة"), description: le.error.message, variant: "destructive" });
     if (issue) await issueInvoice({ id: invoiceId, kind, number, partner_name: name, issue_date: issueDate, ...totals, project_id: projectId || null,
-      receivable_payable_account_id: accRP, revenue_expense_account_id: accRE, vat_account_id: accVat, partner_vat_number: partnerVat });
+      receivable_payable_account_id: accRP, revenue_expense_account_id: accRE, vat_account_id: accVat, partner_vat_number: partnerVat },
+      draftLines.filter((l) => l.description.trim()).map((l) => ({ ...l })));
     else toast({ title: tr("حُفظت الفاتورة مسودة") });
     setSaving(false);
     setPartnerName(""); setPartnerVat(""); setDraftLines([emptyLine()]);
     await load();
   }
 
-  async function issueInvoice(inv: Row) {
+  async function issueInvoice(inv: Row, passedLines?: Row[]) {
     const t = { subtotal: num(inv.subtotal), discount: num(inv.discount), taxable: num(inv.taxable), vat: num(inv.vat), total: num(inv.total) };
     const lines = issueJournalLines(str(inv.kind) as InvoiceKind, t, {
       receivableOrPayable: str(inv.receivable_payable_account_id),
       revenueOrExpense: str(inv.revenue_expense_account_id),
       vat: str(inv.vat_account_id), project_id: str(inv.project_id) || null,
     });
+    /* مخزون البنود المرتبطة بمنتج متتبَّع: خصم + قيد تكلفة عند إصدار مبيعات،
+       وإضافة عند مشتريات مباشرة. فاتورة مورد مرتبطة بأمر شراء لا تضيف (الاستلام أضاف).
+       الحركات أولاً حتى تكون إعادة المحاولة بعد فشل قيد آمنة بلا خصم مكرر. */
+    const invLineRows = passedLines ?? invLines.filter((l) => str(l.invoice_id) === str(inv.id));
+    const tracked = invLineRows.filter((l) => {
+      const product = products.find((p) => str(p.id) === str(l.product_id));
+      return product && product.is_stock_tracked !== false;
+    });
+    let stockJournalId: string | null = null;
+    const skipStockIn = inv.kind === "purchase" && !!str(inv.purchase_order_id);
+    if (tracked.length && !skipStockIn) {
+      if (tracked.some((l) => !str(l.warehouse_id))) {
+        toast({ title: tr("بند مرتبط بمنتج بلا مستودع؛ اختر المستودع قبل الإصدار"), variant: "destructive" });
+        return;
+      }
+      const mvRes = await db.from("stock_movements").select("*");
+      if (mvRes.error) {
+        toast({ title: tr("تعذر قراءة حركات المخزون قبل الإصدار"), description: mvRes.error.message, variant: "destructive" });
+        return;
+      }
+      const allMovements = (mvRes.data ?? []) as Row[];
+      const alreadyPosted = allMovements.some((m) => str(m.source_id) === str(inv.id));
+      if (!alreadyPosted) {
+        const stock = stockByProduct(allMovements.map((m) => ({
+          product_id: str(m.product_id), warehouse_id: str(m.warehouse_id),
+          kind: str(m.kind) as MovementKind, quantity: num(m.quantity),
+          unit_cost: num(m.unit_cost), movement_date: str(m.movement_date), created_at: str(m.created_at),
+        } satisfies Movement)));
+        const { data: auth } = await db.auth.getUser();
+        if (inv.kind === "sales") {
+          const needed = new Map<string, number>();
+          tracked.forEach((l) => {
+            const k = `${str(l.product_id)}|${str(l.warehouse_id)}`;
+            needed.set(k, (needed.get(k) ?? 0) + num(l.quantity));
+          });
+          for (const [k, qty] of needed) {
+            const [pid, wid] = k.split("|");
+            const available = warehouseQty(stock, pid, wid);
+            const invalid = validateOutflow(available, qty);
+            if (invalid) {
+              const name = str(products.find((p) => str(p.id) === pid)?.name_ar);
+              toast({ title: tr("مخزون غير كافٍ للمنتج {0}: المتاح {1}", name, fmt(available)), variant: "destructive" });
+              return;
+            }
+          }
+          let cogsTotal = 0;
+          const movementRows = tracked.map((l) => {
+            const avg = stock.get(str(l.product_id))?.avgCost ?? 0;
+            cogsTotal = Math.round((cogsTotal + avg * num(l.quantity)) * 100) / 100;
+            return {
+              company_id: company?.id ?? null, product_id: str(l.product_id),
+              warehouse_id: str(l.warehouse_id), kind: "out", quantity: num(l.quantity),
+              unit_cost: avg, movement_date: str(inv.issue_date) || today,
+              source_type: "sales_invoice", source_id: str(inv.id),
+              reference: str(inv.number), created_by: auth.user?.id ?? null,
+            };
+          });
+          const firstProduct = products.find((p) => str(p.id) === str(tracked[0].product_id));
+          const cogsId = str(firstProduct?.cogs_account_id) || findAccount(["5110", "5100"], ["تكلفة"], ["expense"]);
+          const invId = str(firstProduct?.inventory_account_id) || findAccount(["1140", "1150"], ["مخزون"], ["asset"]);
+          if (cogsTotal > 0 && (!cogsId || !invId)) {
+            toast({ title: tr("اختر حسابي المخزون وتكلفة البضاعة المباعة للمنتج قبل الإصدار"), variant: "destructive" });
+            return;
+          }
+          const mvInsert = await db.from("stock_movements").insert(movementRows);
+          if (mvInsert.error) {
+            toast({ title: tr("فشل خصم المخزون"), description: mvInsert.error.message, variant: "destructive" });
+            return;
+          }
+          if (cogsTotal > 0) {
+            const cogsJournal = await insertJournal(
+              `${tr("تكلفة بضاعة مباعة")} ${str(inv.number)}`, str(inv.issue_date) || today,
+              str(inv.number), cogsJournalLines(cogsTotal, cogsId, invId, str(inv.project_id) || null));
+            if (!cogsJournal.id) {
+              toast({ title: tr("خُصم المخزون لكن فشل قيد التكلفة؛ أعد الإصدار ولن يُخصم مرتين"), description: cogsJournal.error ?? undefined, variant: "destructive" });
+              return;
+            }
+            stockJournalId = cogsJournal.id;
+          }
+        } else {
+          const movementRows = tracked.map((l) => ({
+            company_id: company?.id ?? null, product_id: str(l.product_id),
+            warehouse_id: str(l.warehouse_id), kind: "in", quantity: num(l.quantity),
+            unit_cost: Math.round(num(l.unit_price) * (1 - num(l.discount_percent) / 100) * 10000) / 10000,
+            movement_date: str(inv.issue_date) || today,
+            source_type: "purchase_invoice", source_id: str(inv.id),
+            reference: str(inv.number), created_by: auth.user?.id ?? null,
+          }));
+          const mvInsert = await db.from("stock_movements").insert(movementRows);
+          if (mvInsert.error) {
+            toast({ title: tr("فشل إضافة المخزون"), description: mvInsert.error.message, variant: "destructive" });
+            return;
+          }
+        }
+      }
+    }
     const journal = await insertJournal(
       `${inv.kind === "sales" ? tr("فاتورة مبيعات") : tr("فاتورة مشتريات")} ${str(inv.number)} — ${str(inv.partner_name)}`,
       str(inv.issue_date) || today, str(inv.number), lines);
@@ -257,7 +369,14 @@ export default function Finance() {
       buyer: { name: str(inv.partner_name), vat_number: str(inv.partner_vat_number) },
       lines: [], totals: t,
     });
-    await db.from("invoices").update({ status: "issued", journal_entry_id: journal.id, zatca_qr: qr }).eq("id", str(inv.id));
+    const updateRes = await db.from("invoices").update({
+      status: "issued", journal_entry_id: journal.id, zatca_qr: qr,
+      ...(stockJournalId ? { stock_journal_entry_id: stockJournalId } : {}),
+      ...(tracked.length ? { stock_posted_at: new Date().toISOString() } : {}),
+    }).eq("id", str(inv.id));
+    if (updateRes.error) {
+      await db.from("invoices").update({ status: "issued", journal_entry_id: journal.id, zatca_qr: qr }).eq("id", str(inv.id));
+    }
     toast({ title: tr("أُصدرت الفاتورة ورُحِّل قيدها") });
     await load();
   }
@@ -276,7 +395,7 @@ export default function Finance() {
     const invalid = validatePayment(num(inv.total), paid, payAmount);
     if (invalid) { toast({ title: tr(invalid), variant: "destructive" }); return; }
     const bank = banks.find((b) => str(b.id) === payBank);
-    const bankLedger = str(bank?.account_id) || findAccount(["1110"], ["نقد"], ["asset"]);
+    const bankLedger = bankLedgerAccountId(bank) || findAccount(["1110"], ["نقد"], ["asset"]);
     if (!bankLedger) { toast({ title: tr("اختر حساباً بنكياً أو نقدياً للدفعة"), variant: "destructive" }); return; }
     setSaving(true);
     const journal = await insertJournal(
@@ -296,12 +415,13 @@ export default function Finance() {
       journal_entry_id: journal.id, created_by: auth.user?.id ?? null,
     }).select("id").single();
     if (!res.error && res.data && payBank) {
-      await insertAdaptive("bank_transactions", {
+      const btRes = await insertAdaptive("bank_transactions", {
         company_id: company?.id ?? null, bank_account_id: payBank, txn_date: today, transaction_date: today,
         description: `${inv.kind === "sales" ? tr("تحصيل") : tr("سداد")} ${str(inv.number)}`,
         amount: inv.kind === "sales" ? payAmount : -payAmount,
         invoice_payment_id: str(res.data.id), reconciled: true, reconciled_at: new Date().toISOString(),
       });
+      if (btRes.error) toast({ title: tr("سُجلت الدفعة لكن فشل قيدها في حركة البنك"), description: btRes.error.message, variant: "destructive" });
     }
     const newStatus = deriveStatus(
       { status: "issued", total: num(inv.total), due_date: str(inv.due_date) || null }, paid + payAmount);
@@ -330,18 +450,22 @@ export default function Finance() {
 
   async function addBank() {
     if (!bankName.trim()) return;
+    if (!bankAccountId) {
+      toast({ title: tr("اختر حساب الدفاتر المرتبط بالحساب البنكي أولاً"), variant: "destructive" });
+      return;
+    }
     const comp = company ?? await fetchCurrentCompany();
     if (comp) setCompany(comp);
     if (!comp?.id) { toast({ title: tr("تعذر تحديد الشركة الحالية لحفظ الحساب البنكي"), variant: "destructive" }); return; }
-    const label = bankName.trim();
-    const res = await insertAdaptive("bank_accounts", {
-      company_id: comp.id, name: label, bank_name: label, account_name: label,
-      account_id: bankAccountId || null, opening_balance: 0, is_active: true,
-    });
-    if (res.error) {
-      toast({ title: tr("فشل حفظ الحساب البنكي"), description: res.error.message, variant: "destructive" });
+    const res = await insertAdaptive("bank_accounts", bankInsertPayload({
+      companyId: str(comp.id), label: bankName.trim(), glAccountId: bankAccountId,
+    }));
+    if (res.error || !res.data) {
+      toast({ title: tr("فشل حفظ الحساب البنكي"), description: res.error?.message, variant: "destructive" });
       return;
     }
+    // يظهر فوراً في القائمة وخيار التحصيل حتى لو تعثرت إعادة التحميل بعدها.
+    setBanks((prev) => [...prev.filter((b) => str(b.id) !== str(res.data?.id)), res.data as Row]);
     setBankName("");
     toast({ title: tr("حُفظ الحساب البنكي") });
     await load();
@@ -491,9 +615,30 @@ export default function Finance() {
 
               <div className="space-y-2">
                 {draftLines.map((l) => (
-                  <div key={l.key} className="grid items-end gap-2 md:grid-cols-[3fr_1fr_1fr_1fr_1fr_auto]">
+                  <div key={l.key} className="grid items-end gap-2 md:grid-cols-[2fr_2fr_2fr_1fr_1fr_1fr_1fr_auto]">
                     <div className="space-y-1"><Label>{tr("الوصف")}</Label>
                       <Input value={l.description} onChange={(e) => setDraftLines((p) => p.map((x) => x.key === l.key ? { ...x, description: e.target.value } : x))} /></div>
+                    <div className="space-y-1"><Label>{tr("المنتج (اختياري)")}</Label>
+                      <select className="h-10 w-full rounded-md border bg-background px-2" value={l.product_id}
+                        onChange={(e) => {
+                          const product = products.find((p) => str(p.id) === e.target.value);
+                          setDraftLines((prev) => prev.map((x) => x.key === l.key ? {
+                            ...x, product_id: e.target.value,
+                            description: x.description || str(product?.name_ar),
+                            unit_price: x.unit_price || num(kind === "sales" ? product?.sale_price : product?.purchase_price),
+                          } : x));
+                        }}>
+                        <option value="">{tr("بدون ربط")}</option>
+                        {products.filter((p) => p.is_active !== false)
+                          .map((p) => <option key={str(p.id)} value={str(p.id)}>{str(p.sku)} — {str(p.name_ar)}</option>)}
+                      </select></div>
+                    <div className="space-y-1"><Label>{tr("المستودع")}</Label>
+                      <select className="h-10 w-full rounded-md border bg-background px-2" value={l.warehouse_id}
+                        onChange={(e) => setDraftLines((prev) => prev.map((x) => x.key === l.key ? { ...x, warehouse_id: e.target.value } : x))}>
+                        <option value="">{tr("اختر المستودع…")}</option>
+                        {warehouses.filter((w) => w.is_active !== false)
+                          .map((w) => <option key={str(w.id)} value={str(w.id)}>{str(w.name)}</option>)}
+                      </select></div>
                     <div className="space-y-1"><Label>{tr("الكمية")}</Label>
                       <Input type="number" min="0" step="0.001" value={l.quantity || ""}
                         onChange={(e) => setDraftLines((p) => p.map((x) => x.key === l.key ? { ...x, quantity: Number(e.target.value) || 0 } : x))} /></div>
@@ -530,6 +675,7 @@ export default function Finance() {
               </div>
               <p className="text-sm text-muted-foreground">
                 {tr("الإصدار يولّد قيداً مرحَّلاً مرتبطاً بالفاتورة، وكل تحصيل أو سداد يولّد قيده. تجهيز ZATCA محلي: QR وXML فقط، غير مربوط بمنصة فاتورة ولا اعتماد مدعى.")}
+                {" "}{tr("البند المرتبط بمنتج متتبَّع يخصم المخزون ويولّد قيد تكلفة عند إصدار المبيعات، ويضيفه عند مشتريات مباشرة.")}
               </p>
             </CardContent>
           </Card>
@@ -541,6 +687,12 @@ export default function Finance() {
         </TabsContent>
 
         <TabsContent value="banks" className="space-y-6">
+          {bankError && (
+            <Alert variant="destructive"><AlertTitle>{tr("تعذر تحميل الحسابات البنكية أو حركاتها")}</AlertTitle>
+              <AlertDescription>{bankError}
+                <Button variant="outline" size="sm" className="mt-3 block" onClick={() => void load()}>{tr("إعادة المحاولة")}</Button>
+              </AlertDescription></Alert>
+          )}
           <Card><CardHeader><CardTitle>{tr("حساب بنكي جديد")}</CardTitle></CardHeader>
             <CardContent className="grid items-end gap-4 md:grid-cols-3">
               <div className="space-y-1"><Label>{tr("اسم الحساب")}</Label>

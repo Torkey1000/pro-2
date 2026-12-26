@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import type { Database } from "@/integrations/supabase/types";
+import { subscriptionLimitError } from "@/lib/subscriptionGuard";
 
 type EmployeeRow = Database["public"]["Tables"]["employees"]["Row"];
 type EmployeeInsert = Database["public"]["Tables"]["employees"]["Insert"];
@@ -36,6 +37,12 @@ export const useEmployees = () => {
   const fetchEmployees = async () => { await queryClient.invalidateQueries({ queryKey: ["employees"] }); };
 
   const addEmployee = async (employeeData: EmployeeInsert) => {
+    // حد خطة الاشتراك (مرحلة 12) يطبق في الواجهة قبل الإدراج.
+    const limitError = await subscriptionLimitError("employees");
+    if (limitError) {
+      toast({ title: tr("حد الاشتراك"), description: tr(limitError), variant: "destructive" });
+      return null;
+    }
     try {
       const { data, error } = await supabase
         .from("employees")

@@ -15,6 +15,16 @@ const ClientsPage = lazy(() => import("./pages/clients/Index"));
 const PartnersPage = lazy(() => import("./pages/partners/Index"));
 const DashboardPage = lazy(() => import("./pages/dashboard/Index"));
 const FinancialPage = lazy(() => import("./pages/financial/Index"));
+const InventoryPage = lazy(() => import("./pages/inventory/Index"));
+const PurchasingPage = lazy(() => import("./pages/purchasing/Index"));
+const PayrollPage = lazy(() => import("./pages/payroll/Index"));
+const AttendancePage = lazy(() => import("./pages/attendance/Index"));
+const AssetsPage = lazy(() => import("./pages/assets/Index"));
+const PeriodsPage = lazy(() => import("./pages/periods/Index"));
+const CrmPage = lazy(() => import("./pages/crm/Index"));
+const AssistantPage = lazy(() => import("./pages/assistant/Index"));
+const InvestorPage = lazy(() => import("./pages/investor/Index"));
+const BillingPage = lazy(() => import("./pages/billing/Index"));
 const ZakatPage = lazy(() => import("./pages/zakat/Index"));
 const DocumentsPage = lazy(() => import("./pages/documents/Index"));
 const SettingsPage = lazy(() => import("./pages/settings/Index"));
@@ -75,6 +85,16 @@ function App() {
               <Route path="/clients" element={<ProtectedPage page={ClientsPage} />} />
               <Route path="/partners" element={<ProtectedPage page={PartnersPage} />} />
               <Route path="/financial" element={<ProtectedPage page={FinancialPage} />} />
+              <Route path="/inventory" element={<ProtectedPage page={InventoryPage} />} />
+              <Route path="/purchasing" element={<ProtectedPage page={PurchasingPage} />} />
+              <Route path="/payroll" element={<ProtectedPage page={PayrollPage} />} />
+              <Route path="/attendance" element={<ProtectedPage page={AttendancePage} />} />
+              <Route path="/assets" element={<ProtectedPage page={AssetsPage} />} />
+              <Route path="/periods" element={<ProtectedPage page={PeriodsPage} />} />
+              <Route path="/crm" element={<ProtectedPage page={CrmPage} />} />
+              <Route path="/assistant" element={<ProtectedPage page={AssistantPage} />} />
+              <Route path="/investor" element={<ProtectedPage page={InvestorPage} />} />
+              <Route path="/billing" element={<ProtectedPage page={BillingPage} />} />
               <Route path="/zakat" element={<ProtectedPage page={ZakatPage} />} />
               <Route path="/documents" element={<ProtectedPage page={DocumentsPage} />} />
               <Route path="/settings" element={<ProtectedPage page={SettingsPage} />} />

@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Wallet, Calculator, Users, Users2, UserSquare2,
-  FolderKanban, FileText, Settings, LogOut, Menu, X, Eye, Building2, ReceiptText,
+  FolderKanban, FileText, Settings, LogOut, Menu, X, Eye, Building2, ReceiptText, Boxes, ShoppingCart, Banknote, CalendarClock, Landmark, LockKeyhole, Handshake, Bot, PieChart, CreditCard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -11,22 +11,35 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Bi, LanguageToggle, useLanguage } from "@/i18n";
+import GlobalSearch from "@/components/search/GlobalSearch";
 
 const GROUPS: { title: string; items: { href: string; label: string; icon: typeof LayoutDashboard }[] }[] = [
-  { title: "نظرة عامة", items: [{ href: "/dashboard", label: "لوحة المعلومات", icon: LayoutDashboard }] },
+  { title: "نظرة عامة", items: [
+    { href: "/dashboard", label: "لوحة المعلومات", icon: LayoutDashboard },
+    { href: "/assistant", label: "مساعد النظام", icon: Bot },
+  ]},
   { title: "المالية", items: [
     { href: "/accounting", label: "المحاسبة والدفاتر", icon: Wallet },
     { href: "/financial", label: "التقارير المالية", icon: ReceiptText },
     { href: "/zakat", label: "الزكاة والضرائب", icon: Calculator },
+    { href: "/assets", label: "الأصول الثابتة والإهلاك", icon: Landmark },
+    { href: "/periods", label: "إقفال الفترات", icon: LockKeyhole },
   ]},
   { title: "الأعمال", items: [
     { href: "/partners", label: "الشركاء والحصص", icon: Users2 },
     { href: "/clients", label: "العملاء", icon: UserSquare2 },
+    { href: "/crm", label: "علاقات العملاء CRM", icon: Handshake },
     { href: "/projects", label: "المشاريع", icon: FolderKanban },
+    { href: "/inventory", label: "المخزون", icon: Boxes },
+    { href: "/purchasing", label: "المشتريات", icon: ShoppingCart },
   ]},
   { title: "الشركة", items: [
     { href: "/hr", label: "الموارد البشرية", icon: Users },
+    { href: "/payroll", label: "الرواتب", icon: Banknote },
+    { href: "/attendance", label: "الحضور والانصراف", icon: CalendarClock },
     { href: "/documents", label: "المستندات والتراخيص", icon: FileText },
+    { href: "/investor", label: "بوابة المستثمر", icon: PieChart },
+    { href: "/billing", label: "اشتراك الشركة والفوترة", icon: CreditCard },
     { href: "/settings", label: "الأدوات والإعدادات", icon: Settings },
   ]},
 ];
@@ -34,13 +47,14 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: typeo
 const TITLES: Record<string, string> = {
   "/dashboard": "لوحة المعلومات", "/accounting": "المحاسبة", "/financial": "التقارير المالية",
   "/zakat": "الزكاة والضرائب", "/partners": "الشركاء والحصص", "/clients": "العملاء",
-  "/projects": "المشاريع", "/hr": "الموارد البشرية", "/documents": "المستندات والتراخيص",
-  "/settings": "الأدوات والإعدادات",
+  "/projects": "المشاريع", "/inventory": "المخزون", "/purchasing": "المشتريات", "/hr": "الموارد البشرية", "/payroll": "الرواتب", "/attendance": "الحضور والانصراف", "/documents": "المستندات والتراخيص",
+  "/assets": "الأصول الثابتة والإهلاك", "/periods": "إقفال الفترات", "/crm": "علاقات العملاء CRM", "/assistant": "مساعد النظام", "/investor": "بوابة المستثمر", "/billing": "اشتراك الشركة والفوترة", "/settings": "الأدوات والإعدادات",
 };
 
 /** الهيكل الوحيد للنظام: شريط جانبي منظم وترويسة ثابتة ومحتوى بعرض كامل. */
 export default function AppLayout({ children }: { children: ReactNode }) {
   const [userEmail, setUserEmail] = useState("");
+  const [investorOnly, setInvestorOnly] = useState(false);
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -48,11 +62,30 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const { lang } = useLanguage();
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setUserEmail(data.session?.user.email ?? ""));
+    const applySession = (session: { user: { id: string; email?: string } } | null) => {
+      setUserEmail(session?.user.email ?? "");
+      if (!session) { setInvestorOnly(false); return; }
+      // حساب رُبط كمستثمر (نشطاً أو ملغياً) تُحصر واجهته في البوابة؛
+      // إن لم تُطبق الهجرة بعد يفشل الاستعلام فيبقى التخطيط كاملاً.
+      const loose = supabase as unknown as {
+        from: (t: string) => { select: (c: string) => {
+          eq: (c: string, v: string) => { limit: (n: number) => Promise<{ data: unknown[] | null; error: unknown }> };
+        } };
+      };
+      void loose.from("investor_links").select("id").eq("user_id", session.user.id).limit(1)
+        .then(({ data, error }) => setInvestorOnly(!error && !!data?.length));
+    };
+    supabase.auth.getSession().then(({ data }) => applySession(data.session));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) =>
-      setUserEmail(session?.user.email ?? ""));
+      applySession(session));
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (investorOnly && location.pathname !== "/investor") {
+      navigate("/investor", { replace: true });
+    }
+  }, [investorOnly, location.pathname, navigate]);
 
   useEffect(() => setOpen(false), [location.pathname]);
 
@@ -74,7 +107,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </span>
       </Link>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-4">
-        {GROUPS.map((g) => (
+        {(investorOnly
+          ? GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.href === "/investor") }))
+              .filter((g) => g.items.length)
+          : GROUPS).map((g) => (
           <div key={g.title}>
             <p className="px-2 pb-2 text-xs font-semibold text-muted-foreground"><Bi ar={g.title} /></p>
             <div className="space-y-1">
@@ -124,7 +160,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </Button>
           <Building2 className="h-5 w-5 text-primary" />
           <span className="font-semibold"><Bi ar={TITLES[location.pathname] ?? "عين المتكاملة"} /></span>
-          <span className="ms-auto hidden text-xs text-muted-foreground sm:block" dir="ltr">{userEmail}</span>
+          <span className="ms-auto" />
+          {!investorOnly && <GlobalSearch />}
+          <span className="hidden text-xs text-muted-foreground xl:block" dir="ltr">{userEmail}</span>
         <LanguageToggle />
         </header>
         <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-6 p-4 sm:p-6">{children}</main>

@@ -2,6 +2,7 @@ import { t as tr, currentLocale } from '../../../i18n';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { lockedPeriodFor, type AccountingPeriod } from "@/components/periods/calc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +59,7 @@ export default function Ledger() {
   const [lines, setLines] = useState<JournalLine[]>([]);
   const [loading, setLoading] = useState(true);
   const [tablesMissing, setTablesMissing] = useState(false);
+  const [periods, setPeriods] = useState<AccountingPeriod[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -69,6 +71,8 @@ export default function Ledger() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    const per = await db.from("accounting_periods").select("*").order("start_date", { ascending: true });
+    if (!per.error) setPeriods((per.data as AccountingPeriod[]) ?? []);
     const [acc, ent, lin] = await Promise.all([
       db.from("chart_of_accounts").select("*").order("account_number", { ascending: true }),
       db.from("journal_entries_v2").select("*").order("entry_no", { ascending: false }),
@@ -142,6 +146,15 @@ export default function Ledger() {
       toast({ title: tr("لا يمكن حفظ القيد"), description: tr(errors[0]), variant: "destructive" });
       return;
     }
+    // حارس إقفال الفترات (مرحلة 6): الترحيل ممنوع بتاريخ داخل فترة مقفلة، والمسودة تحذير فقط.
+    const lockedNew = lockedPeriodFor(entryDate, periods);
+    if (post && lockedNew) {
+      toast({ title: tr("الفترة مقفلة"), description: tr("الفترة «{0}» مقفلة؛ لا يُرحَّل قيد بتاريخ {1} فيها. احفظه مسودة أو غيّر التاريخ.", lockedNew.name, entryDate), variant: "destructive" });
+      return;
+    }
+    if (!post && lockedNew) {
+      toast({ title: tr("تنبيه: التاريخ داخل فترة مقفلة"), description: tr("سيُحفظ مسودة فقط ولن يمكن ترحيله ما دامت الفترة «{0}» مقفلة.", lockedNew.name) });
+    }
     setSaving(true);
     const { data: userData } = await db.auth.getUser();
     const { data: entry, error } = await insertEntry({
@@ -186,6 +199,11 @@ export default function Ledger() {
   }
 
   async function postEntry(entry: JournalEntry) {
+    const lockedPost = lockedPeriodFor(entry.entry_date, periods);
+    if (lockedPost) {
+      toast({ title: tr("الفترة مقفلة"), description: tr("الفترة «{0}» مقفلة؛ لا يُرحَّل قيد بتاريخ {1} فيها. احفظه مسودة أو غيّر التاريخ.", lockedPost.name, entry.entry_date), variant: "destructive" });
+      return;
+    }
     const errors = validateEntry(linesOf(entry.id), accounts);
     if (errors.length) {
       toast({ title: tr("لا يمكن الترحيل"), description: tr(errors[0]), variant: "destructive" });
@@ -202,6 +220,11 @@ export default function Ledger() {
   }
 
   async function reverseEntry(entry: JournalEntry) {
+    const lockedRev = lockedPeriodFor(today, periods);
+    if (lockedRev) {
+      toast({ title: tr("الفترة مقفلة"), description: tr("الفترة «{0}» مقفلة؛ لا يُرحَّل قيد بتاريخ {1} فيها. احفظه مسودة أو غيّر التاريخ.", lockedRev.name, today), variant: "destructive" });
+      return;
+    }
     const { data: userData } = await db.auth.getUser();
     // مسودة عكسي صفرية متروكة من محاولة فاشلة سابقة (مثل JE-2026-0002):
     // نعيد استخدامها بدل إنشاء مسودة جديدة كل مرة، دون حذف من القاعدة.
@@ -307,6 +330,12 @@ export default function Ledger() {
             </div>
           </div>
 
+          {lockedPeriodFor(entryDate, periods) && (
+            <Alert variant="destructive">
+              <AlertTitle>{tr("تحذير: تاريخ القيد داخل فترة مقفلة")}</AlertTitle>
+              <AlertDescription>{tr("الفترة «{0}» مقفلة؛ يمكن الحفظ مسودة فقط ولن يُرحَّل القيد ما دامت مقفلة.", lockedPeriodFor(entryDate, periods)?.name)}</AlertDescription>
+            </Alert>
+          )}
           <div className="space-y-2">
             {draftLines.map((l) => (
               <div key={l.key} className="grid items-end gap-2 md:grid-cols-[2fr_1fr_1fr_1fr_auto]">

@@ -1,6 +1,8 @@
 
 import { cn } from "@/lib/utils";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { t as tr } from "@/i18n";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { 
@@ -22,6 +24,11 @@ interface DesktopNavProps {
 }
 
 export function DesktopNav({ menuItems, groupedMenuItems, isActive, user }: DesktopNavProps) {
+  const navigate = useNavigate();
+  const logout = async () => {
+    await supabase.auth.signOut();
+    navigate("/auth/login", { replace: true });
+  };
   return (
     <nav className="hidden md:flex flex-col h-full bg-card">
       <div className="p-4 border-b flex items-center">
@@ -57,18 +64,20 @@ export function DesktopNav({ menuItems, groupedMenuItems, isActive, user }: Desk
                         side="right"
                       >
                         {item.children.map((child) => (
-                          <Link to={child.href} key={child.title}>
-                            <DropdownMenuItem
-                              className={cn(
-                                "gap-2",
-                                isActive(child.href) && "bg-accent"
-                              )}
-                              disabled={child.disabled}
-                            >
+                          <DropdownMenuItem
+                            key={child.title}
+                            asChild
+                            className={cn(
+                              "gap-2",
+                              isActive(child.href) && "bg-accent"
+                            )}
+                            disabled={child.disabled}
+                          >
+                            <Link to={child.href}>
                               <child.icon className="h-4 w-4" />
                               <span>{child.title}</span>
-                            </DropdownMenuItem>
-                          </Link>
+                            </Link>
+                          </DropdownMenuItem>
                         ))}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -126,20 +135,20 @@ export function DesktopNav({ menuItems, groupedMenuItems, isActive, user }: Desk
               align="end"
               className="w-56 bg-card bg-opacity-100 border border-border"
             >
-              <DropdownMenuLabel>حسابي</DropdownMenuLabel>
+              <DropdownMenuLabel>{tr("حسابي")}</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="gap-2">
+              <DropdownMenuItem className="gap-2" onClick={() => navigate("/settings")}>
                 <User className="h-4 w-4" />
-                <span>الملف الشخصي</span>
+                <span>{tr("الملف الشخصي")}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem className="gap-2">
+              <DropdownMenuItem className="gap-2" onClick={() => navigate("/settings")}>
                 <Settings className="h-4 w-4" />
-                <span>الإعدادات</span>
+                <span>{tr("الإعدادات")}</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="gap-2 text-destructive">
+              <DropdownMenuItem className="gap-2 text-destructive" onClick={() => void logout()}>
                 <LogOut className="h-4 w-4" />
-                <span>تسجيل الخروج</span>
+                <span>{tr("تسجيل الخروج")}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

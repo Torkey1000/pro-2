@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import PersonalInfo from "./PersonalInfo";
 import JobInfo from "./JobInfo";
 import FileUpload from "./FileUpload";
+import { subscriptionLimitError } from "@/lib/subscriptionGuard";
 
 const initialEmployeeState: Omit<Employee, 'id' | 'created_at' | 'created_by'> = {
   name: "",
@@ -74,6 +75,12 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
     try {
       setIsSubmitting(true);
       
+      // حد خطة الاشتراك (مرحلة 12) قبل أي رفع أو إدراج.
+      const limitError = await subscriptionLimitError("employees");
+      if (limitError) {
+        toast({ title: tr("حد الاشتراك"), description: tr(limitError), variant: "destructive" });
+        return;
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         throw new Error(tr("يجب تسجيل الدخول لإضافة موظف"));
