@@ -1125,5 +1125,10 @@
   "مدفوعة": "Paid",
   "متأخرة": "Overdue",
   "مبلغ الدفعة يجب أن يكون أكبر من صفر": "Payment amount must be greater than zero",
-  "الدفعة تتجاوز المبلغ المتبقي على الفاتورة": "Payment exceeds the remaining invoice amount"
+  "الدفعة تتجاوز المبلغ المتبقي على الفاتورة": "Payment exceeds the remaining invoice amount",
+  "تعذر تحديد الشركة الحالية لحفظ الحساب البنكي": "Could not determine the current company to save the bank account",
+  "فشل حفظ الحساب البنكي": "Failed to save the bank account",
+  "حُفظ الحساب البنكي": "Bank account saved",
+  "فشل حفظ الحركة البنكية": "Failed to save the bank transaction",
+  "رمز QR للفاتورة": "Invoice QR code"
 }

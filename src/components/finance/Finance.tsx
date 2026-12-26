@@ -1,4 +1,5 @@
 import { t as tr, currentLocale } from "../../i18n";
+import { renderSVG } from "uqr";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -20,7 +21,7 @@ import {
 type Row = Record<string, unknown>;
 type Loose = {
   from: (t: string) => {
-    select: (c: string) => { order: (c: string, o: { ascending: boolean }) => Promise<{ data: Row[] | null; error: { message: string } | null }> };
+    select: (c: string) => Promise<{ data: Row[] | null; error: { message: string } | null }> & { order: (c: string, o: { ascending: boolean }) => Promise<{ data: Row[] | null; error: { message: string } | null }> };
     insert: (v: Row | Row[]) => { select: (c: string) => { single: () => Promise<{ data: Row | null; error: { message: string } | null }> } } & Promise<{ error: { message: string } | null }>;
     update: (v: Row) => { eq: (c: string, v: string) => Promise<{ error: { message: string } | null }> };
   };
@@ -30,6 +31,23 @@ const db = supabase as unknown as Loose;
 const fmt = (n: number) => n.toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
 const num = (v: unknown) => Number(v) || 0;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+/** الجدول القائم قد يسمي الحساب name أو account_name أو bank_name؛ العرض واحد. */
+const bankLabel = (b: Row) => str(b.name) || str(b.account_name) || str(b.bank_name) || "—";
+const txnDate = (t: Row) => str(t.txn_date) || str(t.transaction_date) || str(t.date) || str(t.created_at).slice(0, 10);
+/** إدراج متكيف: يحذف فقط العمود الذي يسميه خطأ القاعدة صراحة ويعيد، فلا يفشل الحفظ لاختلاف بنية قديمة. */
+async function insertAdaptive(table: string, payload: Row) {
+  const body = { ...payload };
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const res = await db.from(table).insert(body).select("*").single();
+    if (!res.error) return res;
+    const m = res.error.message || "";
+    const col = m.match(/'([a-zA-Z_][a-zA-Z0-9_]*)' column/)?.[1]
+      || m.match(/column "?([a-zA-Z_][a-zA-Z0-9_]*)"? (?:of relation|does not exist)/)?.[1];
+    if (!col || !(col in body)) return res;
+    delete body[col];
+  }
+  return { data: null, error: { message: "insert" } };
+}
 
 const STATUS_LABEL: Record<InvoiceStatus, string> = {
   draft: "مسودة", issued: "مصدرة", partially_paid: "مدفوعة جزئياً",
@@ -85,10 +103,10 @@ export default function Finance() {
     const [acc, ent, jl, inv, il, pay, bk, bt, cl, pr, comp] = await Promise.all([
       db.from("chart_of_accounts").select("*").order("account_number", { ascending: true }),
       q("journal_entries_v2", "entry_no"), q("journal_lines"), q("invoices", "issue_date"),
-      q("invoice_lines"), q("invoice_payments", "payment_date"), q("bank_accounts"),
-      q("bank_transactions", "txn_date"), q("clients"), q("projects"), fetchCurrentCompany(),
+      q("invoice_lines"), q("invoice_payments", "payment_date"), db.from("bank_accounts").select("*"),
+      db.from("bank_transactions").select("*"), q("clients"), q("projects"), fetchCurrentCompany(),
     ]);
-    const invError = inv.error || il.error || pay.error || bk.error || bt.error;
+    const invError = inv.error || il.error || pay.error;
     if (invError) {
       const m = invError.message || "";
       const isMissing = /does not exist|not find the table|schema cache|42P01|PGRST205/i.test(m);
@@ -97,8 +115,10 @@ export default function Finance() {
     } else {
       setMissing(false); setError(null);
       setInvoices(inv.data ?? []); setInvLines(il.data ?? []); setPayments(pay.data ?? []);
-      setBanks(bk.data ?? []); setBankTxns(bt.data ?? []);
+      
     }
+    if (!bk.error) setBanks(bk.data ?? []);
+    if (!bt.error) setBankTxns((bt.data ?? []).sort((a, b) => txnDate(a).localeCompare(txnDate(b))));
     if (!acc.error) setAccounts((acc.data as unknown as Account[]) ?? []);
     if (!ent.error) setEntries((ent.data as unknown as JournalEntry[]) ?? []);
     if (!jl.error) setJournalLines((jl.data as unknown as JournalLine[]) ?? []);
@@ -276,8 +296,8 @@ export default function Finance() {
       journal_entry_id: journal.id, created_by: auth.user?.id ?? null,
     }).select("id").single();
     if (!res.error && res.data && payBank) {
-      await db.from("bank_transactions").insert({
-        company_id: company?.id ?? null, bank_account_id: payBank, txn_date: today,
+      await insertAdaptive("bank_transactions", {
+        company_id: company?.id ?? null, bank_account_id: payBank, txn_date: today, transaction_date: today,
         description: `${inv.kind === "sales" ? tr("تحصيل") : tr("سداد")} ${str(inv.number)}`,
         amount: inv.kind === "sales" ? payAmount : -payAmount,
         invoice_payment_id: str(res.data.id), reconciled: true, reconciled_at: new Date().toISOString(),
@@ -310,19 +330,30 @@ export default function Finance() {
 
   async function addBank() {
     if (!bankName.trim()) return;
-    await db.from("bank_accounts").insert({
-      company_id: company?.id ?? null, name: bankName.trim(), account_id: bankAccountId || null,
+    const comp = company ?? await fetchCurrentCompany();
+    if (comp) setCompany(comp);
+    if (!comp?.id) { toast({ title: tr("تعذر تحديد الشركة الحالية لحفظ الحساب البنكي"), variant: "destructive" }); return; }
+    const label = bankName.trim();
+    const res = await insertAdaptive("bank_accounts", {
+      company_id: comp.id, name: label, bank_name: label, account_name: label,
+      account_id: bankAccountId || null, opening_balance: 0, is_active: true,
     });
+    if (res.error) {
+      toast({ title: tr("فشل حفظ الحساب البنكي"), description: res.error.message, variant: "destructive" });
+      return;
+    }
     setBankName("");
+    toast({ title: tr("حُفظ الحساب البنكي") });
     await load();
   }
 
   async function addTxn() {
     if (!txnBank || txnAmount === 0) return;
-    await db.from("bank_transactions").insert({
-      company_id: company?.id ?? null, bank_account_id: txnBank, txn_date: today,
+    const res = await insertAdaptive("bank_transactions", {
+      company_id: company?.id ?? null, bank_account_id: txnBank, txn_date: today, transaction_date: today,
       description: txnDesc.trim(), amount: txnAmount,
     });
+    if (res.error) { toast({ title: tr("فشل حفظ الحركة البنكية"), description: res.error.message, variant: "destructive" }); return; }
     setTxnAmount(0); setTxnDesc("");
     await load();
   }
@@ -388,6 +419,11 @@ export default function Finance() {
                     {inv.kind === "sales" ? tr("تحصيل") : tr("سداد")}</Button>)}
                 {inv.kind === "sales" && inv.status !== "draft" && (
                   <Button size="sm" variant="ghost" onClick={() => downloadXml(inv)}>{tr("XML فاتورة")}</Button>)}
+                {str(inv.zatca_qr) && (
+                  <figure className="mt-2 w-28 rounded-md border bg-white p-2 text-center text-black">
+                    <div aria-label={tr("رمز QR للفاتورة")} dangerouslySetInnerHTML={{ __html: renderSVG(str(inv.zatca_qr), { ecc: "M", border: 2 }) }} />
+                    <figcaption className="mt-1 text-[11px]">{tr("رمز QR للفاتورة")}</figcaption>
+                  </figure>)}
               </div>
               {payFor === str(inv.id) && (
                 <div className="mt-2 flex flex-wrap items-end gap-2">
@@ -397,7 +433,7 @@ export default function Finance() {
                   <div className="space-y-1"><Label>{tr("الحساب البنكي")}</Label>
                     <select className="h-10 rounded-md border bg-background px-2" value={payBank} onChange={(e) => setPayBank(e.target.value)}>
                       <option value="">{tr("نقدية")}</option>
-                      {banks.map((b) => <option key={str(b.id)} value={str(b.id)}>{str(b.name)}</option>)}
+                      {banks.map((b) => <option key={str(b.id)} value={str(b.id)}>{bankLabel(b)}</option>)}
                     </select></div>
                   <Button size="sm" disabled={saving} onClick={() => void recordPayment(inv)}>{tr("تسجيل وترحيل")}</Button>
                 </div>)}
@@ -515,18 +551,19 @@ export default function Finance() {
 
           {banks.map((bank) => {
             const txns = bankTxns.filter((t) => str(t.bank_account_id) === str(bank.id));
-            const balance = Math.round((num(bank.opening_balance) + txns.reduce((s, t) => s + num(t.amount), 0)) * 100) / 100;
+            const opening = bank.opening_balance != null ? num(bank.opening_balance) : txns.length ? 0 : num(bank.balance);
+            const balance = Math.round((opening + txns.reduce((s, t) => s + num(t.amount), 0)) * 100) / 100;
             const unreconciled = txns.filter((t) => !t.reconciled).length;
             return (
               <Card key={str(bank.id)}>
-                <CardHeader><CardTitle>{str(bank.name)} — {fmt(balance)} {tr("ريال")}
+                <CardHeader><CardTitle>{bankLabel(bank)} — {fmt(balance)} {tr("ريال")}
                   {unreconciled > 0 && <Badge variant="secondary" className="ms-2">{tr("{0} حركة غير مسواة", unreconciled)}</Badge>}
                 </CardTitle></CardHeader>
                 <CardContent className="space-y-2 text-sm">
                   {txns.length === 0 && <p className="text-muted-foreground">{tr("لا حركات بعد.")}</p>}
                   {txns.map((t) => (
                     <div key={str(t.id)} className="flex flex-wrap items-center gap-2 border-b py-2">
-                      <span>{str(t.txn_date)}</span><span>{str(t.description)}</span>
+                      <span>{txnDate(t)}</span><span>{str(t.description)}</span>
                       <span className={num(t.amount) >= 0 ? "font-semibold text-green-600" : "font-semibold text-destructive"}>{fmt(num(t.amount))}</span>
                       <span className="flex-1" />
                       <Badge variant={t.reconciled ? "default" : "outline"}>{t.reconciled ? tr("مسواة") : tr("غير مسواة")}</Badge>
@@ -544,7 +581,7 @@ export default function Finance() {
               <div className="space-y-1"><Label>{tr("الحساب البنكي")}</Label>
                 <select className="h-10 w-full rounded-md border bg-background px-2" value={txnBank} onChange={(e) => setTxnBank(e.target.value)}>
                   <option value="">{tr("اختر الحساب…")}</option>
-                  {banks.map((b) => <option key={str(b.id)} value={str(b.id)}>{str(b.name)}</option>)}
+                  {banks.map((b) => <option key={str(b.id)} value={str(b.id)}>{bankLabel(b)}</option>)}
                 </select></div>
               <div className="space-y-1"><Label>{tr("المبلغ (سالب للسحب)")}</Label>
                 <Input type="number" step="0.01" value={txnAmount || ""} onChange={(e) => setTxnAmount(Number(e.target.value) || 0)} /></div>
