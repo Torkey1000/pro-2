@@ -1,0 +1,589 @@
+import { t as tr, currentLocale } from "../../i18n";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import { fetchCurrentCompany } from "@/lib/currentCompany";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { Account, JournalEntry, JournalLine } from "../accounting/ledger/calc";
+import {
+  aging, deriveStatus, invoiceTotals, issueJournalLines, paymentJournalLines,
+  remainingAmount, statements, validatePayment, zatcaQrBase64, zatcaUblXml,
+  type InvoiceKind, type InvoiceLineInput, type InvoiceStatus,
+} from "./calc";
+
+type Row = Record<string, unknown>;
+type Loose = {
+  from: (t: string) => {
+    select: (c: string) => { order: (c: string, o: { ascending: boolean }) => Promise<{ data: Row[] | null; error: { message: string } | null }> };
+    insert: (v: Row | Row[]) => { select: (c: string) => { single: () => Promise<{ data: Row | null; error: { message: string } | null }> } } & Promise<{ error: { message: string } | null }>;
+    update: (v: Row) => { eq: (c: string, v: string) => Promise<{ error: { message: string } | null }> };
+  };
+  auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> };
+};
+const db = supabase as unknown as Loose;
+const fmt = (n: number) => n.toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
+const num = (v: unknown) => Number(v) || 0;
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+const STATUS_LABEL: Record<InvoiceStatus, string> = {
+  draft: "مسودة", issued: "مصدرة", partially_paid: "مدفوعة جزئياً",
+  paid: "مدفوعة", overdue: "متأخرة", cancelled: "ملغاة",
+};
+
+interface DraftLine extends InvoiceLineInput { key: number }
+let lk = 0;
+const emptyLine = (): DraftLine => ({ key: ++lk, description: "", quantity: 1, unit_price: 0, discount_percent: 0, vat_rate: 15 });
+
+export default function Finance() {
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(true);
+  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [journalLines, setJournalLines] = useState<JournalLine[]>([]);
+  const [invoices, setInvoices] = useState<Row[]>([]);
+  const [invLines, setInvLines] = useState<Row[]>([]);
+  const [payments, setPayments] = useState<Row[]>([]);
+  const [banks, setBanks] = useState<Row[]>([]);
+  const [bankTxns, setBankTxns] = useState<Row[]>([]);
+  const [clients, setClients] = useState<Row[]>([]);
+  const [projects, setProjects] = useState<Row[]>([]);
+  const [company, setCompany] = useState<Row | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const [kind, setKind] = useState<InvoiceKind>("sales");
+  const [partnerName, setPartnerName] = useState("");
+  const [partnerVat, setPartnerVat] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [projectId, setProjectId] = useState("");
+  const [issueDate, setIssueDate] = useState(today);
+  const [dueDate, setDueDate] = useState("");
+  const [draftLines, setDraftLines] = useState<DraftLine[]>([emptyLine()]);
+  const [accRP, setAccRP] = useState("");
+  const [accRE, setAccRE] = useState("");
+  const [accVat, setAccVat] = useState("");
+  const [payFor, setPayFor] = useState<string | null>(null);
+  const [payAmount, setPayAmount] = useState(0);
+  const [payBank, setPayBank] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [bankAccountId, setBankAccountId] = useState("");
+  const [txnBank, setTxnBank] = useState("");
+  const [txnAmount, setTxnAmount] = useState(0);
+  const [txnDesc, setTxnDesc] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const q = (t: string, c = "created_at") => db.from(t).select("*").order(c, { ascending: true });
+    const [acc, ent, jl, inv, il, pay, bk, bt, cl, pr, comp] = await Promise.all([
+      db.from("chart_of_accounts").select("*").order("account_number", { ascending: true }),
+      q("journal_entries_v2", "entry_no"), q("journal_lines"), q("invoices", "issue_date"),
+      q("invoice_lines"), q("invoice_payments", "payment_date"), q("bank_accounts"),
+      q("bank_transactions", "txn_date"), q("clients"), q("projects"), fetchCurrentCompany(),
+    ]);
+    const invError = inv.error || il.error || pay.error || bk.error || bt.error;
+    if (invError) {
+      const m = invError.message || "";
+      const isMissing = /does not exist|not find the table|schema cache|42P01|PGRST205/i.test(m);
+      setMissing(isMissing);
+      setError(isMissing ? null : m);
+    } else {
+      setMissing(false); setError(null);
+      setInvoices(inv.data ?? []); setInvLines(il.data ?? []); setPayments(pay.data ?? []);
+      setBanks(bk.data ?? []); setBankTxns(bt.data ?? []);
+    }
+    if (!acc.error) setAccounts((acc.data as unknown as Account[]) ?? []);
+    if (!ent.error) setEntries((ent.data as unknown as JournalEntry[]) ?? []);
+    if (!jl.error) setJournalLines((jl.data as unknown as JournalLine[]) ?? []);
+    if (!cl.error) setClients(cl.data ?? []);
+    if (!pr.error) setProjects(pr.data ?? []);
+    setCompany(comp);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const postable = useMemo(() => accounts.filter((a) => a.is_postable && a.is_active), [accounts]);
+  const findAccount = useCallback((numbers: string[], words: string[], types: string[]) =>
+    postable.find((a) => numbers.includes(a.account_number))?.id
+    ?? postable.find((a) => types.includes(a.account_type) && words.some((w) => a.name_ar.includes(w)))?.id
+    ?? postable.find((a) => types.includes(a.account_type))?.id ?? "", [postable]);
+
+  useEffect(() => {
+    if (!postable.length) return;
+    setAccRP(kind === "sales"
+      ? findAccount(["1130", "1120"], ["ذمم", "عملاء", "مدين"], ["asset"])
+      : findAccount(["2110", "2120"], ["ذمم", "مورد", "دائن"], ["liability"]));
+    setAccRE(kind === "sales"
+      ? findAccount(["4100"], ["إيراد"], ["revenue"])
+      : findAccount(["5100", "5200"], ["مصروف", "تكلفة"], ["expense"]));
+    setAccVat(findAccount(["2140", "2150"], ["ضريبة القيمة"], ["liability", "asset"]));
+    setBankAccountId((v) => v || findAccount(["1120", "1110"], ["بنك", "نقد"], ["asset"]));
+  }, [kind, postable, findAccount]);
+
+  const paidBy = useMemo(() => {
+    const m = new Map<string, number>();
+    payments.forEach((p) => m.set(str(p.invoice_id), Math.round(((m.get(str(p.invoice_id)) ?? 0) + num(p.amount)) * 100) / 100));
+    return m;
+  }, [payments]);
+
+  const totals = invoiceTotals(draftLines);
+  const sales = invoices.filter((i) => i.kind === "sales");
+  const purchases = invoices.filter((i) => i.kind === "purchase");
+  const agingOf = (list: Row[]) => aging(
+    list.map((i) => ({ status: str(i.status) as InvoiceStatus, total: num(i.total), due_date: str(i.due_date) || null, issue_date: str(i.issue_date) })),
+    paidBy, list.map((i) => str(i.id)),
+  );
+  const recvAging = agingOf(sales);
+  const payAging = agingOf(purchases);
+  const cashIds = useMemo(() => {
+    const ids = new Set<string>(banks.map((b) => str(b.account_id)).filter(Boolean));
+    const cash = postable.find((a) => a.account_number === "1110");
+    if (cash) ids.add(cash.id);
+    return [...ids];
+  }, [banks, postable]);
+  const stmts = useMemo(() => statements(accounts, entries, journalLines, cashIds), [accounts, entries, journalLines, cashIds]);
+
+  async function insertJournal(description: string, date: string, ref: string, lines: ReturnType<typeof issueJournalLines>) {
+    const { data: auth } = await db.auth.getUser();
+    let nextNo = entries.reduce((m, e) => Math.max(m, Number(e.entry_no) || 0), 0) + 1;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const res = await db.from("journal_entries_v2").insert({
+        entry_no: nextNo, entry_date: date, description, document_ref: ref,
+        status: "draft", created_by: auth.user?.id ?? null,
+      }).select("id").single();
+      if (!res.error && res.data) {
+        const entryId = str(res.data.id);
+        const le = await db.from("journal_lines").insert(lines.map((l) => ({ ...l, entry_id: entryId })));
+        if (le.error) return { id: null, error: le.error.message };
+        const pe = await db.from("journal_entries_v2").update({ status: "posted", posted_by: auth.user?.id ?? null }).eq("id", entryId);
+        if (pe.error) return { id: null, error: pe.error.message };
+        return { id: entryId, error: null };
+      }
+      if (!res.error || !/duplicate|unique/i.test(res.error.message)) return { id: null, error: res.error?.message ?? "journal" };
+      nextNo += 1;
+    }
+    return { id: null, error: "entry_no" };
+  }
+
+  async function createInvoice(issue: boolean) {
+    const name = partnerName.trim() || str(clients.find((c) => str(c.id) === clientId)?.name);
+    if (!name) { toast({ title: tr("اكتب اسم العميل أو المورد"), variant: "destructive" }); return; }
+    if (!draftLines.some((l) => l.description.trim() && num(l.quantity) > 0 && num(l.unit_price) > 0)) {
+      toast({ title: tr("أضف بنداً واحداً على الأقل بوصف وكمية وسعر"), variant: "destructive" }); return;
+    }
+    if (issue && (!accRP || !accRE || (totals.vat > 0 && !accVat))) {
+      toast({ title: tr("اختر حسابات الذمم والإيراد أو المصروف والضريبة"), variant: "destructive" }); return;
+    }
+    setSaving(true);
+    const { data: auth } = await db.auth.getUser();
+    const prefix = kind === "sales" ? "INV" : "PUR";
+    const number = `${prefix}-${new Date().getFullYear()}-${String(invoices.filter((i) => i.kind === kind).length + 1).padStart(4, "0")}`;
+    const res = await db.from("invoices").insert({
+      company_id: company?.id ?? null, kind, number,
+      client_id: clientId || null, partner_name: name,
+      partner_vat_number: partnerVat.trim() || null,
+      project_id: projectId || null, issue_date: issueDate, due_date: dueDate || null,
+      status: "draft", subtotal: totals.subtotal, discount: totals.discount,
+      taxable: totals.taxable, vat: totals.vat, total: totals.total,
+      receivable_payable_account_id: accRP || null,
+      revenue_expense_account_id: accRE || null, vat_account_id: accVat || null,
+      created_by: auth.user?.id ?? null,
+    }).select("id").single();
+    if (res.error || !res.data) {
+      setSaving(false);
+      toast({ title: tr("فشل حفظ الفاتورة"), description: res.error?.message, variant: "destructive" });
+      return;
+    }
+    const invoiceId = str(res.data.id);
+    const le = await db.from("invoice_lines").insert(draftLines.filter((l) => l.description.trim()).map((l) => ({
+      company_id: company?.id ?? null, invoice_id: invoiceId, description: l.description.trim(),
+      quantity: num(l.quantity), unit_price: num(l.unit_price),
+      discount_percent: num(l.discount_percent), vat_rate: l.vat_rate ?? 15,
+    })));
+    if (le.error) toast({ title: tr("فشل حفظ بنود الفاتورة"), description: le.error.message, variant: "destructive" });
+    if (issue) await issueInvoice({ id: invoiceId, kind, number, partner_name: name, issue_date: issueDate, ...totals, project_id: projectId || null,
+      receivable_payable_account_id: accRP, revenue_expense_account_id: accRE, vat_account_id: accVat, partner_vat_number: partnerVat });
+    else toast({ title: tr("حُفظت الفاتورة مسودة") });
+    setSaving(false);
+    setPartnerName(""); setPartnerVat(""); setDraftLines([emptyLine()]);
+    await load();
+  }
+
+  async function issueInvoice(inv: Row) {
+    const t = { subtotal: num(inv.subtotal), discount: num(inv.discount), taxable: num(inv.taxable), vat: num(inv.vat), total: num(inv.total) };
+    const lines = issueJournalLines(str(inv.kind) as InvoiceKind, t, {
+      receivableOrPayable: str(inv.receivable_payable_account_id),
+      revenueOrExpense: str(inv.revenue_expense_account_id),
+      vat: str(inv.vat_account_id), project_id: str(inv.project_id) || null,
+    });
+    const journal = await insertJournal(
+      `${inv.kind === "sales" ? tr("فاتورة مبيعات") : tr("فاتورة مشتريات")} ${str(inv.number)} — ${str(inv.partner_name)}`,
+      str(inv.issue_date) || today, str(inv.number), lines);
+    if (!journal.id) {
+      toast({ title: tr("فشل ترحيل قيد الفاتورة"), description: journal.error ?? undefined, variant: "destructive" });
+      return;
+    }
+    const qr = zatcaQrBase64({
+      number: str(inv.number), issue_date: str(inv.issue_date) || today,
+      seller: { name: str(company?.name) || tr("الشركة"), vat_number: str(company?.tax_number) },
+      buyer: { name: str(inv.partner_name), vat_number: str(inv.partner_vat_number) },
+      lines: [], totals: t,
+    });
+    await db.from("invoices").update({ status: "issued", journal_entry_id: journal.id, zatca_qr: qr }).eq("id", str(inv.id));
+    toast({ title: tr("أُصدرت الفاتورة ورُحِّل قيدها") });
+    await load();
+  }
+
+  async function cancelInvoice(inv: Row) {
+    if (inv.status !== "draft") {
+      toast({ title: tr("الفاتورة المصدرة لا تُلغى بصمت؛ صححها بقيد عكسي من الدفاتر"), variant: "destructive" });
+      return;
+    }
+    await db.from("invoices").update({ status: "cancelled" }).eq("id", str(inv.id));
+    await load();
+  }
+
+  async function recordPayment(inv: Row) {
+    const paid = paidBy.get(str(inv.id)) ?? 0;
+    const invalid = validatePayment(num(inv.total), paid, payAmount);
+    if (invalid) { toast({ title: tr(invalid), variant: "destructive" }); return; }
+    const bank = banks.find((b) => str(b.id) === payBank);
+    const bankLedger = str(bank?.account_id) || findAccount(["1110"], ["نقد"], ["asset"]);
+    if (!bankLedger) { toast({ title: tr("اختر حساباً بنكياً أو نقدياً للدفعة"), variant: "destructive" }); return; }
+    setSaving(true);
+    const journal = await insertJournal(
+      `${inv.kind === "sales" ? tr("تحصيل فاتورة") : tr("سداد فاتورة")} ${str(inv.number)}`,
+      today, str(inv.number),
+      paymentJournalLines(str(inv.kind) as InvoiceKind, payAmount, bankLedger,
+        str(inv.receivable_payable_account_id), str(inv.project_id) || null));
+    if (!journal.id) {
+      setSaving(false);
+      toast({ title: tr("فشل ترحيل قيد الدفعة"), description: journal.error ?? undefined, variant: "destructive" });
+      return;
+    }
+    const { data: auth } = await db.auth.getUser();
+    const res = await db.from("invoice_payments").insert({
+      company_id: company?.id ?? null, invoice_id: str(inv.id),
+      bank_account_id: payBank || null, amount: payAmount, payment_date: today,
+      journal_entry_id: journal.id, created_by: auth.user?.id ?? null,
+    }).select("id").single();
+    if (!res.error && res.data && payBank) {
+      await db.from("bank_transactions").insert({
+        company_id: company?.id ?? null, bank_account_id: payBank, txn_date: today,
+        description: `${inv.kind === "sales" ? tr("تحصيل") : tr("سداد")} ${str(inv.number)}`,
+        amount: inv.kind === "sales" ? payAmount : -payAmount,
+        invoice_payment_id: str(res.data.id), reconciled: true, reconciled_at: new Date().toISOString(),
+      });
+    }
+    const newStatus = deriveStatus(
+      { status: "issued", total: num(inv.total), due_date: str(inv.due_date) || null }, paid + payAmount);
+    await db.from("invoices").update({ status: newStatus }).eq("id", str(inv.id));
+    setSaving(false); setPayFor(null); setPayAmount(0);
+    toast({ title: tr("سُجلت الدفعة ورُحِّل قيدها") });
+    await load();
+  }
+
+  function downloadXml(inv: Row) {
+    const lines = invLines.filter((l) => str(l.invoice_id) === str(inv.id)).map((l) => ({
+      description: str(l.description), quantity: num(l.quantity), unit_price: num(l.unit_price),
+      discount_percent: num(l.discount_percent), vat_rate: num(l.vat_rate),
+    }));
+    const xml = zatcaUblXml({
+      number: str(inv.number), issue_date: str(inv.issue_date),
+      seller: { name: str(company?.name), vat_number: str(company?.tax_number), cr_number: str(company?.cr_number) },
+      buyer: { name: str(inv.partner_name), vat_number: str(inv.partner_vat_number), cr_number: str(inv.partner_cr_number), address: str(inv.partner_address) },
+      lines, totals: { subtotal: num(inv.subtotal), discount: num(inv.discount), taxable: num(inv.taxable), vat: num(inv.vat), total: num(inv.total) },
+    });
+    const url = URL.createObjectURL(new Blob([xml], { type: "application/xml" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `${str(inv.number)}.xml`; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function addBank() {
+    if (!bankName.trim()) return;
+    await db.from("bank_accounts").insert({
+      company_id: company?.id ?? null, name: bankName.trim(), account_id: bankAccountId || null,
+    });
+    setBankName("");
+    await load();
+  }
+
+  async function addTxn() {
+    if (!txnBank || txnAmount === 0) return;
+    await db.from("bank_transactions").insert({
+      company_id: company?.id ?? null, bank_account_id: txnBank, txn_date: today,
+      description: txnDesc.trim(), amount: txnAmount,
+    });
+    setTxnAmount(0); setTxnDesc("");
+    await load();
+  }
+
+  async function toggleReconciled(txn: Row) {
+    await db.from("bank_transactions").update({
+      reconciled: !txn.reconciled,
+      reconciled_at: txn.reconciled ? null : new Date().toISOString(),
+    }).eq("id", str(txn.id));
+    await load();
+  }
+
+  if (loading) return <p className="py-8 text-center text-muted-foreground">{tr("جارٍ التحميل…")}</p>;
+  if (error) return (
+    <Alert variant="destructive"><AlertTitle>{tr("تعذر تحميل المالية")}</AlertTitle>
+      <AlertDescription>{error}<Button variant="outline" size="sm" className="mt-3 block" onClick={() => void load()}>{tr("إعادة المحاولة")}</Button></AlertDescription></Alert>
+  );
+  if (missing) return (
+    <Alert><AlertTitle>{tr("المرحلة 2 غير مفعّلة بعد")}</AlertTitle>
+      <AlertDescription>{tr("جداول الفواتير والدفعات والبنوك لم تُطبَّق على قاعدة البيانات بعد. بعد تطبيق الهجرة ستظهر هنا الفواتير والذمم والقوائم.")}</AlertDescription></Alert>
+  );
+
+  const accountSelect = (value: string, set: (v: string) => void, label: string) => (
+    <div className="space-y-1"><Label>{tr(label)}</Label>
+      <select className="h-10 w-full rounded-md border bg-background px-2" value={value} onChange={(e) => set(e.target.value)}>
+        <option value="">{tr("اختر الحساب…")}</option>
+        {postable.map((a) => <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>)}
+      </select></div>
+  );
+
+  const agingCard = (title: string, b: ReturnType<typeof agingOf>) => (
+    <Card><CardHeader><CardTitle className="text-sm">{tr(title)}</CardTitle></CardHeader>
+      <CardContent className="space-y-1 text-sm">
+        <p className="text-2xl font-bold">{fmt(b.total)} {tr("ريال")}</p>
+        <p>{tr("جارية")}: {fmt(b.current)} · {tr("1-30 يوم")}: {fmt(b.d1_30)} · {tr("31-60 يوم")}: {fmt(b.d31_60)}</p>
+        <p>{tr("61-90 يوم")}: {fmt(b.d61_90)} · {tr("أكثر من 90 يوم")}: {fmt(b.over90)}</p>
+      </CardContent></Card>
+  );
+
+  const invoiceTable = (list: Row[]) => (
+    <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm">
+      <thead><tr className="border-b text-start">
+        <th className="py-2">{tr("الرقم")}</th><th>{tr("العميل / المورد")}</th><th>{tr("الإصدار")}</th>
+        <th>{tr("الاستحقاق")}</th><th>{tr("الإجمالي")}</th><th>{tr("المدفوع")}</th><th>{tr("المتبقي")}</th>
+        <th>{tr("الحالة")}</th><th>{tr("إجراءات")}</th></tr></thead>
+      <tbody>
+        {list.length === 0 && <tr><td colSpan={9} className="py-4 text-muted-foreground">{tr("لا فواتير بعد.")}</td></tr>}
+        {list.map((inv) => {
+          const paid = paidBy.get(str(inv.id)) ?? 0;
+          const status = deriveStatus({ status: str(inv.status) as InvoiceStatus, total: num(inv.total), due_date: str(inv.due_date) || null }, paid);
+          return (
+            <tr key={str(inv.id)} className="border-b align-top">
+              <td className="py-2 font-semibold">{str(inv.number)}</td>
+              <td>{str(inv.partner_name)}</td><td>{str(inv.issue_date)}</td><td>{str(inv.due_date) || "—"}</td>
+              <td>{fmt(num(inv.total))}</td><td>{fmt(paid)}</td>
+              <td>{fmt(remainingAmount(num(inv.total), paid))}</td>
+              <td><Badge variant={status === "paid" ? "default" : status === "overdue" ? "destructive" : "secondary"}>{tr(STATUS_LABEL[status])}</Badge></td>
+              <td><div className="flex flex-wrap gap-1">
+                {inv.status === "draft" && <Button size="sm" onClick={() => void issueInvoice(inv)}>{tr("إصدار وترحيل")}</Button>}
+                {inv.status === "draft" && <Button size="sm" variant="outline" onClick={() => void cancelInvoice(inv)}>{tr("إلغاء")}</Button>}
+                {status !== "paid" && status !== "cancelled" && inv.status !== "draft" && (
+                  <Button size="sm" variant="outline" onClick={() => { setPayFor(str(inv.id)); setPayAmount(remainingAmount(num(inv.total), paid)); }}>
+                    {inv.kind === "sales" ? tr("تحصيل") : tr("سداد")}</Button>)}
+                {inv.kind === "sales" && inv.status !== "draft" && (
+                  <Button size="sm" variant="ghost" onClick={() => downloadXml(inv)}>{tr("XML فاتورة")}</Button>)}
+              </div>
+              {payFor === str(inv.id) && (
+                <div className="mt-2 flex flex-wrap items-end gap-2">
+                  <div className="space-y-1"><Label>{tr("المبلغ")}</Label>
+                    <Input type="number" min="0" step="0.01" className="w-32" value={payAmount || ""}
+                      onChange={(e) => setPayAmount(Number(e.target.value) || 0)} /></div>
+                  <div className="space-y-1"><Label>{tr("الحساب البنكي")}</Label>
+                    <select className="h-10 rounded-md border bg-background px-2" value={payBank} onChange={(e) => setPayBank(e.target.value)}>
+                      <option value="">{tr("نقدية")}</option>
+                      {banks.map((b) => <option key={str(b.id)} value={str(b.id)}>{str(b.name)}</option>)}
+                    </select></div>
+                  <Button size="sm" disabled={saving} onClick={() => void recordPayment(inv)}>{tr("تسجيل وترحيل")}</Button>
+                </div>)}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody></table></div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 md:grid-cols-2">
+        {agingCard("ذمم مدينة — أعمار الديون", recvAging)}
+        {agingCard("ذمم دائنة — أعمار الديون", payAging)}
+      </div>
+
+      <Tabs defaultValue="invoices">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
+          <TabsTrigger value="invoices">{tr("الفواتير")}</TabsTrigger>
+          <TabsTrigger value="banks">{tr("البنوك والتسوية")}</TabsTrigger>
+          <TabsTrigger value="statements">{tr("القوائم المالية")}</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="invoices" className="space-y-6">
+          <Card>
+            <CardHeader><CardTitle>{tr("فاتورة جديدة")}</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-4 md:grid-cols-4">
+                <div className="space-y-1"><Label>{tr("النوع")}</Label>
+                  <select className="h-10 w-full rounded-md border bg-background px-2" value={kind}
+                    onChange={(e) => setKind(e.target.value as InvoiceKind)}>
+                    <option value="sales">{tr("فاتورة مبيعات")}</option>
+                    <option value="purchase">{tr("فاتورة مشتريات")}</option>
+                  </select></div>
+                <div className="space-y-1"><Label>{tr("العميل / المورد")}</Label>
+                  <Input value={partnerName} onChange={(e) => setPartnerName(e.target.value)} /></div>
+                <div className="space-y-1"><Label>{tr("عميل مسجل (اختياري)")}</Label>
+                  <select className="h-10 w-full rounded-md border bg-background px-2" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                    <option value="">{tr("بدون ربط")}</option>
+                    {clients.map((c) => <option key={str(c.id)} value={str(c.id)}>{str(c.name)}</option>)}
+                  </select></div>
+                <div className="space-y-1"><Label>{tr("المشروع (اختياري)")}</Label>
+                  <select className="h-10 w-full rounded-md border bg-background px-2" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                    <option value="">{tr("بدون ربط")}</option>
+                    {projects.map((p) => <option key={str(p.id)} value={str(p.id)}>{str(p.name)}</option>)}
+                  </select></div>
+                <div className="space-y-1"><Label>{tr("الرقم الضريبي للطرف")}</Label>
+                  <Input value={partnerVat} onChange={(e) => setPartnerVat(e.target.value)} /></div>
+                <div className="space-y-1"><Label>{tr("تاريخ الإصدار")}</Label>
+                  <Input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></div>
+                <div className="space-y-1"><Label>{tr("تاريخ الاستحقاق")}</Label>
+                  <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></div>
+              </div>
+
+              <div className="space-y-2">
+                {draftLines.map((l) => (
+                  <div key={l.key} className="grid items-end gap-2 md:grid-cols-[3fr_1fr_1fr_1fr_1fr_auto]">
+                    <div className="space-y-1"><Label>{tr("الوصف")}</Label>
+                      <Input value={l.description} onChange={(e) => setDraftLines((p) => p.map((x) => x.key === l.key ? { ...x, description: e.target.value } : x))} /></div>
+                    <div className="space-y-1"><Label>{tr("الكمية")}</Label>
+                      <Input type="number" min="0" step="0.001" value={l.quantity || ""}
+                        onChange={(e) => setDraftLines((p) => p.map((x) => x.key === l.key ? { ...x, quantity: Number(e.target.value) || 0 } : x))} /></div>
+                    <div className="space-y-1"><Label>{tr("سعر الوحدة")}</Label>
+                      <Input type="number" min="0" step="0.01" value={l.unit_price || ""}
+                        onChange={(e) => setDraftLines((p) => p.map((x) => x.key === l.key ? { ...x, unit_price: Number(e.target.value) || 0 } : x))} /></div>
+                    <div className="space-y-1"><Label>{tr("خصم %")}</Label>
+                      <Input type="number" min="0" max="100" step="0.01" value={l.discount_percent || ""}
+                        onChange={(e) => setDraftLines((p) => p.map((x) => x.key === l.key ? { ...x, discount_percent: Number(e.target.value) || 0 } : x))} /></div>
+                    <div className="space-y-1"><Label>{tr("ضريبة %")}</Label>
+                      <Input type="number" min="0" max="100" step="0.01" value={l.vat_rate ?? 15}
+                        onChange={(e) => setDraftLines((p) => p.map((x) => x.key === l.key ? { ...x, vat_rate: Number(e.target.value) || 0 } : x))} /></div>
+                    <Button type="button" variant="ghost" disabled={draftLines.length <= 1}
+                      onClick={() => setDraftLines((p) => p.filter((x) => x.key !== l.key))}>{tr("حذف")}</Button>
+                  </div>
+                ))}
+                <Button type="button" variant="outline" onClick={() => setDraftLines((p) => [...p, emptyLine()])}>{tr("إضافة بند")}</Button>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-3">
+                {accountSelect(accRP, setAccRP, kind === "sales" ? "حساب الذمم المدينة" : "حساب الذمم الدائنة")}
+                {accountSelect(accRE, setAccRE, kind === "sales" ? "حساب الإيراد" : "حساب المصروف")}
+                {accountSelect(accVat, setAccVat, "حساب ضريبة القيمة المضافة")}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <span>{tr("قبل الضريبة")}: {fmt(totals.taxable)}</span>
+                <span>{tr("الخصم")}: {fmt(totals.discount)}</span>
+                <span>{tr("الضريبة")}: {fmt(totals.vat)}</span>
+                <span className="font-bold">{tr("الإجمالي")}: {fmt(totals.total)} {tr("ريال")}</span>
+                <span className="flex-1" />
+                <Button variant="secondary" disabled={saving} onClick={() => void createInvoice(false)}>{tr("حفظ مسودة")}</Button>
+                <Button disabled={saving} onClick={() => void createInvoice(true)}>{tr("إصدار وترحيل القيد")}</Button>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {tr("الإصدار يولّد قيداً مرحَّلاً مرتبطاً بالفاتورة، وكل تحصيل أو سداد يولّد قيده. تجهيز ZATCA محلي: QR وXML فقط، غير مربوط بمنصة فاتورة ولا اعتماد مدعى.")}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card><CardHeader><CardTitle>{tr("فواتير المبيعات")}</CardTitle></CardHeader>
+            <CardContent>{invoiceTable(sales)}</CardContent></Card>
+          <Card><CardHeader><CardTitle>{tr("فواتير المشتريات")}</CardTitle></CardHeader>
+            <CardContent>{invoiceTable(purchases)}</CardContent></Card>
+        </TabsContent>
+
+        <TabsContent value="banks" className="space-y-6">
+          <Card><CardHeader><CardTitle>{tr("حساب بنكي جديد")}</CardTitle></CardHeader>
+            <CardContent className="grid items-end gap-4 md:grid-cols-3">
+              <div className="space-y-1"><Label>{tr("اسم الحساب")}</Label>
+                <Input value={bankName} onChange={(e) => setBankName(e.target.value)} /></div>
+              {accountSelect(bankAccountId, setBankAccountId, "حساب الدفاتر المرتبط")}
+              <Button onClick={() => void addBank()}>{tr("إضافة حساب بنكي")}</Button>
+            </CardContent></Card>
+
+          {banks.map((bank) => {
+            const txns = bankTxns.filter((t) => str(t.bank_account_id) === str(bank.id));
+            const balance = Math.round((num(bank.opening_balance) + txns.reduce((s, t) => s + num(t.amount), 0)) * 100) / 100;
+            const unreconciled = txns.filter((t) => !t.reconciled).length;
+            return (
+              <Card key={str(bank.id)}>
+                <CardHeader><CardTitle>{str(bank.name)} — {fmt(balance)} {tr("ريال")}
+                  {unreconciled > 0 && <Badge variant="secondary" className="ms-2">{tr("{0} حركة غير مسواة", unreconciled)}</Badge>}
+                </CardTitle></CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  {txns.length === 0 && <p className="text-muted-foreground">{tr("لا حركات بعد.")}</p>}
+                  {txns.map((t) => (
+                    <div key={str(t.id)} className="flex flex-wrap items-center gap-2 border-b py-2">
+                      <span>{str(t.txn_date)}</span><span>{str(t.description)}</span>
+                      <span className={num(t.amount) >= 0 ? "font-semibold text-green-600" : "font-semibold text-destructive"}>{fmt(num(t.amount))}</span>
+                      <span className="flex-1" />
+                      <Badge variant={t.reconciled ? "default" : "outline"}>{t.reconciled ? tr("مسواة") : tr("غير مسواة")}</Badge>
+                      <Button size="sm" variant="outline" onClick={() => void toggleReconciled(t)}>
+                        {t.reconciled ? tr("إلغاء التسوية") : tr("تسوية")}</Button>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            );
+          })}
+
+          <Card><CardHeader><CardTitle>{tr("حركة بنكية يدوية")}</CardTitle></CardHeader>
+            <CardContent className="grid items-end gap-4 md:grid-cols-4">
+              <div className="space-y-1"><Label>{tr("الحساب البنكي")}</Label>
+                <select className="h-10 w-full rounded-md border bg-background px-2" value={txnBank} onChange={(e) => setTxnBank(e.target.value)}>
+                  <option value="">{tr("اختر الحساب…")}</option>
+                  {banks.map((b) => <option key={str(b.id)} value={str(b.id)}>{str(b.name)}</option>)}
+                </select></div>
+              <div className="space-y-1"><Label>{tr("المبلغ (سالب للسحب)")}</Label>
+                <Input type="number" step="0.01" value={txnAmount || ""} onChange={(e) => setTxnAmount(Number(e.target.value) || 0)} /></div>
+              <div className="space-y-1"><Label>{tr("الوصف")}</Label>
+                <Input value={txnDesc} onChange={(e) => setTxnDesc(e.target.value)} /></div>
+              <Button onClick={() => void addTxn()}>{tr("إضافة حركة")}</Button>
+            </CardContent></Card>
+        </TabsContent>
+
+        <TabsContent value="statements" className="space-y-6">
+          <p className="text-sm text-muted-foreground">{tr("كل القوائم من القيود المرحَّلة فقط، والمسودات لا تؤثر.")}</p>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card><CardHeader><CardTitle>{tr("قائمة الدخل")}</CardTitle></CardHeader>
+              <CardContent className="space-y-1 text-sm">
+                {stmts.income.rows.map((r) => <p key={r.name} className="flex justify-between border-b py-1"><span>{r.name}</span><span>{fmt(r.balance)}</span></p>)}
+                <p className="flex justify-between pt-2"><span>{tr("إجمالي الإيرادات")}</span><b>{fmt(stmts.income.revenue)}</b></p>
+                <p className="flex justify-between"><span>{tr("إجمالي المصروفات")}</span><b>{fmt(stmts.income.expenses)}</b></p>
+                <p className="flex justify-between text-base"><span>{tr("صافي الربح")}</span><b>{fmt(stmts.income.net)} {tr("ريال")}</b></p>
+              </CardContent></Card>
+            <Card><CardHeader><CardTitle>{tr("المركز المالي")}</CardTitle></CardHeader>
+              <CardContent className="space-y-1 text-sm">
+                {stmts.balanceSheet.rows.map((r) => <p key={r.name} className="flex justify-between border-b py-1"><span>{r.name}</span><span>{fmt(r.balance)}</span></p>)}
+                <p className="flex justify-between pt-2"><span>{tr("الأصول")}</span><b>{fmt(stmts.balanceSheet.assets)}</b></p>
+                <p className="flex justify-between"><span>{tr("الخصوم")}</span><b>{fmt(stmts.balanceSheet.liabilities)}</b></p>
+                <p className="flex justify-between"><span>{tr("حقوق الملكية")}</span><b>{fmt(stmts.balanceSheet.equity)}</b></p>
+                <p className="flex justify-between"><span>{tr("أرباح الفترة")}</span><b>{fmt(stmts.balanceSheet.retainedNet)}</b></p>
+                <Badge variant={stmts.balanceSheet.balanced ? "default" : "destructive"}>
+                  {stmts.balanceSheet.balanced ? tr("متوازن") : tr("غير متوازن")}</Badge>
+              </CardContent></Card>
+            <Card><CardHeader><CardTitle>{tr("التدفق النقدي")}</CardTitle></CardHeader>
+              <CardContent className="space-y-1 text-sm">
+                <p className="flex justify-between"><span>{tr("تدفقات داخلة")}</span><b>{fmt(stmts.cashFlow.inflows)}</b></p>
+                <p className="flex justify-between"><span>{tr("تدفقات خارجة")}</span><b>{fmt(stmts.cashFlow.outflows)}</b></p>
+                <p className="flex justify-between text-base"><span>{tr("صافي التغير النقدي")}</span><b>{fmt(stmts.cashFlow.netChange)} {tr("ريال")}</b></p>
+                <p className="text-muted-foreground">{tr("من حركات حسابات النقدية والبنوك المرتبطة في القيود المرحَّلة، بطريقة مباشرة مبسطة.")}</p>
+              </CardContent></Card>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
