@@ -145,6 +145,7 @@ declare
   pol record;
   col_type text;
   single_company uuid;
+  lock_trigger text;
 begin
   if (select count(*) from public.companies) = 1 then
     select id into single_company from public.companies;
@@ -211,9 +212,43 @@ begin
     end if;
 
     -- تعبئة الشركة الواحدة فقط؛ متعدد الشركات يبقى null للإسناد اليدوي.
+    -- مشغّلا قفل القيود المرحّلة (الأساس المحاسبي) يرفضان أي تحديث
+    -- للقيود/بنودها المرحّلة، فتعبئة company_id وحدها ستفشل عليهما.
+    -- هما مشغّلا القفل الوحيدان على جداول التعبئة في الهجرات: حدود
+    -- مرحلة 12 إدراج فقط وتأتي بعد هذه الهجرة، ومشغّل tenant_fill
+    -- إدراج فقط ويُنشأ لاحقاً أدناه، وجداول التعبئة من أب في الأسفل
+    -- (ownership_event_lines/journal_entry_items/salary_records)
+    -- بلا مشغّلات قفل. يُعطَّل المشغّل حول تحديث التعبئة فقط ويُعاد
+    -- تفعيله فوراً (وعند أي خطأ قبل إعادة رفع الخطأ)؛ إن كان معطّلاً
+    -- أصلاً (tgenabled <> 'O') تُرك على حاله. لا يمس هذا قفل القيود
+    -- في التشغيل العادي، ولا يغيّر أي عمود غير company_id الفارغ.
+    lock_trigger := case rec.name
+      when 'journal_entries_v2' then 'journal_entries_v2_guard'
+      when 'journal_lines' then 'journal_lines_guard'
+      else null
+    end;
     if single_company is not null then
-      execute format('update public.%I set company_id = $1 where company_id is null',
-                     rec.name) using single_company;
+      if lock_trigger is not null and exists (
+        select 1 from pg_trigger
+        where tgrelid = format('public.%I', rec.name)::regclass
+          and tgname = lock_trigger and not tgisinternal and tgenabled = 'O'
+      ) then
+        execute format('alter table public.%I disable trigger %I',
+                       rec.name, lock_trigger);
+        begin
+          execute format('update public.%I set company_id = $1 where company_id is null',
+                         rec.name) using single_company;
+        exception when others then
+          execute format('alter table public.%I enable trigger %I',
+                         rec.name, lock_trigger);
+          raise;
+        end;
+        execute format('alter table public.%I enable trigger %I',
+                       rec.name, lock_trigger);
+      else
+        execute format('update public.%I set company_id = $1 where company_id is null',
+                       rec.name) using single_company;
+      end if;
     end if;
     execute format('create index if not exists %I on public.%I (company_id)',
                    rec.name || '_company_idx', rec.name);

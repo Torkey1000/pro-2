@@ -91,6 +91,21 @@ for (const needle of [
 ]) assert.ok(sql.includes(needle), needle);
 // التعبئة مشروطة بشركة واحدة لا تعبئة عمياء
 assert.match(sql, /count\(\*\) from public\.companies\) = 1/);
+// مشغّلا قفل القيود المرحّلة يُعطَّلان حول تعبئة company_id فقط
+// ويُعاد تفعيلهما، وإلا رفضا تحديث القيود وبنودها المرحّلة
+for (const needle of [
+  "when 'journal_entries_v2' then 'journal_entries_v2_guard'",
+  "when 'journal_lines' then 'journal_lines_guard'",
+  "disable trigger %I",
+  "enable trigger %I",
+  "tgenabled = 'O'",
+]) assert.ok(sql.includes(needle), needle);
+assert.ok(sql.indexOf("disable trigger %I")
+  < sql.indexOf("set company_id = $1 where company_id is null"));
+assert.ok(sql.indexOf("set company_id = $1 where company_id is null")
+  < sql.indexOf("enable trigger %I"));
+// إعادة التفعيل عند الخطأ أيضاً قبل إعادة رفعه
+assert.match(sql, /exception when others then[\s\S]*?enable trigger %I[\s\S]*?raise;/);
 // لا سياسة مفتوحة للمصادقين ولا حذف عضوية/شركة/ملكية
 assert.ok(!/using \(true\)/.test(sql));
 assert.ok(!/create policy users_companies_delete/.test(sql));
