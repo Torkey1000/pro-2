@@ -4,17 +4,24 @@
 
 create extension if not exists pgcrypto;
 
-create table if not exists public.chart_of_accounts (
-  id uuid primary key default gen_random_uuid(),
-  code text not null unique,
-  name_ar text not null,
-  account_type text not null check (account_type in ('asset','liability','equity','revenue','expense')),
-  parent_id uuid references public.chart_of_accounts(id) on delete restrict,
-  is_postable boolean not null default true,
-  is_active boolean not null default true,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+-- الشجرة موجودة أصلاً في القاعدة الحية (36 حساباً) بأعمدة account_number وparent_account_id؛
+-- لا تُنشأ من جديد ولا تُزرع بذرة. نضيف فقط عمودي الاسم العربي وقابلية الترحيل.
+alter table public.chart_of_accounts
+  add column if not exists name_ar text,
+  add column if not exists is_postable boolean not null default true;
+
+update public.chart_of_accounts
+set name_ar = account_name
+where name_ar is null;
+
+-- القابل للترحيل هو الحساب الورقي فقط: الذي لا أبناء له عبر parent_account_id.
+update public.chart_of_accounts c
+set is_postable = not exists (
+  select 1 from public.chart_of_accounts child where child.parent_account_id = c.id
 );
+
+create index if not exists chart_of_accounts_parent_account_idx
+  on public.chart_of_accounts (parent_account_id);
 
 create sequence if not exists public.journal_entry_v2_seq;
 
@@ -52,7 +59,6 @@ create table if not exists public.journal_lines (
 create index if not exists journal_lines_entry_idx on public.journal_lines (entry_id);
 create index if not exists journal_lines_account_idx on public.journal_lines (account_id);
 create index if not exists journal_entries_v2_status_idx on public.journal_entries_v2 (status, entry_date);
-create index if not exists chart_of_accounts_parent_idx on public.chart_of_accounts (parent_id);
 
 -- منع ترحيل قيد غير متوازن أو بلا بنود، ومنع تعديل/حذف المرحَّل (التصحيح بعكسي فقط)
 create or replace function public.guard_journal_entry_v2() returns trigger
@@ -137,51 +143,4 @@ begin
 end $$;
 -- لا سياسة حذف: القيود والبنود والحسابات تبقى للتوثيق.
 
--- بذرة شجرة حسابات سعودية لشركة خدمات/مقاولات تقنية (قابلة للتعديل، وتُزرع مرة واحدة)
-insert into public.chart_of_accounts (code, name_ar, account_type, is_postable) values
-  ('1000','الأصول','asset',false),
-  ('1100','النقدية والبنوك','asset',false),
-  ('1110','الصندوق','asset',true),
-  ('1120','البنك — حساب رئيسي','asset',true),
-  ('1200','المدينون','asset',false),
-  ('1210','عملاء — ذمم مدينة','asset',true),
-  ('1220','دفعات مقدمة للموردين','asset',true),
-  ('1230','ضريبة قيمة مضافة — مدخلات','asset',true),
-  ('1300','المخزون','asset',true),
-  ('1400','أصول ثابتة','asset',false),
-  ('1410','أجهزة ومعدات','asset',true),
-  ('1420','مجمع إهلاك الأجهزة والمعدات','asset',true),
-  ('1500','أصول أخرى','asset',true),
-  ('2000','الخصوم','liability',false),
-  ('2100','الموردون — ذمم دائنة','liability',true),
-  ('2200','ضريبة قيمة مضافة مستحقة','liability',true),
-  ('2300','رواتب ومستحقات موظفين','liability',true),
-  ('2400','زكاة مستحقة','liability',true),
-  ('2500','دفعات مقدمة من العملاء','liability',true),
-  ('2600','قروض والتزامات أخرى','liability',true),
-  ('3000','حقوق الملكية','equity',false),
-  ('3100','رأس المال','equity',true),
-  ('3200','أرباح مبقاة','equity',true),
-  ('3300','جاري الشركاء','equity',true),
-  ('4000','الإيرادات','revenue',false),
-  ('4100','إيرادات خدمات ومشاريع','revenue',true),
-  ('4200','إيرادات أخرى','revenue',true),
-  ('5000','المصروفات','expense',false),
-  ('5100','تكاليف مشاريع مباشرة','expense',true),
-  ('5200','رواتب وأجور','expense',true),
-  ('5210','تأمينات اجتماعية','expense',true),
-  ('5300','إيجارات','expense',true),
-  ('5400','مصاريف تشغيل وإدارية','expense',true),
-  ('5500','إهلاك','expense',true),
-  ('5600','رسوم حكومية وتراخيص','expense',true),
-  ('5700','مصروف زكاة','expense',true),
-  ('5800','مصاريف أخرى','expense',true)
-on conflict (code) do nothing;
-
--- ربط الأبناء بآبائهم حسب أول رقمين/الرمز
-update public.chart_of_accounts c set parent_id = p.id
-from public.chart_of_accounts p
-where c.parent_id is null and (
-  (left(c.code,1) = left(p.code,1) and right(p.code,3) = '000' and c.code <> p.code and right(c.code,2) = '00')
-  or (left(c.code,2) = left(p.code,2) and right(p.code,2) = '00' and c.code <> p.code and right(c.code,1) = '0' and right(c.code,2) <> '00')
-);
+-- لا بذرة حسابات: الشجرة الحية القائمة (36 حساباً) هي المعتمدة وتبقى كما هي.

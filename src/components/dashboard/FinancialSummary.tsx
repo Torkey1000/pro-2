@@ -14,7 +14,7 @@ export function FinancialSummary({ data, isLoading = false }: FinancialSummaryPr
     return (
       <Card className="col-span-full">
         <CardHeader>
-          <CardTitle className="text-primary flex items-center gap-2">
+          <CardTitle className="text-primary flex flex-wrap items-center gap-2 whitespace-normal break-words leading-snug">
             <TrendingUp className="h-5 w-5" />
             ملخص الأداء المالي
           </CardTitle>
@@ -34,7 +34,7 @@ export function FinancialSummary({ data, isLoading = false }: FinancialSummaryPr
   return (
     <Card className="col-span-full">
       <CardHeader>
-        <CardTitle className="text-primary flex items-center gap-2">
+        <CardTitle className="text-primary flex flex-wrap items-center gap-2 whitespace-normal break-words leading-snug">
           <TrendingUp className="h-5 w-5" />
           ملخص الأداء المالي
         </CardTitle>

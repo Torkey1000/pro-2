@@ -1,7 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FinancialSummary } from "@/components/dashboard/FinancialSummary";
-import { FinancialChart } from "@/components/dashboard/FinancialChart";
-import { CashFlowChart } from "@/components/dashboard/CashFlowChart";
 import { NotificationsList } from "@/components/dashboard/NotificationsList";
 import { SalarySummary } from "@/components/dashboard/SalarySummary";
 import { DocumentExpiryNotifications } from "@/components/dashboard/DocumentExpiryNotifications";
@@ -23,7 +21,7 @@ interface DashboardTabsProps {
 export function DashboardTabs({ financialData, salarySummary }: DashboardTabsProps) {
   return (
     <Tabs defaultValue="financial" className="w-full">
-      <TabsList className="mb-4">
+      <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start">
         <TabsTrigger value="financial" className="flex items-center space-x-2 space-x-reverse">
           <BarChart4 className="h-4 w-4 ml-2" />
           <span>الملخص المالي</span>
@@ -48,10 +46,17 @@ export function DashboardTabs({ financialData, salarySummary }: DashboardTabsPro
 
       <TabsContent value="financial" className="space-y-4">
         <FinancialSummary data={financialData} />
-        <div className="grid gap-4 md:grid-cols-2">
-          <FinancialChart />
-          <CashFlowChart />
-        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">مصدر الأرقام</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-muted-foreground">
+              الإيرادات والمصروفات وصافي الربح محسوبة من القيود المرحَّلة في الدفاتر المزدوجة فقط.
+              عند غياب قيود مرحَّلة تظهر أصفار صادقة، ولا تُقرأ جداول مالية قديمة.
+            </p>
+          </CardContent>
+        </Card>
       </TabsContent>
 
       <TabsContent value="documents">

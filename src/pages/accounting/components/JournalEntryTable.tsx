@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Edit, Trash2, FileText } from "lucide-react";
+import { Edit, Trash2 } from "lucide-react";
 import type { JournalEntry } from "@/types/database";
 import { formatEntryDate, getFinancialSectionName, formatAmount } from "@/utils/journalEntryHelpers";
 
@@ -77,13 +77,6 @@ const JournalEntryTable: React.FC<JournalEntryTableProps> = ({
                     aria-label="تعديل"
                   >
                     <Edit className="h-4 w-4 text-primary" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label="عرض المرفقات"
-                  >
-                    <FileText className="h-4 w-4 text-muted-foreground" />
                   </Button>
                   <Button
                     variant="ghost"

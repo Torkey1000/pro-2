@@ -7,7 +7,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { computeHoldings, previewEvent, validateApproval, type HoldingLine } from "./calc";
+import {
+  computeHoldings,
+  ownershipAsOf,
+  previewEvent,
+  simulateInvestorEntry,
+  validateApproval,
+  type DatedHoldingLine,
+  type HoldingLine,
+} from "./calc";
 
 const EVENT_TYPES: Record<string, string> = {
   founding: "تأسيس",
@@ -18,7 +26,7 @@ const EVENT_TYPES: Record<string, string> = {
   correction: "تصحيح",
 };
 
-interface PartnerRow { id: string; name: string; partner_type: string | null }
+interface PartnerRow { id: string; name: string; partner_type: string | null; documents?: unknown }
 interface EventRow {
   id: string; event_type: string; status: string; effective_date: string;
   valuation: number | null; amount_paid: number | null; reason: string | null;
@@ -64,12 +72,18 @@ export default function OwnershipLedger() {
   const [draftLines, setDraftLines] = useState<{ partnerId: string; delta: string }[]>([
     { partnerId: "", delta: "" },
   ]);
+  const [reportDate, setReportDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [simName, setSimName] = useState("مستثمر جديد");
+  const [simShares, setSimShares] = useState("");
+  const [simPreMoney, setSimPreMoney] = useState("");
+  const [simAmount, setSimAmount] = useState("");
+  const [profilePartnerId, setProfilePartnerId] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [p, e, l] = await Promise.all([
-        db.from("company_partners").select("id,name,partner_type").order("name", { ascending: true }),
+        db.from("company_partners").select("*").order("name", { ascending: true }),
         db.from("ownership_events").select("*").order("effective_date", { ascending: false }),
         db.from("ownership_event_lines").select("*").order("created_at", { ascending: true }),
       ]);
@@ -124,6 +138,41 @@ export default function OwnershipLedger() {
   const docsComplete = approvedEvents.length
     ? (approvedEvents.filter((e) => docCount(e.documents) > 0).length / approvedEvents.length) * 100
     : null;
+
+  const datedLines: DatedHoldingLine[] = useMemo(() => {
+    const byId = new Map(events.map((e) => [e.id, e]));
+    return lines.flatMap((l) => {
+      const event = byId.get(l.event_id);
+      return event
+        ? [{ partnerId: l.partner_id, sharesDelta: Number(l.shares_delta), effectiveDate: event.effective_date, status: event.status }]
+        : [];
+    });
+  }, [events, lines]);
+  const report = useMemo(() => ownershipAsOf(datedLines, reportDate), [datedLines, reportDate]);
+  const currentReport = useMemo(
+    () => ownershipAsOf(datedLines, new Date().toISOString().slice(0, 10)),
+    [datedLines],
+  );
+  const simulation = Number(simShares) > 0
+    ? simulateInvestorEntry(approvedLines, "__investor__", Number(simShares), {
+        preMoneyValuation: simPreMoney ? Number(simPreMoney) : null,
+        amountInvested: simAmount ? Number(simAmount) : null,
+      })
+    : null;
+  const profilePartner = partners.find((p) => p.id === profilePartnerId) ?? null;
+  const profileHolding = holdings.find((h) => h.partnerId === profilePartnerId);
+  const profileEvents = profilePartner
+    ? events.filter((e) => lines.some((l) => l.event_id === e.id && l.partner_id === profilePartner.id))
+    : [];
+  const documentPaths = (docs: unknown): string[] =>
+    Array.isArray(docs)
+      ? docs.flatMap((d) =>
+          typeof d === "string" ? [d]
+          : d && typeof d === "object" && "path" in d ? [String((d as { path: unknown }).path)]
+          : d && typeof d === "object" && "url" in d ? [String((d as { url: unknown }).url)]
+          : [],
+        )
+      : [];
 
   const saveDraft = async () => {
     if (!proposed.length) {
@@ -200,7 +249,7 @@ export default function OwnershipLedger() {
         </Alert>
       )}
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         <Card><CardHeader><CardTitle className="text-sm">إجمالي الحصص</CardTitle></CardHeader>
           <CardContent className="text-2xl font-bold">{fmt(totalShares)}</CardContent></Card>
         <Card><CardHeader><CardTitle className="text-sm">نسبة المؤسسين</CardTitle></CardHeader>
@@ -212,6 +261,13 @@ export default function OwnershipLedger() {
         <Card><CardHeader><CardTitle className="text-sm">الأحداث / اكتمال المستندات</CardTitle></CardHeader>
           <CardContent className="text-2xl font-bold">
             {events.length} / {docsComplete === null ? "—" : `${fmt(docsComplete)}%`}
+          </CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-sm">مجموع النسب</CardTitle></CardHeader>
+          <CardContent className="text-2xl font-bold">
+            {currentReport.totalShares > 0 ? `${fmt(currentReport.percentageSum)}%` : "—"}
+            <span className="block text-sm font-normal text-muted-foreground">
+              {currentReport.isComplete ? "مكتمل 100%" : "غير مكتمل بعد"}
+            </span>
           </CardContent></Card>
       </div>
 
@@ -232,8 +288,136 @@ export default function OwnershipLedger() {
                     <td>{fmt(h.shares)}</td><td>{fmt(h.percentage)}%</td>
                   </tr>
                 ))}
+                <tr className="font-bold">
+                  <td className="py-2">المجموع</td>
+                  <td>{fmt(totalShares)}</td>
+                  <td>{fmt(currentReport.percentageSum)}% {currentReport.isComplete ? "✓" : ""}</td>
+                </tr>
               </tbody>
             </table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>تقرير الملكية بتاريخ</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="max-w-xs space-y-2">
+            <Label>التاريخ</Label>
+            <Input type="date" value={reportDate} onChange={(e) => setReportDate(e.target.value)} />
+          </div>
+          {report.holdings.length === 0 ? (
+            <p className="text-sm text-muted-foreground">لا أحداث معتمدة سارية حتى {reportDate}.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b text-right">
+                  <th className="py-2">الشريك</th><th>الحصص</th><th>النسبة</th>
+                </tr></thead>
+                <tbody>
+                  {report.holdings.map((h) => (
+                    <tr key={h.partnerId} className="border-b">
+                      <td className="py-2">{partnerName(h.partnerId)}</td>
+                      <td>{fmt(h.shares)}</td><td>{fmt(h.percentage)}%</td>
+                    </tr>
+                  ))}
+                  <tr className="font-bold">
+                    <td className="py-2">المجموع</td>
+                    <td>{fmt(report.totalShares)}</td>
+                    <td>{fmt(report.percentageSum)}% {report.isComplete ? "✓ مكتمل" : "غير مكتمل"}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>محاكاة دخول مستثمر / جولة (دون حفظ)</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-4">
+            <div className="space-y-2"><Label>اسم المستثمر (للعرض فقط)</Label>
+              <Input value={simName} onChange={(e) => setSimName(e.target.value)} /></div>
+            <div className="space-y-2"><Label>حصص جديدة</Label>
+              <Input type="number" min="0" value={simShares} onChange={(e) => setSimShares(e.target.value)} placeholder="مثال: 250" /></div>
+            <div className="space-y-2"><Label>التقييم قبل الجولة (اختياري)</Label>
+              <Input type="number" min="0" value={simPreMoney} onChange={(e) => setSimPreMoney(e.target.value)} /></div>
+            <div className="space-y-2"><Label>مبلغ الاستثمار (اختياري)</Label>
+              <Input type="number" min="0" value={simAmount} onChange={(e) => setSimAmount(e.target.value)} /></div>
+          </div>
+          {!simulation ? (
+            <p className="text-sm text-muted-foreground">أدخل عدد الحصص الجديدة لترى التخفيف قبل أي تنفيذ. لا يُحفظ شيء من هذه المحاكاة.</p>
+          ) : (
+            <>
+              <p className="text-sm">
+                {simName || "المستثمر"} سيملك <strong>{fmt(simulation.investorPercentageAfter)}%</strong>،
+                وإجمالي الحصص من {fmt(simulation.totalSharesBefore)} إلى {fmt(simulation.totalSharesAfter)}
+                {simulation.pricePerShare !== null && <>، وسعر الحصة {fmt(simulation.pricePerShare)} ريال</>}
+                {simulation.postMoneyValuation !== null && <>، والتقييم بعد الجولة {fmt(simulation.postMoneyValuation)} ريال</>}.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className="border-b text-right">
+                    <th className="py-2">الشريك</th><th>نسبة قبل</th><th>نسبة بعد</th><th>التخفيف (نقطة)</th>
+                  </tr></thead>
+                  <tbody>
+                    {simulation.rows.map((r) => (
+                      <tr key={r.partnerId} className="border-b">
+                        <td className="py-2">{r.partnerId === "__investor__" ? (simName || "مستثمر جديد") : partnerName(r.partnerId)}</td>
+                        <td>{fmt(r.percentageBefore)}%</td>
+                        <td>{fmt(r.percentageAfter)}%</td>
+                        <td>{fmt(r.dilutionPoints)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>ملف شريك مختصر</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="max-w-xs space-y-2">
+            <Label>الشريك</Label>
+            <select className="w-full rounded-md border bg-background p-2" value={profilePartnerId}
+              onChange={(e) => setProfilePartnerId(e.target.value)}>
+              <option value="">اختر الشريك</option>
+              {partners.map((partner) => <option key={partner.id} value={partner.id}>{partner.name}</option>)}
+            </select>
+          </div>
+          {partners.length === 0 && (
+            <p className="text-sm text-muted-foreground">لا شركاء مدخلين بعد؛ يظهر الملف بعد إدخال الشركاء وحدث التأسيس.</p>
+          )}
+          {profilePartner && (
+            <div className="space-y-3 text-sm">
+              <p>
+                <strong>{profilePartner.name}</strong>
+                {profilePartner.partner_type ? ` — ${profilePartner.partner_type}` : ""}:
+                {" "}{fmt(profileHolding?.shares ?? 0)} حصة ({fmt(profileHolding?.percentage ?? 0)}%)
+              </p>
+              <div>
+                <p className="font-medium">أحداثه</p>
+                {profileEvents.length === 0
+                  ? <p className="text-muted-foreground">لا أحداث لهذا الشريك بعد.</p>
+                  : profileEvents.map((event) => (
+                      <p key={event.id} className="text-muted-foreground">
+                        {EVENT_TYPES[event.event_type] ?? event.event_type} — {event.effective_date} — {event.status === "approved" ? "معتمد" : event.status === "cancelled" ? "ملغي" : "مسودة"}
+                      </p>
+                    ))}
+              </div>
+              <div>
+                <p className="font-medium">مستنداته</p>
+                {[...documentPaths(profilePartner.documents), ...profileEvents.flatMap((e) => documentPaths(e.documents))].length === 0
+                  ? <p className="text-muted-foreground">لا مستندات مرتبطة بعد.</p>
+                  : [...documentPaths(profilePartner.documents), ...profileEvents.flatMap((e) => documentPaths(e.documents))].map((path) => (
+                      <p key={path} className="text-muted-foreground" dir="ltr">{path}</p>
+                    ))}
+              </div>
+            </div>
           )}
         </CardContent>
       </Card>

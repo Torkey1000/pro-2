@@ -1,10 +1,8 @@
 
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Edit } from "lucide-react";
 import { CompanyInfoRecord, Address } from "@/types/database";
 
 /**
@@ -109,14 +107,6 @@ const CompanyInfoCard: React.FC = () => {
     <Card>
       <CardHeader className="flex justify-between items-center pb-3">
         <CardTitle className="text-lg font-medium">معلومات الشركة</CardTitle>
-        <Button 
-          variant="ghost" 
-          size="icon" 
-          className="h-8 w-8"
-          aria-label="تعديل معلومات الشركة"
-        >
-          <Edit className="h-4 w-4" />
-        </Button>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex items-center space-x-3 space-x-reverse">

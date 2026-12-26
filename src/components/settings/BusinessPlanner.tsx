@@ -280,9 +280,6 @@ export function BusinessPlanner() {
                 <p className="text-muted-foreground mt-2">
                   سيتم توفير أدوات التخطيط الاستراتيجي والتحليل في التحديثات القادمة
                 </p>
-                <Button variant="outline" className="mt-4">
-                  الإشعار عند التوفر
-                </Button>
               </div>
             </CardContent>
           </Card>

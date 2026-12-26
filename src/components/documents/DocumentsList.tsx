@@ -6,16 +6,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Pencil, Trash, Eye, AlertTriangle, FileText, Download } from "lucide-react";
+import { Trash, FileText, Search } from "lucide-react";
 import { format, differenceInDays } from "date-fns";
 import { ar } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
+import { Input } from "@/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 export default function DocumentsList() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const { toast } = useToast();
 
   useEffect(() => {
@@ -127,6 +129,15 @@ export default function DocumentsList() {
     }
   };
 
+  const query = search.trim().toLowerCase();
+  const visibleDocuments = query
+    ? documents.filter((doc) =>
+        [doc.title, doc.type, doc.number, doc.status]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(query)),
+      )
+    : documents;
+
   return (
     <Card>
       <CardHeader>
@@ -136,13 +147,23 @@ export default function DocumentsList() {
         </CardDescription>
       </CardHeader>
       <CardContent>
+        <div className="relative mb-4">
+          <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="ابحث بالاسم أو النوع أو الرقم أو الحالة…"
+            className="pr-10"
+            aria-label="بحث المستندات"
+          />
+        </div>
         {loading ? (
           <div className="text-center py-8">جاري التحميل...</div>
-        ) : documents.length === 0 ? (
+        ) : visibleDocuments.length === 0 ? (
           <div className="text-center py-8">
             <FileText className="mx-auto h-12 w-12 text-muted-foreground" />
-            <h3 className="mt-4 text-lg font-semibold">لا توجد مستندات</h3>
-            <p className="text-muted-foreground mt-2">لم يتم إضافة أي مستندات بعد.</p>
+            <h3 className="mt-4 text-lg font-semibold">{documents.length === 0 ? "لا توجد مستندات" : "لا نتائج مطابقة"}</h3>
+            <p className="text-muted-foreground mt-2">{documents.length === 0 ? "لم يتم إضافة أي مستندات بعد." : "جرّب كلمة بحث أخرى."}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -160,7 +181,7 @@ export default function DocumentsList() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {documents.map((doc) => (
+                {visibleDocuments.map((doc) => (
                   <TableRow key={doc.id}>
                     <TableCell className="font-medium">{doc.title}</TableCell>
                     <TableCell>{doc.type}</TableCell>
@@ -174,16 +195,6 @@ export default function DocumentsList() {
                     <TableCell>{getDaysRemaining(doc.expiry_date)}</TableCell>
                     <TableCell>{getStatusBadge(doc.status)}</TableCell>
                     <TableCell className="flex items-center space-x-2 space-x-reverse">
-                      {doc.document_url && (
-                        <Button variant="ghost" size="sm" className="text-blue-500">
-                          <Download className="h-4 w-4" />
-                          <span className="sr-only">تنزيل</span>
-                        </Button>
-                      )}
-                      <Button variant="ghost" size="sm">
-                        <Pencil className="h-4 w-4" />
-                        <span className="sr-only">تعديل</span>
-                      </Button>
                       <Button
                         variant="ghost"
                         size="sm"

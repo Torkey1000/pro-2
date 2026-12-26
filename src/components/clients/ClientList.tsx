@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Pencil, Trash2, MoreVertical, Mail, Phone } from "lucide-react";
+import { Trash2, MoreVertical, Mail, Phone } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertDialog,
@@ -169,10 +169,6 @@ export default function ClientList() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>خيارات العميل</DropdownMenuLabel>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem className="gap-2">
-                          <Pencil className="h-4 w-4" />
-                          تعديل بيانات العميل
-                        </DropdownMenuItem>
                         <DropdownMenuItem 
                           className="gap-2 text-destructive focus:text-destructive"
                           onClick={() => confirmDeleteClient(client)}
@@ -181,16 +177,18 @@ export default function ClientList() {
                           حذف العميل
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem 
+                        <DropdownMenuItem
                           className="gap-2"
                           disabled={!client.email}
+                          onClick={() => { window.location.href = `mailto:${client.email}`; }}
                         >
                           <Mail className="h-4 w-4" />
                           مراسلة
                         </DropdownMenuItem>
-                        <DropdownMenuItem 
+                        <DropdownMenuItem
                           className="gap-2"
                           disabled={!client.phone}
+                          onClick={() => { window.location.href = `tel:${client.phone}`; }}
                         >
                           <Phone className="h-4 w-4" />
                           اتصال

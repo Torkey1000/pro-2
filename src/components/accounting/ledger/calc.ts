@@ -6,7 +6,7 @@ export interface Account {
   account_number: string;
   name_ar: string;
   account_type: "asset" | "liability" | "equity" | "revenue" | "expense";
-  parent_id: string | null;
+  parent_account_id: string | null;
   is_postable: boolean;
   is_active: boolean;
 }
@@ -142,4 +142,33 @@ export function trialBalance(
   const totalDebit = round2(rows.reduce((s, r) => s + r.debit, 0));
   const totalCredit = round2(rows.reduce((s, r) => s + r.credit, 0));
   return { rows, totalDebit, totalCredit, balanced: totalDebit === totalCredit };
+}
+
+export interface LedgerFinancialSummary {
+  total_income: number;
+  total_expenses: number;
+  net_profit: number;
+  profit_margin: number;
+}
+
+/** مؤشرات اللوحة المالية من الدفاتر المزدوجة فقط: إيرادات ومصروفات القيود المرحَّلة/المعكوسة. */
+export function financialSummaryFromLedger(
+  accounts: Account[],
+  entries: JournalEntry[],
+  lines: JournalLine[],
+): LedgerFinancialSummary {
+  const balances = accountBalances(accounts, entries, lines);
+  const total_income = round2(
+    balances.filter((b) => b.account.account_type === "revenue").reduce((sum, b) => sum + b.balance, 0),
+  );
+  const total_expenses = round2(
+    balances.filter((b) => b.account.account_type === "expense").reduce((sum, b) => sum + b.balance, 0),
+  );
+  const net_profit = round2(total_income - total_expenses);
+  return {
+    total_income,
+    total_expenses,
+    net_profit,
+    profit_margin: total_income > 0 ? round2((net_profit / total_income) * 100) : 0,
+  };
 }

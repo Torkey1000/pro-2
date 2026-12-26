@@ -21,6 +21,7 @@ import {
   TableRow 
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import PageHeader from "@/components/PageHeader";
 
 export default function ZakatPage() {
   const { toast } = useToast();
@@ -230,12 +231,7 @@ export default function ZakatPage() {
   return (
     <>
       <div className="space-y-6">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
-          <div>
-            <h1 className="text-2xl font-bold">الزكاة والضرائب</h1>
-            <p className="text-muted-foreground">حساب وإدارة مستحقات الزكاة وضريبة الدخل</p>
-          </div>
-        </div>
+<PageHeader title="الزكاة والضرائب" description="حساب وإدارة مستحقات الزكاة وضريبة الدخل" />
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <TabsList className="grid w-full grid-cols-3">

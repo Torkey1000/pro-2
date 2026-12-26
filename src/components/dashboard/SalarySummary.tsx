@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { SalarySummary as SalarySummaryType } from "@/types/database";
+import { useNavigate } from "react-router-dom";
 import { format, addMonths, differenceInDays, isAfter, isBefore, endOfMonth } from "date-fns";
 
 interface SalarySummaryProps {
@@ -16,6 +17,7 @@ interface SalarySummaryProps {
 }
 
 export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
+  const navigate = useNavigate();
   const [currentSummary, setCurrentSummary] = useState<SalarySummaryType | undefined>(data);
 
   // استعلام لجلب بيانات الرواتب
@@ -206,7 +208,7 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
       
       {status !== 'paid' && (
         <CardFooter>
-          <Button className="w-full" variant={status === 'due' ? 'default' : 'outline'}>
+          <Button className="w-full" variant={status === 'due' ? 'default' : 'outline'} onClick={() => navigate("/hr")}>
             إدارة الرواتب
           </Button>
         </CardFooter>

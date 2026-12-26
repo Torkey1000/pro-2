@@ -66,3 +66,75 @@ export function validateApproval(
   if (totalAfter <= 0) return "إجمالي الحصص بعد الحدث يجب أن يكون أكبر من صفر.";
   return null;
 }
+
+export interface DatedHoldingLine extends HoldingLine {
+  effectiveDate: string;
+  status: string;
+}
+
+export interface OwnershipReport {
+  asOf: string;
+  holdings: Holding[];
+  totalShares: number;
+  percentageSum: number;
+  /** مجموع النسب 100% ولا حصص سالبة وإجمالي موجب. */
+  isComplete: boolean;
+}
+
+/** تقرير ملكية بتاريخ: الأحداث المعتمدة السارية حتى ذلك التاريخ فقط. */
+export function ownershipAsOf(lines: DatedHoldingLine[], asOf: string): OwnershipReport {
+  const included = lines.filter((l) => l.status === "approved" && l.effectiveDate <= asOf);
+  const holdings = computeHoldings(included).filter((h) => h.shares !== 0);
+  const totalShares = holdings.reduce((s, h) => s + h.shares, 0);
+  const percentageSum = holdings.reduce((s, h) => s + h.percentage, 0);
+  return {
+    asOf,
+    holdings,
+    totalShares,
+    percentageSum,
+    isComplete:
+      totalShares > 0 &&
+      holdings.every((h) => h.shares > 0) &&
+      Math.abs(percentageSum - 100) < 0.01,
+  };
+}
+
+export interface InvestorSimulationRow extends PreviewRow {
+  /** التخفيف بالنقاط المئوية: نسبة قبل ناقص نسبة بعد. */
+  dilutionPoints: number;
+}
+
+export interface InvestorSimulation {
+  rows: InvestorSimulationRow[];
+  investorPercentageAfter: number;
+  totalSharesBefore: number;
+  totalSharesAfter: number;
+  pricePerShare: number | null;
+  postMoneyValuation: number | null;
+}
+
+/**
+ * محاكاة دخول مستثمر/جولة دون أي حفظ: حصص جديدة للمستثمر تخفف الحاليين.
+ * التقييم قبل الجولة والمبلغ اختياريان لحساب سعر الحصة والتقييم بعد الجولة.
+ */
+export function simulateInvestorEntry(
+  current: HoldingLine[],
+  investorId: string,
+  newShares: number,
+  options: { preMoneyValuation?: number | null; amountInvested?: number | null } = {},
+): InvestorSimulation {
+  const rows = previewEvent(current, [{ partnerId: investorId, sharesDelta: newShares }]).map(
+    (r) => ({ ...r, dilutionPoints: r.percentageBefore - r.percentageAfter }),
+  );
+  const investor = rows.find((r) => r.partnerId === investorId);
+  const amount = options.amountInvested ?? null;
+  const pre = options.preMoneyValuation ?? null;
+  return {
+    rows,
+    investorPercentageAfter: investor?.percentageAfter ?? 0,
+    totalSharesBefore: rows.reduce((s, r) => s + r.sharesBefore, 0),
+    totalSharesAfter: rows.reduce((s, r) => s + r.sharesAfter, 0),
+    pricePerShare: amount !== null && newShares > 0 ? amount / newShares : null,
+    postMoneyValuation: pre !== null && amount !== null ? pre + amount : null,
+  };
+}

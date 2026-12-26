@@ -5,6 +5,20 @@ import { DashboardTabs } from "@/components/dashboard/DashboardTabs";
 import { supabase } from "@/integrations/supabase/client";
 import { Users, FileText, FolderKanban, UserSquare2 } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
+import {
+  financialSummaryFromLedger,
+  type Account,
+  type JournalEntry,
+  type JournalLine,
+} from "@/components/accounting/ledger/calc";
+
+/* جداول الدفاتر ليست في الأنواع المولدة بعد. */
+type LooseClient = {
+  from: (table: string) => {
+    select: (cols: string) => Promise<{ data: unknown; error: { message: string } | null }>;
+  };
+};
+const db = supabase as unknown as LooseClient;
 
 /** عدّ حقيقي لصفوف جدول، دون جلب البيانات نفسها. */
 async function countRows(table: "employees" | "projects" | "clients" | "company_documents") {
@@ -61,14 +75,25 @@ export default function DashboardPage() {
     },
   ];
 
-  // لا ملخص مالي محسوباً بعد من جدول financials (دلالة حقل type غير موثقة)،
-  // فتُعرض أصفار صادقة بدل أرقام تجريبية.
-  const financialData = {
-    total_income: 0,
-    total_expenses: 0,
-    net_profit: 0,
-    profit_margin: 0,
-  };
+  // مصدر الحقيقة المالي الوحيد: الدفاتر المزدوجة. لا قيود مرحَّلة = أصفار صادقة.
+  const { data: financialData } = useQuery({
+    queryKey: ["dashboard_ledger_financials"],
+    queryFn: async () => {
+      const [accounts, entries, lines] = await Promise.all([
+        db.from("chart_of_accounts").select("*"),
+        db.from("journal_entries_v2").select("*"),
+        db.from("journal_lines").select("*"),
+      ]);
+      if (accounts.error || entries.error || lines.error) {
+        return { total_income: 0, total_expenses: 0, net_profit: 0, profit_margin: 0 };
+      }
+      return financialSummaryFromLedger(
+        (accounts.data as Account[]) ?? [],
+        (entries.data as JournalEntry[]) ?? [],
+        (lines.data as JournalLine[]) ?? [],
+      );
+    },
+  });
 
   // مكوّن الرواتب يجلب بياناته الحقيقية بنفسه؛ هذه قيمة ابتدائية صفرية فقط.
   const salarySummary = {
@@ -85,12 +110,12 @@ export default function DashboardPage() {
       <DashboardStats stats={stats} />
 
       <div className="grid gap-4 md:grid-cols-12">
-        <div className="md:col-span-3">
+        <div className="min-w-0 md:col-span-3">
           <CompanyInfoCard />
         </div>
 
-        <div className="md:col-span-9">
-          <DashboardTabs financialData={financialData} salarySummary={salarySummary} />
+        <div className="min-w-0 md:col-span-9">
+          <DashboardTabs financialData={financialData ?? { total_income: 0, total_expenses: 0, net_profit: 0, profit_margin: 0 }} salarySummary={salarySummary} />
         </div>
       </div>
     </div>

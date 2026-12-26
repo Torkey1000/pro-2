@@ -1,7 +1,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, FileText, Download } from "lucide-react";
+import { Plus, FileText } from "lucide-react";
 import EmployeeForm from "@/components/hr/EmployeeForm";
 
 interface HRPageHeaderProps {
@@ -49,14 +49,6 @@ export function HRPageHeader({
         >
           <FileText className="h-4 w-4" />
           تصدير إلى Excel
-        </Button>
-        <Button 
-          variant="outline" 
-          size="sm" 
-          className="flex items-center gap-2 flex-1 sm:flex-none"
-        >
-          <Download className="h-4 w-4" />
-          استيراد من Excel
         </Button>
       </div>
     </div>

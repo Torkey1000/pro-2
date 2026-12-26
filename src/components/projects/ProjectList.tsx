@@ -24,7 +24,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { 
-  Pencil, 
   Trash2, 
   MoreVertical, 
   CheckCircle, 
@@ -253,10 +252,6 @@ export default function ProjectList() {
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>خيارات المشروع</DropdownMenuLabel>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem className="gap-2">
-                            <Pencil className="h-4 w-4" />
-                            تعديل المشروع
-                          </DropdownMenuItem>
                           <DropdownMenuItem 
                             className="gap-2 text-destructive focus:text-destructive"
                             onClick={() => confirmDeleteProject(project)}

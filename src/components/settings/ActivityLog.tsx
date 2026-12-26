@@ -3,9 +3,8 @@ import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Search, Calendar, User, Filter, AlertTriangle, Info, CheckCircle2 } from "lucide-react";
+import { Search, AlertTriangle, Info, CheckCircle2 } from "lucide-react";
 
 interface LogEntry {
   id: string;
@@ -101,17 +100,6 @@ export function ActivityLog() {
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-9 w-full"
           />
-        </div>
-        <div className="flex space-x-2 rtl:space-x-reverse">
-          <Button variant="outline" size="icon">
-            <Calendar className="h-4 w-4" />
-          </Button>
-          <Button variant="outline" size="icon">
-            <User className="h-4 w-4" />
-          </Button>
-          <Button variant="outline" size="icon">
-            <Filter className="h-4 w-4" />
-          </Button>
         </div>
       </div>
 
