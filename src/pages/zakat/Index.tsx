@@ -24,12 +24,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PageHeader from "@/components/PageHeader";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
+import { zakatFromLedger } from "@/components/finance/calc";
 
 export default function ZakatPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [capitalAmount, setCapitalAmount] = useState<string>("");
-  const [annualProfits, setAnnualProfits] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("calculator");
 
@@ -60,6 +59,22 @@ export default function ZakatPage() {
       const posted = new Set((ent.data ?? []).filter(e => e.status === 'posted' || e.status === 'reversed').map(e => e.id));
       return (lin.data ?? []).filter(l => posted.has(l.entry_id as string) && vatIds.has(l.account_id as string))
         .reduce((s, l) => s + (Number(l.credit) || 0) - (Number(l.debit) || 0), 0);
+    }
+  });
+
+  // وعاء الزكاة من الدفاتر المرحلة فقط، بلا إدخال يدوي مخترع.
+  const { data: ledgerZakat, error: ledgerError } = useQuery({
+    queryKey: ['zakat_from_ledger'],
+    queryFn: async () => {
+      const loose = supabase as unknown as { from: (t: string) => { select: (c: string) => Promise<{ data: never[] | null; error: { message: string } | null }> } };
+      const [acc, ent, lin] = await Promise.all([
+        loose.from('chart_of_accounts').select('*'),
+        loose.from('journal_entries_v2').select('*'),
+        loose.from('journal_lines').select('*'),
+      ]);
+      const err = acc.error || ent.error || lin.error;
+      if (err) throw new Error(err.message);
+      return zakatFromLedger(acc.data ?? [], ent.data ?? [], lin.data ?? []);
     }
   });
 
@@ -103,9 +118,12 @@ export default function ZakatPage() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error(tr("يجب تسجيل الدخول أولاً"));
 
+      const company = await fetchCurrentCompany();
       const { data, error } = await supabase
         .from('zakat_calculations')
         .insert([{
+          company_id: (company as { id?: string } | null)?.id ?? null,
+          user_id: session.user.id,
           year: new Date().getFullYear(),
           capital_amount: values.capitalAmount,
           annual_profits: values.annualProfits,
@@ -124,8 +142,6 @@ export default function ZakatPage() {
         title: tr("تم حساب الزكاة بنجاح"),
         description: tr("تم حفظ نتائج الحساب في السجل"),
       });
-      setCapitalAmount("");
-      setAnnualProfits("");
       setLoading(false);
     },
     onError: (error: Error) => {
@@ -172,28 +188,16 @@ export default function ZakatPage() {
   });
 
   const handleCalculateZakat = async () => {
-    if (!capitalAmount || !annualProfits) {
-      toast({
-        title: tr("بيانات غير مكتملة"),
-        description: tr("الرجاء إدخال رأس المال والأرباح السنوية"),
-        variant: "destructive",
-      });
+    if (!ledgerZakat) {
+      toast({ title: tr("بيانات غير مكتملة"), description: ledgerError?.message || tr("تعذر قراءة الدفاتر المرحلة"), variant: "destructive" });
       return;
     }
-
     setLoading(true);
-
-    const capital = parseFloat(capitalAmount);
-    const profits = parseFloat(annualProfits);
-    const totalAmount = capital + profits;
-    const zakatAmount = totalAmount * 0.025;
-    const taxAmount = profits * 0.15;
-
     addZakatCalculation.mutate({
-      capitalAmount: capital,
-      annualProfits: profits,
-      zakatAmount,
-      taxAmount
+      capitalAmount: ledgerZakat.equity,
+      annualProfits: ledgerZakat.netProfit,
+      zakatAmount: ledgerZakat.zakat,
+      taxAmount: vatFromLedger ?? 0,
     });
   };
 
@@ -252,43 +256,21 @@ export default function ZakatPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label>{tr("رأس المال")}</Label>
-                      <Input 
-                        type="number" 
-                        placeholder={tr("أدخل رأس المال")} 
-                        value={capitalAmount}
-                        onChange={(e) => setCapitalAmount(e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>{tr("الأرباح السنوية")}</Label>
-                      <Input 
-                        type="number" 
-                        placeholder={tr("أدخل الأرباح السنوية")} 
-                        value={annualProfits}
-                        onChange={(e) => setAnnualProfits(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  {capitalAmount && annualProfits && (
-                    <div className="mt-4 p-4 bg-muted rounded-md">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <p className="text-sm text-muted-foreground">{tr("مبلغ الزكاة المتوقع (2.5%)")}</p>
-                          <p className="font-semibold text-green-600">
-                            {((Number(capitalAmount) + Number(annualProfits)) * 0.025).toLocaleString(currentLocale())} {' '}{tr("ريال")}{' '}</p>
-                        </div>
-                        <div>
-                          <p className="text-sm text-muted-foreground">{tr("ضريبة الدخل المتوقعة (15%)")}</p>
-                          <p className="font-semibold text-blue-600">
-                            {(Number(annualProfits) * 0.15).toLocaleString(currentLocale())} {' '}{tr("ريال")}{' '}</p>
-                        </div>
-                      </div>
+                  {ledgerError ? (
+                    <p className="text-sm text-destructive">{tr("تعذر قراءة الدفاتر المرحلة")}: {ledgerError.message}</p>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div><p className="text-sm text-muted-foreground">{tr("حقوق الملكية من الدفاتر")}</p>
+                        <p className="font-semibold">{(ledgerZakat?.equity ?? 0).toLocaleString(currentLocale())} {tr("ريال")}</p></div>
+                      <div><p className="text-sm text-muted-foreground">{tr("صافي ربح الفترة من القيود المرحلة")}</p>
+                        <p className="font-semibold">{(ledgerZakat?.netProfit ?? 0).toLocaleString(currentLocale())} {tr("ريال")}</p></div>
+                      <div><p className="text-sm text-muted-foreground">{tr("الوعاء الزكوي التقديري")}</p>
+                        <p className="font-semibold">{(ledgerZakat?.base ?? 0).toLocaleString(currentLocale())} {tr("ريال")}</p></div>
+                      <div><p className="text-sm text-muted-foreground">{tr("مبلغ الزكاة المتوقع (2.5%)")}</p>
+                        <p className="font-semibold text-green-600">{(ledgerZakat?.zakat ?? 0).toLocaleString(currentLocale())} {tr("ريال")}</p></div>
                     </div>
                   )}
+                  <p className="text-xs text-muted-foreground">{tr("تقدير من القيود المرحلة فقط قبل خصومات الأصول الثابتة والتسويات النظامية، ويحتاج مراجعة محاسب قبل الإقرار.")}</p>
 
                   <Button 
                     className="w-full flex items-center gap-2"

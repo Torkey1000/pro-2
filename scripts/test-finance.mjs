@@ -2,7 +2,7 @@
 import assert from "node:assert";
 import {
   aging, deriveStatus, invoiceTotals, issueJournalLines, paymentJournalLines,
-  remainingAmount, statements, validatePayment, zatcaQrBase64, zatcaUblXml,
+  remainingAmount, statements, zakatFromLedger, validatePayment, zatcaQrBase64, zatcaUblXml,
 } from "../src/components/finance/calc.ts";
 import { isBalanced } from "../src/components/accounting/ledger/calc.ts";
 
@@ -87,4 +87,6 @@ assert.ok(xml.includes("<cbc:ID>INV-2026-0001</cbc:ID>"));
 assert.ok(xml.includes("11500.00"));
 assert.ok(xml.includes("غير مربوط بمنصة فاتورة"));
 
+const z = zakatFromLedger(accounts, entries, lines);
+assert.equal(z.netProfit, 10000); assert.equal(z.base, 10000); assert.equal(z.zakat, 250);
 console.log("finance tests: OK");

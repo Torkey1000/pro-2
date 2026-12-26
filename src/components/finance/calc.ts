@@ -160,6 +160,16 @@ export function statements(accounts: Account[], entries: JournalEntry[], lines: 
   };
 }
 
+/** تقدير زكاة من الدفاتر المرحلة فقط: الوعاء = حقوق الملكية + صافي ربح الفترة
+    (قبل خصومات الأصول الثابتة والتسويات النظامية؛ تقدير يحتاج مراجعة محاسب). */
+export function zakatFromLedger(accounts: Account[], entries: JournalEntry[], lines: JournalLine[]) {
+  const st = statements(accounts, entries, lines, []);
+  const equity = st.balanceSheet.equity;
+  const netProfit = st.income.net;
+  const base = round2(Math.max(0, equity + netProfit));
+  return { equity, netProfit, base, zakat: round2(base * 0.025) };
+}
+
 /* ===== تجهيز ZATCA المحلي: QR بصيغة TLV وXML بصيغة UBL =====
    توليد محلي فقط، غير مربوط بمنصة فاتورة ولا ادعاء اعتماد أو إرسال. */
 export interface ZatcaParty { name: string; vat_number: string; cr_number?: string; address?: string }

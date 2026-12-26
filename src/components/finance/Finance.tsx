@@ -129,6 +129,9 @@ export default function Finance() {
     if (!bk.error) setBanks(bk.data ?? []);
     if (!bt.error) setBankTxns((bt.data ?? []).sort((a, b) => txnDate(a).localeCompare(txnDate(b))));
     setBankError(bk.error?.message ?? bt.error?.message ?? null);
+    // أخطاء الدفاتر لا تُبتلع: ابتلاعها كان يفرّغ التقارير بلا سبب ظاهر بعد العزل.
+    const ledgerError = acc.error || ent.error || jl.error;
+    if (ledgerError && !invError) setError(ledgerError.message);
     if (!acc.error) setAccounts((acc.data as unknown as Account[]) ?? []);
     if (!ent.error) setEntries((ent.data as unknown as JournalEntry[]) ?? []);
     if (!jl.error) setJournalLines((jl.data as unknown as JournalLine[]) ?? []);
@@ -143,7 +146,7 @@ export default function Finance() {
   const postable = useMemo(() => accounts.filter((a) => a.is_postable && a.is_active), [accounts]);
   const findAccount = useCallback((numbers: string[], words: string[], types: string[]) =>
     postable.find((a) => numbers.includes(a.account_number))?.id
-    ?? postable.find((a) => types.includes(a.account_type) && words.some((w) => a.name_ar.includes(w)))?.id
+    ?? postable.find((a) => types.includes(a.account_type) && words.some((w) => (a.name_ar ?? "").includes(w)))?.id
     ?? postable.find((a) => types.includes(a.account_type))?.id ?? "", [postable]);
 
   useEffect(() => {
