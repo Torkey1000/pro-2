@@ -1,3 +1,4 @@
+import { DateText } from "@/i18n";
 import { t as tr, currentLocale } from '../../../i18n';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -279,7 +280,7 @@ export default function HRAutomation() {
               <div className="text-sm">
                 <span className="font-medium">{empName(l.employee_id)}</span>
                 {" — "}{LEAVE_TYPES[l.leave_type] ?? l.leave_type}
-                {" — "}{l.start_date} {' '}{tr("إلى")}{' '}{l.end_date} ({fmt(l.days)} {' '}{tr("يوم)")}{' '}</div>
+                {" — "}<DateText value={l.start_date} /> {' '}{tr("إلى")}{' '}<DateText value={l.end_date} /> ({fmt(l.days)} {' '}{tr("يوم)")}{' '}</div>
               <div className="flex items-center gap-2">
                 <Badge variant={l.status === "approved" ? "default" : l.status === "rejected" ? "destructive" : "secondary"}>
                   {STATUS_LABEL[l.status] ?? l.status}

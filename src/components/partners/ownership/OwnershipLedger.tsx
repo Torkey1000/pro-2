@@ -1,3 +1,4 @@
+import { DateText } from "@/i18n";
 import { t as tr, currentLocale } from '../../../i18n';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -402,7 +403,7 @@ export default function OwnershipLedger() {
                   ? <p className="text-muted-foreground">{tr("لا أحداث لهذا الشريك بعد.")}</p>
                   : profileEvents.map((event) => (
                       <p key={event.id} className="text-muted-foreground">
-                        {EVENT_TYPES[event.event_type] ?? event.event_type} — {event.effective_date} — {event.status === "approved" ? tr("معتمد") : event.status === "cancelled" ? tr("ملغي") : tr("مسودة")}
+                        {EVENT_TYPES[event.event_type] ?? event.event_type} — <DateText value={event.effective_date} /> — {event.status === "approved" ? tr("معتمد") : event.status === "cancelled" ? tr("ملغي") : tr("مسودة")}
                       </p>
                     ))}
               </div>
@@ -490,7 +491,7 @@ export default function OwnershipLedger() {
             <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
               <div>
                 <span className="font-medium">{EVENT_TYPES[event.event_type] ?? event.event_type}</span>
-                <span className="text-sm text-muted-foreground"> — {event.effective_date}</span>
+                <span className="text-sm text-muted-foreground"> — <DateText value={event.effective_date} /></span>
                 <div className="text-sm text-muted-foreground">
                   {lines.filter((l) => l.event_id === event.id)
                     .map((l) => `${partnerName(l.partner_id)}: ${Number(l.shares_delta) > 0 ? "+" : ""}${fmt(Number(l.shares_delta))}`)

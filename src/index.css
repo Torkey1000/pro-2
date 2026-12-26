@@ -96,6 +96,27 @@
   /* جداول خام (خارج ui/table) بنفس كثافة ومظهر الجداول الموحدة. */
   table {
     font-variant-numeric: tabular-nums;
+    max-width: 100%;
+  }
+  /* جداول عريضة: تمرير أفقي داخل حاويتها، وعناوين تلتف لا تُقص،
+     وعمود الإجراءات الأخير ثابت ظاهر عند الطرف المنطقي. */
+  :where(div):has(> table) {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  table:has(> tbody > tr > td:last-child :is(button, a)) > thead > tr > th:last-child,
+  table > tbody > tr > td:last-child:has(:is(button, a)) {
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
+    background: hsl(var(--card));
+    box-shadow: -0.5rem 0 0.75rem -0.75rem hsl(var(--foreground) / 0.45);
+    white-space: nowrap;
+  }
+  [dir="ltr"] table:has(> tbody > tr > td:last-child :is(button, a)) > thead > tr > th:last-child,
+  [dir="ltr"] table > tbody > tr > td:last-child:has(:is(button, a)) {
+    box-shadow: 0.5rem 0 0.75rem -0.75rem hsl(var(--foreground) / 0.45);
   }
   thead th {
     background: hsl(var(--muted) / 0.45);
@@ -103,11 +124,18 @@
     font-weight: 600;
     color: hsl(var(--muted-foreground));
     text-align: start;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: break-word;
+    line-height: 1.35;
+    min-width: 5.5rem;
   }
   th, td {
     padding: 0.5rem 0.75rem;
     vertical-align: middle;
+  }
+  td {
+    max-width: 22rem;
+    overflow-wrap: break-word;
   }
   tbody tr {
     border-bottom: 1px solid hsl(var(--border) / 0.7);

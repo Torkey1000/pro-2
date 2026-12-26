@@ -1,4 +1,4 @@
-import { t as tr, Bi, formatCurrency, formatDate, formatNumber, toLatinDigits } from "../../../i18n";
+import { t as tr, Bi, formatCurrency, formatDate, formatNumber, toLatinDigits, DateText } from "../../../i18n";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle, Briefcase, CalendarDays, ClipboardList, FileText, History,
@@ -87,10 +87,10 @@ function Block({ title, icon: Icon, children }: { title: string; icon: LucideIco
   );
 }
 
-function RowLine({ label: l, value, ltr = false }: { label: string; value: ReactNode; ltr?: boolean }) {
+function RowLine({ label: l, value, ltr = false }: { label: ReactNode; value: ReactNode; ltr?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-3 border-b border-border/60 py-1.5 last:border-0">
-      <span className="shrink-0 text-muted-foreground"><Bi ar={l} /></span>
+      <span className="shrink-0 text-muted-foreground">{typeof l === "string" ? <Bi ar={l} /> : l}</span>
       <span dir={ltr ? "ltr" : undefined} className="min-w-0 break-words text-end font-medium tabular-nums">{value}</span>
     </div>
   );
@@ -146,7 +146,7 @@ export default function Employee360Dialog({ employee, onClose }: {
           <span className="block truncate font-medium">{toLatinDigits(doc.title)}</span>
           <span className="block text-[11px] text-muted-foreground">
             {tr(renewalGuide(doc.kind).typeLabel)}
-            {doc.expiryDate ? ` — ${tr("ينتهي")} ${formatDate(doc.expiryDate)} — ${daysLeftText(daysLeft)}` : ` — ${tr("بلا تاريخ انتهاء مسجل")}`}
+            {doc.expiryDate ? <> — {tr("ينتهي")} <DateText value={doc.expiryDate} /> — {daysLeftText(daysLeft)}</> : ` — ${tr("بلا تاريخ انتهاء مسجل")}`}
           </span>
         </span>
         <DocumentStatusBadge status={status} />
@@ -158,12 +158,12 @@ export default function Employee360Dialog({ employee, onClose }: {
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[94vh] max-w-5xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex flex-wrap items-center gap-2.5 pe-6 text-start">
+          <DialogTitle className="flex flex-wrap items-center gap-2.5 min-w-0 pe-12 text-start">
             {str(employee.photo_url) && (
               <img src={str(employee.photo_url)} alt="" className="h-10 w-10 rounded-full object-cover" />
             )}
-            <span>{toLatinDigits(str(employee.name) || tr("غير محدد"))}</span>
-            <Badge variant="secondary">{tr("ملف الموظف 360")}</Badge>
+            <span className="min-w-0 break-words">{toLatinDigits(str(employee.name) || tr("غير محدد"))}</span>
+            <Badge variant="secondary" className="shrink-0">{tr("ملف الموظف 360")}</Badge>
             {str(employee.employee_type) && <Badge variant="outline">{label(str(employee.employee_type))}</Badge>}
           </DialogTitle>
           <DialogDescription className="text-start">
@@ -193,7 +193,7 @@ export default function Employee360Dialog({ employee, onClose }: {
               <Block title="البيانات الشخصية" icon={User}>
                 <RowLine label="رقم الهوية أو الإقامة" value={str(employee.identity_number) ? toLatinDigits(str(employee.identity_number)) : notRecorded} ltr />
                 <RowLine label="الجنسية" value={str(employee.nationality) ? toLatinDigits(str(employee.nationality)) : notRecorded} />
-                <RowLine label="تاريخ الميلاد" value={day(employee.birth_date)} />
+                <RowLine label="تاريخ الميلاد" value={<DateText value={str(employee.birth_date).slice(0, 10)} />} />
                 <RowLine label="العمر" value={model.age === null ? notRecorded : tr("{0} سنة", formatNumber(model.age))} />
                 <RowLine label="البريد الإلكتروني" value={str(employee.email) ? toLatinDigits(str(employee.email)) : notRecorded} ltr />
                 <RowLine label="الجوال" value={str(employee.phone) ? toLatinDigits(str(employee.phone)) : notRecorded} ltr />
@@ -204,7 +204,7 @@ export default function Employee360Dialog({ employee, onClose }: {
                 <RowLine label="الفرع" value={str(employee.branch) ? toLatinDigits(str(employee.branch)) : notRecorded} />
                 <RowLine label="الرقم الوظيفي" value={str(employee.employment_number) ? toLatinDigits(str(employee.employment_number)) : notRecorded} ltr />
                 <RowLine label="نوع العقد" value={label(str(employee.contract_type))} />
-                <RowLine label="تاريخ الالتحاق" value={day(employee.joining_date)} />
+                <RowLine label="تاريخ الالتحاق" value={<DateText value={str(employee.joining_date).slice(0, 10)} />} />
                 <RowLine label="سنوات الخدمة" value={formatNumber(model.serviceYears, { maximumFractionDigits: 2 })} />
                 <RowLine label="الراتب المسجل" value={money(num(employee.salary))} />
               </Block>
@@ -366,8 +366,8 @@ export default function Employee360Dialog({ employee, onClose }: {
                             <Badge variant="outline" className="ms-2">{label(p.status)}</Badge>
                             <Badge variant="secondary" className="ms-1">{tr(p.role)}</Badge>
                             <span className="block text-[11px] text-muted-foreground">
-                              {p.startDate ? `${formatDate(p.startDate)}` : "—"}
-                              {p.endDate ? ` — ${formatDate(p.endDate)}` : ""}
+                              {p.startDate ? <DateText value={p.startDate} /> : "—"}
+                              {p.endDate ? <> — <DateText value={p.endDate} /></> : ""}
                               {p.progress !== null ? ` — ${tr("التقدم {0}%", formatNumber(p.progress))}` : ""}
                               {` — ${tr("مهام مفتوحة مسندة إليه: {0}", formatNumber(p.openTasks))}`}
                             </span>
@@ -456,7 +456,7 @@ export default function Employee360Dialog({ employee, onClose }: {
             <TabsContent value="contracts" className="grid gap-3 md:grid-cols-2">
               <Block title="العقود" icon={ScrollText}>
                 <RowLine label="نوع العقد المسجل" value={label(str(employee.contract_type))} />
-                <RowLine label="تاريخ الالتحاق" value={day(employee.joining_date)} />
+                <RowLine label="تاريخ الالتحاق" value={<DateText value={str(employee.joining_date).slice(0, 10)} />} />
                 {model.contracts === null
                   ? <SectionError message={err("employeeDocuments") ?? ""} onRetry={() => void load()} />
                   : model.contracts.length === 0
@@ -477,7 +477,7 @@ export default function Employee360Dialog({ employee, onClose }: {
                   <div className="mt-2 space-y-1">
                     <p className="font-semibold">{tr("مهام تقييم مجدولة")}</p>
                     {(model.tasks?.items ?? []).filter((t) => t.title.includes("تقييم")).map((t) => (
-                      <RowLine key={t.id} label={t.dueDate ? formatDate(t.dueDate) : "—"}
+                      <RowLine key={t.id} label={t.dueDate ? <DateText value={t.dueDate} /> : "—"}
                         value={`${toLatinDigits(t.title)} — ${label(t.status)}`} />
                     ))}
                   </div>
@@ -495,7 +495,7 @@ export default function Employee360Dialog({ employee, onClose }: {
                         <li key={`${e.date}:${e.kind}:${i}`} className="relative">
                           <span className="absolute -start-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-primary" />
                           <span className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold tabular-nums">{formatDate(e.date)}</span>
+                            <span className="font-semibold tabular-nums"><DateText value={e.date} /></span>
                             <Badge variant="secondary">{tr(e.label)}</Badge>
                             {e.upcoming && <Badge variant="outline">{tr("قادم")}</Badge>}
                           </span>

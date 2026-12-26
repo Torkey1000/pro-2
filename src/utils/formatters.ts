@@ -1,9 +1,8 @@
-import { t as tr, currentLocale } from '../i18n';
+import { t as tr, currentLocale, formatDate as isoDate } from '../i18n';
 
 export const formatDate = (dateString: string | null | undefined) => {
   if (!dateString) return tr("غير محدد");
-  const date = new Date(dateString);
-  return new Intl.DateTimeFormat(currentLocale()).format(date);
+  return isoDate(dateString);
 };
 
 export const formatSalary = (salary: number | null | undefined) => {

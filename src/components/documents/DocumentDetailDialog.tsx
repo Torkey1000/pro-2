@@ -1,4 +1,4 @@
-import { t as tr, Bi, formatDate, formatNumber, toLatinDigits } from "../../i18n";
+import { t as tr, Bi, formatNumber, DateText, toLatinDigits } from "../../i18n";
 import { OWNER_LABEL, daysLeftText } from "./shared";
 import { useState } from "react";
 import {
@@ -123,7 +123,7 @@ export default function DocumentDetailDialog({ doc, today, onClose }: {
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex flex-wrap items-center gap-2 pe-6 text-start">
+          <DialogTitle className="flex flex-wrap items-center gap-2 min-w-0 pe-12 text-start">
             <FileText className="h-5 w-5 shrink-0 text-primary" />
             <span className="min-w-0">{toLatinDigits(doc.title)}</span>
             <DocumentStatusBadge status={status} />
@@ -142,8 +142,8 @@ export default function DocumentDetailDialog({ doc, today, onClose }: {
             ? toLatinDigits(doc.issuer)
             : <span>{tr(guide.authority)} <span className="font-normal text-muted-foreground">({tr("المعتادة لهذا النوع، غير مسجلة")})</span></span>} />
           <DetailRow label="المالك" value={doc.ownerName ? toLatinDigits(doc.ownerName) : tr(OWNER_LABEL[doc.ownerKind])} />
-          <DetailRow label="تاريخ الإصدار" value={doc.issueDate ? formatDate(doc.issueDate) : notRecorded()} />
-          <DetailRow label="تاريخ الانتهاء" value={doc.expiryDate ? formatDate(doc.expiryDate) : notRecorded()} />
+          <DetailRow label="تاريخ الإصدار" value={doc.issueDate ? <DateText value={doc.issueDate} /> : notRecorded()} />
+          <DetailRow label="تاريخ الانتهاء" value={doc.expiryDate ? <DateText value={doc.expiryDate} /> : notRecorded()} />
           <DetailRow label="الأيام المتبقية" value={<span className={status === "expired" || status === "expires_today" ? "text-destructive" : status === "soon" ? "text-yellow-700" : ""}>{daysLeftText(daysLeft)}</span>} />
           <DetailRow label="الحالة" value={<DocumentStatusBadge status={status} />} />
           <DetailRow label="أيام التذكير المسجلة" value={doc.reminderDays.length
@@ -173,7 +173,7 @@ export default function DocumentDetailDialog({ doc, today, onClose }: {
           <div className="grid gap-x-6 text-[13px] sm:grid-cols-2">
             <DetailRow label="المسؤول المقترح" value={<span className="inline-flex items-center gap-1"><UserCheck className="h-3.5 w-3.5" />{tr(guide.responsible)}</span>} />
             <DetailRow label="مهلة البدء المقترحة" value={tr("قبل {0} يوماً من الانتهاء", formatNumber(guide.leadDays))} />
-            <DetailRow label="ابدأ التجديد قبل" value={startBy ? formatDate(startBy) : notRecorded()} />
+            <DetailRow label="ابدأ التجديد قبل" value={startBy ? <DateText value={startBy} /> : notRecorded()} />
             <DetailRow label="الجهة" value={doc.issuer ? toLatinDigits(doc.issuer) : tr(guide.authority)} />
           </div>
           {(startDue || status === "expired") && (

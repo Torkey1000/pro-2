@@ -1,4 +1,4 @@
-import { t as tr, Bi, currentLocale, formatCurrency, formatDate, formatNumber, toLatinDigits } from "../../i18n";
+import { t as tr, Bi, currentLocale, formatCurrency, formatDate, formatNumber, toLatinDigits, DateText } from "../../i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
@@ -281,7 +281,7 @@ export default function DashboardPage() {
           : tr("كل رقم من بيانات النظام الحقيقية، والمال من القيود المرحلة فقط")}
         action={(
           <div className="flex items-center gap-2">
-            {data && <Badge variant="secondary">{formatDate(data.today)}</Badge>}
+            {data && <Badge variant="secondary"><DateText value={data.today} /></Badge>}
             <Button size="sm" variant="outline" onClick={retry} disabled={isFetching}>
               <RefreshCw className={`me-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
               {tr("تحديث")}
@@ -459,7 +459,7 @@ export default function DashboardPage() {
                           </span>
                         </span>
                         <span className="block text-[11px] text-muted-foreground">
-                          {i.kind === "sales" ? tr("تحصيل") : tr("سداد")} — {formatDate(i.dueDate)}
+                          {i.kind === "sales" ? tr("تحصيل") : tr("سداد")} — <DateText value={i.dueDate} />
                           {i.overdueDays > 0 && (
                             <span className="font-semibold text-destructive">
                               {" "}({tr("متأخرة {0} يوم", count(i.overdueDays))})
@@ -496,7 +496,7 @@ export default function DashboardPage() {
                       <Progress value={p.progress} className="h-1.5" />
                       <p className="text-[11px] text-muted-foreground">
                         {p.budget > 0 && <>{tr("الميزانية")} <span className="tabular-nums">{money(p.budget)}</span></>}
-                        {p.endDate && <> — {tr("الانتهاء")} {formatDate(p.endDate)}</>}
+                        {p.endDate && <> — {tr("الانتهاء")} <DateText value={p.endDate} /></>}
                       </p>
                     </li>
                   ))}
@@ -526,7 +526,7 @@ export default function DashboardPage() {
                         <span className={`h-2 w-2 shrink-0 rounded-full ${t.overdue ? "bg-destructive" : t.dueToday ? "bg-amber-500" : "bg-muted-foreground/40"}`} />
                         <span className="min-w-0 flex-1 truncate">{toLatinDigits(t.title)}</span>
                         <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                          {t.dueDate ? formatDate(t.dueDate) : tr("بلا تاريخ")}
+                          {t.dueDate ? <DateText value={t.dueDate} /> : tr("بلا تاريخ")}
                         </span>
                       </li>
                     ))}
@@ -551,7 +551,7 @@ export default function DashboardPage() {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{toLatinDigits(d.title)}</span>
                         <span className="block text-[11px] text-muted-foreground">
-                          {d.source === "company" ? tr("مستند شركة") : tr("مستند موظف")} — {formatDate(d.expiryDate)}
+                          {d.source === "company" ? tr("مستند شركة") : tr("مستند موظف")} — <DateText value={d.expiryDate} />
                         </span>
                       </span>
                       <Badge variant={d.daysLeft < 0 ? "destructive" : "secondary"}>
@@ -621,7 +621,7 @@ export default function DashboardPage() {
                         {tr(SUB_STATUS_LABEL[m.subscription.status] ?? m.subscription.status)}
                       </Badge>
                     )} />
-                  <RowLine label={tr("نهاية الفترة")} value={m.subscription.periodEnd ? formatDate(m.subscription.periodEnd) : "—"} />
+                  <RowLine label={tr("نهاية الفترة")} value={m.subscription.periodEnd ? <DateText value={m.subscription.periodEnd} /> : "—"} />
                   <RowLine label={tr("الأيام المتبقية")}
                     value={count(m.subscription.daysLeft)}
                     tone={m.subscription.daysLeft <= 30 ? "text-destructive" : ""} />

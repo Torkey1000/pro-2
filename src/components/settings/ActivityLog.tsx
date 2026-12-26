@@ -1,3 +1,4 @@
+import { DateText } from "@/i18n";
 import { t as tr, currentLocale } from '../../i18n';
 
 import { useState, useEffect } from "react";
@@ -185,7 +186,7 @@ function LogList({ logs, formatDate, getLogIcon, getLogTypeLabel, getBadgeVarian
                       {getLogTypeLabel(log.type)}
                     </Badge>
                     <span className="text-sm text-muted-foreground">
-                      {formatDate(log.timestamp)}
+                      <DateText value={log.timestamp} />
                     </span>
                   </div>
                 </div>

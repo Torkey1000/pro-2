@@ -1,3 +1,4 @@
+import { DateText } from "@/i18n";
 import { t as tr, currentLocale, toLatinDigits } from '../../i18n';
 
 import React, { useState } from "react";
@@ -73,7 +74,7 @@ const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) =>
                 <TableCell>{employee.identity_number ? toLatinDigits(employee.identity_number) : tr("غير محدد")}</TableCell>
                 <TableCell>{employee.position || tr("غير محدد")}</TableCell>
                 <TableCell>{employee.department || tr("غير محدد")}</TableCell>
-                <TableCell>{formatDate(employee.joining_date)}</TableCell>
+                <TableCell><DateText value={employee.joining_date} /></TableCell>
                 <TableCell>{formatSalary(employee.salary)}</TableCell>
                 <TableCell>{getEmployeeTypeDisplay(employee.employee_type)}</TableCell>
                 <TableCell>

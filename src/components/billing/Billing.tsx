@@ -1,4 +1,4 @@
-import { t as tr, formatCurrency, formatDate } from "../../i18n";
+import { t as tr, formatCurrency, formatDate, DateText } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BadgeCheck, CreditCard, ShieldAlert } from "lucide-react";
 import { db, fmt, isMissingTable, num, str, type Row } from "@/lib/ops";
@@ -218,7 +218,7 @@ export default function Billing() {
                 <Badge variant="outline">{tr(STATUS_LABEL[effStatus] ?? effStatus)}</Badge>
                 <Badge variant="secondary">{tr("بوابة الدفع غير متصلة")}</Badge>
                 <span className="text-sm text-muted-foreground">
-                  {tr("الفترة")}: {formatDate(subCalc.periodStart)} — {formatDate(subCalc.periodEnd)}
+                  {tr("الفترة")}: <DateText value={subCalc.periodStart} /> — <DateText value={subCalc.periodEnd} />
                   {" · "}{tr("المتبقي")} {fmt(Math.max(0, daysRemaining(subCalc, today)))} {tr("يوم")}
                 </span>
               </div>
@@ -320,7 +320,7 @@ export default function Billing() {
                     return (
                       <tr key={str(inv.id)} className="border-b">
                         <td className="p-2" dir="ltr">{str(inv.number)}</td>
-                        <td className="p-2">{formatDate(str(inv.period_start))} — {formatDate(str(inv.period_end))}</td>
+                        <td className="p-2"><DateText value={str(inv.period_start)} /> — <DateText value={str(inv.period_end)} /></td>
                         <td className="p-2">{formatCurrency(num(inv.subtotal))}</td>
                         <td className="p-2">{formatCurrency(num(inv.vat_amount))}</td>
                         <td className="p-2 font-semibold">{formatCurrency(num(inv.total))}</td>

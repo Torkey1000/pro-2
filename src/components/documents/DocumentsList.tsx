@@ -1,4 +1,4 @@
-import { t as tr, Bi, formatDate, formatNumber, toLatinDigits } from "../../i18n";
+import { t as tr, Bi, formatDate, formatNumber, toLatinDigits, DateText } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Eye, FileText, RefreshCw, Search, Trash } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -204,7 +204,7 @@ export default function DocumentsList() {
                       </TableCell>
                       <TableCell>{tr(renewalGuide(doc.kind).typeLabel)}</TableCell>
                       <TableCell dir="ltr" className="tabular-nums">{doc.number ? toLatinDigits(doc.number) : "—"}</TableCell>
-                      <TableCell className="tabular-nums">{doc.expiryDate ? formatDate(doc.expiryDate) : "—"}</TableCell>
+                      <TableCell className="tabular-nums">{doc.expiryDate ? <DateText value={doc.expiryDate} /> : "—"}</TableCell>
                       <TableCell className={status === "expired" ? "text-destructive" : status === "soon" || status === "expires_today" ? "text-yellow-700" : ""}>
                         {daysLeftText(daysLeft)}
                       </TableCell>

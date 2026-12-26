@@ -1,3 +1,4 @@
+import { DateText } from "@/i18n";
 import { t as tr, currentLocale } from '../../../i18n';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -404,7 +405,7 @@ export default function Ledger() {
                   <Badge variant={entry.status === "posted" ? "default" : "secondary"}>
                     {STATUS_LABEL[entry.status]}
                   </Badge>
-                  <span className="text-sm text-muted-foreground">{entry.entry_date}</span>
+                  <span className="text-sm text-muted-foreground"><DateText value={entry.entry_date} /></span>
                   {entry.document_ref && (
                     <span className="text-sm text-muted-foreground">{tr("مستند:")}{' '}{entry.document_ref}</span>
                   )}

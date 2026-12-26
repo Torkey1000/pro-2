@@ -51,7 +51,9 @@ export function t(source: string, ...vars: unknown[]): string {
     text = translation ?? source;
   } else if (current === "ar" && !isArabic) {
     text = translation ?? source;
-  } else if (current === "ar" && isArabic && translation && translation !== source && isShortLabel(source, translation)) {
+  } else if (current === "ar" && isArabic && translation && translation !== source && isShortLabel(source, translation)
+      && vars.length === 0 && !source.includes("{") && !/\d/.test(source)) {
+    // لا ثنائية لقيم/متغيرات: وإلا ظهرت القيمة مرتين (36 حساب — 36 accounts).
     text = `${source} — ${translation}`;
   }
   vars.forEach((v, i) => { text = text.split(`{${i}}`).join(toLatinDigits(v)); });
@@ -66,7 +68,7 @@ export function Bi({ ar, className = "" }: { ar: string; className?: string }) {
   return (
     <span className={`inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-0 ${className}`}>
       <span>{ar}</span>
-      {en && en !== ar && isShortLabel(ar, en) && (
+      {en && en !== ar && isShortLabel(ar, en) && !/\d/.test(ar) && (
         <span dir="ltr" className="text-[0.72em] font-normal opacity-60">{en}</span>
       )}
     </span>
@@ -79,9 +81,25 @@ export function formatNumber(value: number, opts?: Intl.NumberFormatOptions): st
 export function formatCurrency(value: number): string {
   return new Intl.NumberFormat(currentLocale(), { style: "currency", currency: "SAR", maximumFractionDigits: 2 }).format(value);
 }
+/** تاريخ ISO ثابت 2026-12-26 بأرقام لاتينية، بلا انقلاب بصري في RTL. */
 export function formatDate(value: string | Date): string {
+  if (typeof value === "string") {
+    const iso = toLatinDigits(value).slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  }
   const d = typeof value === "string" ? new Date(value) : value;
-  return Number.isNaN(d.getTime()) ? toLatinDigits(value) : new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium" }).format(d);
+  if (Number.isNaN(d.getTime())) return toLatinDigits(value);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** عرض تاريخ معزول الاتجاه: dir=ltr + unicode-bidi:isolate حتى لا ينعكس في RTL. */
+export function DateText({ value, className = "" }: { value: string | Date; className?: string }) {
+  return (
+    <span dir="ltr" style={{ unicodeBidi: "isolate" }} className={`inline-block tabular-nums ${className}`}>
+      {formatDate(value)}
+    </span>
+  );
 }
 
 interface Ctx { lang: Lang; setLang: (l: Lang) => void; toggle: () => void; }

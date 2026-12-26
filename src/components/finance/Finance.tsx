@@ -1,4 +1,4 @@
-import { t as tr, currentLocale } from "../../i18n";
+import { t as tr, currentLocale, DateText } from "../../i18n";
 import { renderSVG } from "uqr";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -535,7 +535,7 @@ export default function Finance() {
           return (
             <tr key={str(inv.id)} className="border-b align-top">
               <td className="py-2 font-semibold">{str(inv.number)}</td>
-              <td>{str(inv.partner_name)}</td><td>{str(inv.issue_date)}</td><td>{str(inv.due_date) || "—"}</td>
+              <td>{str(inv.partner_name)}</td><td><DateText value={str(inv.issue_date)} /></td><td>{str(inv.due_date) ? <DateText value={str(inv.due_date)} /> : "—"}</td>
               <td>{fmt(num(inv.total))}</td><td>{fmt(paid)}</td>
               <td>{fmt(remainingAmount(num(inv.total), paid))}</td>
               <td><Badge variant={status === "paid" ? "default" : status === "overdue" ? "destructive" : "secondary"}>{tr(STATUS_LABEL[status])}</Badge></td>

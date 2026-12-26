@@ -1,4 +1,4 @@
-import { t as tr } from "../../i18n";
+import { t as tr, DateText } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
@@ -586,7 +586,7 @@ export default function Crm() {
                         <td className="px-2 py-2">{tr(KIND_LABEL[str(a.kind)] ?? str(a.kind))}</td>
                         <td className="px-2 py-2">{str(a.title)}</td>
                         <td className="px-2 py-2">{str(a.client_name)}</td>
-                        <td className="px-2 py-2">{str(a.due_date) || "—"}</td>
+                        <td className="px-2 py-2">{str(a.due_date) ? <DateText value={str(a.due_date)} /> : "—"}</td>
                         <td className="px-2 py-2">
                           <Badge variant={due === "overdue" ? "destructive" : "secondary"}>
                             {tr(dueLabel)}</Badge></td>

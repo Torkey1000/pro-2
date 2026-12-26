@@ -1,3 +1,4 @@
+import { DateText } from "@/i18n";
 import { t as tr, currentLocale } from '../../i18n';
 
 import { useEffect, useState } from "react";
@@ -118,7 +119,7 @@ export function DocumentExpiryNotifications() {
               <div className="grid gap-1">
                 <div className="flex justify-between items-center">
                   <span className="text-muted-foreground">{tr("تاريخ الانتهاء:")}</span>
-                  <span className="font-medium">{formatDate(document.expiry_date)}</span>
+                  <span className="font-medium"><DateText value={document.expiry_date} /></span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-muted-foreground">{tr("المتبقي:")}</span>

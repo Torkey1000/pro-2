@@ -1,3 +1,4 @@
+import { DateText } from "@/i18n";
 import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useState } from "react";
@@ -259,7 +260,7 @@ export function TaskScheduler() {
                             <div className="flex flex-wrap gap-2 text-xs">
                               <Badge variant="outline" className="flex items-center">
                                 <CalendarClock className="h-3 w-3 ms-1" />
-                                {formatDate(task.dueDate)}
+                                <DateText value={task.dueDate} />
                               </Badge>
                               {task.repeat !== "never" && (
                                 <Badge variant="outline" className="flex items-center">
