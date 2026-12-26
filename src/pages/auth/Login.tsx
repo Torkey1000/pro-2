@@ -1,3 +1,4 @@
+import { t as tr, currentLocale, LanguageToggle } from '../../i18n';
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,18 +23,18 @@ function resolveDestination(state: LoginLocationState | null): string {
 function arabicErrorMessage(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("invalid login credentials")) {
-    return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+    return tr("البريد الإلكتروني أو كلمة المرور غير صحيحة.");
   }
   if (lower.includes("email not confirmed")) {
-    return "هذا البريد غير مؤكد بعد. تواصل مع مسؤول النظام لتفعيل الحساب.";
+    return tr("هذا البريد غير مؤكد بعد. تواصل مع مسؤول النظام لتفعيل الحساب.");
   }
   if (lower.includes("too many requests") || lower.includes("rate limit")) {
-    return "محاولات كثيرة في وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.";
+    return tr("محاولات كثيرة في وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.");
   }
   if (lower.includes("fetch") || lower.includes("network")) {
-    return "تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.";
+    return tr("تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.");
   }
-  return "تعذر تسجيل الدخول. تحقق من البيانات وحاول مرة أخرى.";
+  return tr("تعذر تسجيل الدخول. تحقق من البيانات وحاول مرة أخرى.");
 }
 
 export default function LoginPage() {
@@ -72,23 +73,24 @@ export default function LoginPage() {
       }
       navigate(resolveDestination(location.state as LoginLocationState | null), { replace: true });
     } catch {
-      setError("تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.");
+      setError(tr("تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى."));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div dir="rtl" className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="absolute end-4 top-4"><LanguageToggle /></div>
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1 text-center">
-          <CardTitle className="text-2xl">تسجيل الدخول</CardTitle>
-          <CardDescription>أدخل بريدك الإلكتروني وكلمة المرور للدخول إلى النظام</CardDescription>
+          <CardTitle className="text-2xl">{tr("تسجيل الدخول")}</CardTitle>
+          <CardDescription>{tr("أدخل بريدك الإلكتروني وكلمة المرور للدخول إلى النظام")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="email">البريد الإلكتروني</Label>
+              <Label htmlFor="email">{tr("البريد الإلكتروني")}</Label>
               <Input
                 id="email"
                 type="email"
@@ -97,11 +99,11 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="name@company.com"
+                placeholder={tr("name@company.com")}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">كلمة المرور</Label>
+              <Label htmlFor="password">{tr("كلمة المرور")}</Label>
               <Input
                 id="password"
                 type="password"
@@ -118,11 +120,10 @@ export default function LoginPage() {
               </p>
             )}
             <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? "جارٍ تسجيل الدخول…" : "تسجيل الدخول"}
+              {submitting ? tr("جارٍ تسجيل الدخول…") : tr("تسجيل الدخول")}
             </Button>
             <p className="text-center text-sm text-muted-foreground">
-              الدخول للمستخدمين المسجلين فقط. لإنشاء حساب أو استعادة كلمة المرور تواصل مع مسؤول النظام.
-            </p>
+              {' '}{tr("الدخول للمستخدمين المسجلين فقط. لإنشاء حساب أو استعادة كلمة المرور تواصل مع مسؤول النظام.")}{' '}</p>
           </form>
         </CardContent>
       </Card>

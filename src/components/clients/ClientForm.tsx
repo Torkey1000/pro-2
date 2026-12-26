@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,12 +51,12 @@ const { formData, setFormData, isLoading } = useAutoSave<Partial<Client>>({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Client Information</CardTitle>
+        <CardTitle>{tr("Client Information")}</CardTitle>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-2">
-            <Label htmlFor="name">Name</Label>
+            <Label htmlFor="name">{tr("Name")}</Label>
             <Input
               id="name"
               name="name"
@@ -64,7 +65,7 @@ const { formData, setFormData, isLoading } = useAutoSave<Partial<Client>>({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="email">{tr("Email")}</Label>
             <Input
               id="email"
               name="email"
@@ -74,7 +75,7 @@ const { formData, setFormData, isLoading } = useAutoSave<Partial<Client>>({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="phone">Phone</Label>
+            <Label htmlFor="phone">{tr("Phone")}</Label>
             <Input
               id="phone"
               name="phone"

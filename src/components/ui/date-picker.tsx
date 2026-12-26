@@ -1,3 +1,4 @@
+import { currentLang } from "@/i18n";
 
 import * as React from "react";
 import { format } from "date-fns";

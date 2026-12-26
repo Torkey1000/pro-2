@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
@@ -10,21 +11,20 @@ export default function FinancialPage() {
 
   const handleGenerateReport = () => {
     toast({
-      title: "جاري إنشاء التقرير",
-      description: "يتم الآن تجهيز التقرير المالي",
+      title: tr("جاري إنشاء التقرير"),
+      description: tr("يتم الآن تجهيز التقرير المالي"),
     });
   };
 
   return (
     <>
       <div className="space-y-6">
-        <PageHeader title="التقارير المالية" description="تقارير مالية من الدفاتر المحاسبية" />
+        <PageHeader title={tr("التقارير المالية")} description={tr("تقارير مالية من الدفاتر المحاسبية")} />
         <Card>
           <CardHeader>
             <CardTitle className="text-primary flex items-center gap-2">
               <FileText className="h-5 w-5" />
-              التقارير المالية
-            </CardTitle>
+              {' '}{tr("التقارير المالية")}{' '}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
@@ -33,8 +33,7 @@ export default function FinancialPage() {
                 onClick={handleGenerateReport}
               >
                 <Download className="h-4 w-4" />
-                إنشاء تقرير مالي جديد
-              </Button>
+                {' '}{tr("إنشاء تقرير مالي جديد")}{' '}</Button>
             </div>
           </CardContent>
         </Card>

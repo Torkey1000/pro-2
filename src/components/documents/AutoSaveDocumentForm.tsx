@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
@@ -40,12 +41,12 @@ const AutoSaveDocumentForm: React.FC<AutoSaveDocumentFormProps> = ({
           {lastSaved ? (
             <>
               <CheckCircle2 className="h-4 w-4 text-green-500" />
-              <span>آخر حفظ تلقائي: {lastSaved}</span>
+              <span>{tr("آخر حفظ تلقائي:")}{' '}{lastSaved}</span>
             </>
           ) : (
             <>
               <AlertCircle className="h-4 w-4 text-amber-500" />
-              <span>لم يتم الحفظ بعد</span>
+              <span>{tr("لم يتم الحفظ بعد")}</span>
             </>
           )}
         </div>
@@ -63,12 +64,11 @@ const AutoSaveDocumentForm: React.FC<AutoSaveDocumentFormProps> = ({
       </CardContent>
       <CardFooter className="flex justify-between">
         <div className="text-sm text-muted-foreground">
-          {isLoading ? 'جاري الحفظ...' : 'يتم الحفظ تلقائيًا عند إدخال البيانات'}
+          {isLoading ? tr("جاري الحفظ...") : tr("يتم الحفظ تلقائيًا عند إدخال البيانات")}
         </div>
         <Button onClick={handleManualSave} disabled={isLoading}>
-          <SaveIcon className="ml-2 h-4 w-4" />
-          حفظ
-        </Button>
+          <SaveIcon className="me-2 h-4 w-4" />
+          {' '}{tr("حفظ")}{' '}</Button>
       </CardFooter>
     </Card>
   );

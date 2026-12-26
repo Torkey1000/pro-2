@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from
 import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import AppLayout from "./components/AppLayout";
 import RequireAuth from "./components/auth/RequireAuth";
+import { t as tr, currentLocale, useLanguage  } from "./i18n";
 
 const AccountingPage = lazy(() => import("./pages/accounting/Index"));
 const HRPage = lazy(() => import("./pages/hr/Index"));
@@ -54,6 +55,7 @@ function RecoveryRedirect() {
 }
 
 function App() {
+  useLanguage(); // إعادة رسم الشجرة عند تبديل اللغة
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -61,7 +63,7 @@ function App() {
         <Sonner />
         <BrowserRouter>
           <RecoveryRedirect />
-          <Suspense fallback={<div className="flex min-h-screen items-center justify-center">جارٍ التحميل…</div>}>
+          <Suspense fallback={<div className="flex min-h-screen items-center justify-center">{tr("جارٍ التحميل…")}</div>}>
             <Routes>
               <Route path="/auth/login" element={<LoginPage />} />
               <Route path="/auth/reset-password" element={<ResetPasswordPage />} />

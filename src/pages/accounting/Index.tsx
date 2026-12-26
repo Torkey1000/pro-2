@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,11 +36,11 @@ export default function AccountingPage() {
   return (
     <>
       <div className="space-y-6">
-      <PageHeader title="المحاسبة" description="الدفاتر المزدوجة وشجرة الحسابات وميزان المراجعة" />
-      <Tabs defaultValue="ledger" dir="rtl">
+      <PageHeader title={tr("المحاسبة")} description={tr("الدفاتر المزدوجة وشجرة الحسابات وميزان المراجعة")} />
+      <Tabs defaultValue="ledger">
         <TabsList className="mb-4">
-          <TabsTrigger value="ledger">الدفاتر</TabsTrigger>
-          <TabsTrigger value="legacy">القيود السابقة</TabsTrigger>
+          <TabsTrigger value="ledger">{tr("الدفاتر")}</TabsTrigger>
+          <TabsTrigger value="legacy">{tr("القيود السابقة")}</TabsTrigger>
         </TabsList>
         <TabsContent value="ledger">
           <Ledger />
@@ -48,8 +49,7 @@ export default function AccountingPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex justify-between items-center">
-            النظام المحاسبي
-            <JournalEntryImportExport 
+            {' '}{tr("النظام المحاسبي")}{' '}<JournalEntryImportExport 
               journalEntries={journalEntries} 
               onImportSuccess={fetchJournalEntries} 
             />
@@ -57,8 +57,7 @@ export default function AccountingPage() {
         </CardHeader>
         <CardContent>
           <Button className="mb-4" onClick={handleAddEntry}>
-            <Plus className="mr-2" /> إضافة قيد محاسبي
-          </Button>
+            <Plus className="ms-2" /> {' '}{tr("إضافة قيد محاسبي")}{' '}</Button>
           
           <JournalEntryTable 
             entries={journalEntries} 

@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 
 import { useState, useEffect, useCallback } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -23,12 +24,12 @@ export const useJournalEntries = () => {
       if (error) throw error;
       setJournalEntries(data || []);
     } catch (err) {
-      console.error("خطأ في جلب القيود:", err);
-      setError(err instanceof Error ? err : new Error('حدث خطأ غير معروف'));
+      console.error(tr("خطأ في جلب القيود:"), err);
+      setError(err instanceof Error ? err : new Error(tr("حدث خطأ غير معروف")));
       toast({
         variant: "destructive",
-        title: "خطأ",
-        description: "فشل في جلب البيانات. تحقق من الاتصال بالإنترنت",
+        title: tr("خطأ"),
+        description: tr("فشل في جلب البيانات. تحقق من الاتصال بالإنترنت"),
       });
     } finally {
       setIsLoading(false);
@@ -44,14 +45,14 @@ export const useJournalEntries = () => {
 
       if (error) throw error;
 
-      toast({ title: "تم الحذف", description: "تم حذف القيد بنجاح" });
+      toast({ title: tr("تم الحذف"), description: tr("تم حذف القيد بنجاح") });
       setJournalEntries(journalEntries.filter(entry => entry.id !== id));
     } catch (err) {
-      console.error("خطأ في الحذف:", err);
+      console.error(tr("خطأ في الحذف:"), err);
       toast({
         variant: "destructive",
-        title: "فشل في الحذف",
-        description: "حدث خطأ أثناء محاولة الحذف",
+        title: tr("فشل في الحذف"),
+        description: tr("حدث خطأ أثناء محاولة الحذف"),
       });
     }
   };
@@ -60,7 +61,7 @@ export const useJournalEntries = () => {
     try {
       // تأكد من وجود الحقول المطلوبة
       if (!entry.description || !entry.entry_date) {
-        throw new Error("الوصف والتاريخ مطلوبان");
+        throw new Error(tr("الوصف والتاريخ مطلوبان"));
       }
       
       const entryToAdd = {
@@ -88,11 +89,11 @@ export const useJournalEntries = () => {
       
       return null;
     } catch (err) {
-      console.error("خطأ في إضافة قيد:", err);
+      console.error(tr("خطأ في إضافة قيد:"), err);
       toast({
         variant: "destructive",
-        title: "فشل في الإضافة",
-        description: "حدث خطأ أثناء محاولة إضافة قيد جديد",
+        title: tr("فشل في الإضافة"),
+        description: tr("حدث خطأ أثناء محاولة إضافة قيد جديد"),
       });
       throw err;
     }
@@ -102,11 +103,11 @@ export const useJournalEntries = () => {
     try {
       // تأكد من أن التحديثات تحتوي على الحقول المطلوبة إذا كانت متضمنة
       if (updates.description === "") {
-        throw new Error("لا يمكن أن يكون الوصف فارغًا");
+        throw new Error(tr("لا يمكن أن يكون الوصف فارغًا"));
       }
       
       if (updates.entry_date === "") {
-        throw new Error("التاريخ مطلوب");
+        throw new Error(tr("التاريخ مطلوب"));
       }
       
       // إنشاء كائن التحديث مع فقط الحقول المتوفرة
@@ -140,11 +141,11 @@ export const useJournalEntries = () => {
       
       return null;
     } catch (err) {
-      console.error("خطأ في تحديث قيد:", err);
+      console.error(tr("خطأ في تحديث قيد:"), err);
       toast({
         variant: "destructive",
-        title: "فشل في التحديث",
-        description: "حدث خطأ أثناء محاولة تحديث القيد",
+        title: tr("فشل في التحديث"),
+        description: tr("حدث خطأ أثناء محاولة تحديث القيد"),
       });
       throw err;
     }

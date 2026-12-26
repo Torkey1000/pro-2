@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,7 +53,7 @@ const EmployeeList = () => {
 
         {filteredEmployees.length === 0 ? (
           <div className="text-center py-8">
-            <p className="text-muted-foreground">لا توجد بيانات للعرض</p>
+            <p className="text-muted-foreground">{tr("لا توجد بيانات للعرض")}</p>
           </div>
         ) : (
           <EmployeeTable employees={filteredEmployees} />

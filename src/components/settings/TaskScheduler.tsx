@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useState } from "react";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,8 +38,8 @@ export function TaskScheduler() {
   const addTask = () => {
     if (!newTask.title) {
       toast({
-        title: "خطأ",
-        description: "يرجى إدخال عنوان المهمة",
+        title: tr("خطأ"),
+        description: tr("يرجى إدخال عنوان المهمة"),
         variant: "destructive"
       });
       return;
@@ -62,8 +63,8 @@ export function TaskScheduler() {
     });
 
     toast({
-      title: "تمت الإضافة",
-      description: "تم إضافة المهمة بنجاح"
+      title: tr("تمت الإضافة"),
+      description: tr("تم إضافة المهمة بنجاح")
     });
   };
 
@@ -75,8 +76,8 @@ export function TaskScheduler() {
     setTasks(updatedTasks);
     
     toast({
-      title: "تمت المهمة",
-      description: "تم تحديث حالة المهمة إلى مكتملة"
+      title: tr("تمت المهمة"),
+      description: tr("تم تحديث حالة المهمة إلى مكتملة")
     });
   };
 
@@ -85,13 +86,13 @@ export function TaskScheduler() {
     setTasks(updatedTasks);
     
     toast({
-      title: "تم الحذف",
-      description: "تم حذف المهمة بنجاح"
+      title: tr("تم الحذف"),
+      description: tr("تم حذف المهمة بنجاح")
     });
   };
 
   const formatDate = (date: Date) => {
-    return new Intl.DateTimeFormat('ar-SA', {
+    return new Intl.DateTimeFormat(currentLocale(), {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
@@ -101,11 +102,11 @@ export function TaskScheduler() {
   const getPriorityBadge = (priority: TaskPriority) => {
     switch (priority) {
       case "high":
-        return <Badge className="bg-red-500 hover:bg-red-600">عالية</Badge>;
+        return <Badge className="bg-red-500 hover:bg-red-600">{tr("عالية")}</Badge>;
       case "medium":
-        return <Badge className="bg-amber-500 hover:bg-amber-600">متوسطة</Badge>;
+        return <Badge className="bg-amber-500 hover:bg-amber-600">{tr("متوسطة")}</Badge>;
       case "low":
-        return <Badge className="bg-green-500 hover:bg-green-600">منخفضة</Badge>;
+        return <Badge className="bg-green-500 hover:bg-green-600">{tr("منخفضة")}</Badge>;
       default:
         return null;
     }
@@ -126,11 +127,11 @@ export function TaskScheduler() {
 
   const getRepeatLabel = (repeat: TaskRepeat) => {
     switch (repeat) {
-      case "never": return "لا تكرار";
-      case "daily": return "يومي";
-      case "weekly": return "أسبوعي";
-      case "monthly": return "شهري";
-      case "yearly": return "سنوي";
+      case "never": return tr("لا تكرار");
+      case "daily": return tr("يومي");
+      case "weekly": return tr("أسبوعي");
+      case "monthly": return tr("شهري");
+      case "yearly": return tr("سنوي");
       default: return "";
     }
   };
@@ -141,36 +142,35 @@ export function TaskScheduler() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center">
-              <Plus className="h-5 w-5 mr-2" />
-              إضافة مهمة جديدة
-            </CardTitle>
+              <Plus className="h-5 w-5 ms-2" />
+              {' '}{tr("إضافة مهمة جديدة")}{' '}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="title">عنوان المهمة</Label>
+                <Label htmlFor="title">{tr("عنوان المهمة")}</Label>
                 <Input
                   id="title"
                   value={newTask.title}
                   onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
-                  placeholder="أدخل عنوان المهمة"
+                  placeholder={tr("أدخل عنوان المهمة")}
                 />
               </div>
               
               <div className="space-y-2">
-                <Label htmlFor="description">وصف المهمة</Label>
+                <Label htmlFor="description">{tr("وصف المهمة")}</Label>
                 <Textarea
                   id="description"
                   value={newTask.description}
                   onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
-                  placeholder="أدخل وصف المهمة"
+                  placeholder={tr("أدخل وصف المهمة")}
                   rows={3}
                 />
               </div>
               
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="dueDate">تاريخ الاستحقاق</Label>
+                  <Label htmlFor="dueDate">{tr("تاريخ الاستحقاق")}</Label>
                   <Input
                     id="dueDate"
                     type="date"
@@ -185,63 +185,61 @@ export function TaskScheduler() {
                 </div>
                 
                 <div className="space-y-2">
-                  <Label htmlFor="priority">الأولوية</Label>
+                  <Label htmlFor="priority">{tr("الأولوية")}</Label>
                   <select
                     id="priority"
                     value={newTask.priority}
                     onChange={(e) => setNewTask({ ...newTask, priority: e.target.value as TaskPriority })}
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    <option value="high">عالية</option>
-                    <option value="medium">متوسطة</option>
-                    <option value="low">منخفضة</option>
+                    <option value="high">{tr("عالية")}</option>
+                    <option value="medium">{tr("متوسطة")}</option>
+                    <option value="low">{tr("منخفضة")}</option>
                   </select>
                 </div>
               </div>
               
               <div className="space-y-2">
-                <Label htmlFor="repeat">التكرار</Label>
+                <Label htmlFor="repeat">{tr("التكرار")}</Label>
                 <select
                   id="repeat"
                   value={newTask.repeat}
                   onChange={(e) => setNewTask({ ...newTask, repeat: e.target.value as TaskRepeat })}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <option value="never">لا تكرار</option>
-                  <option value="daily">يومي</option>
-                  <option value="weekly">أسبوعي</option>
-                  <option value="monthly">شهري</option>
-                  <option value="yearly">سنوي</option>
+                  <option value="never">{tr("لا تكرار")}</option>
+                  <option value="daily">{tr("يومي")}</option>
+                  <option value="weekly">{tr("أسبوعي")}</option>
+                  <option value="monthly">{tr("شهري")}</option>
+                  <option value="yearly">{tr("سنوي")}</option>
                 </select>
               </div>
             </div>
           </CardContent>
           <CardFooter>
             <Button onClick={addTask} className="w-full">
-              <Plus className="h-4 w-4 ml-2" />
-              إضافة المهمة
-            </Button>
+              <Plus className="h-4 w-4 me-2" />
+              {' '}{tr("إضافة المهمة")}{' '}</Button>
           </CardFooter>
         </Card>
         
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-medium">المهام القادمة</h3>
+            <h3 className="text-lg font-medium">{tr("المهام القادمة")}</h3>
             <Badge variant="outline" className="flex items-center">
-              <CalendarClock className="h-3 w-3 mr-1" />
-              {tasks.filter(task => task.status === "pending").length} مهام معلقة
-            </Badge>
+              <CalendarClock className="h-3 w-3 ms-1" />
+              {tasks.filter(task => task.status === "pending").length} {' '}{tr("مهام معلقة")}{' '}</Badge>
           </div>
           
           {tasks.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-8">
                 <CalendarClock className="h-10 w-10 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground">لا توجد مهام مجدولة</p>
+                <p className="text-muted-foreground">{tr("لا توجد مهام مجدولة")}</p>
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-4 max-h-96 overflow-y-auto pr-1">
+            <div className="space-y-4 max-h-96 overflow-y-auto ps-1">
               {tasks.map((task) => (
                 <Card key={task.id} className={`${task.status === "completed" ? "opacity-70" : ""}`}>
                   <CardContent className="p-4">
@@ -260,7 +258,7 @@ export function TaskScheduler() {
                             </p>
                             <div className="flex flex-wrap gap-2 text-xs">
                               <Badge variant="outline" className="flex items-center">
-                                <CalendarClock className="h-3 w-3 mr-1" />
+                                <CalendarClock className="h-3 w-3 ms-1" />
                                 {formatDate(task.dueDate)}
                               </Badge>
                               {task.repeat !== "never" && (

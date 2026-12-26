@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 import { useQuery } from "@tanstack/react-query";
 import CompanyInfoCard from "@/components/dashboard/CompanyInfoCard";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
@@ -46,30 +47,30 @@ export default function DashboardPage() {
   const value = (n: number | undefined) => (isLoading ? "…" : String(n ?? 0));
   const stats = [
     {
-      title: "عدد الموظفين",
+      title: tr("عدد الموظفين"),
       value: value(counts?.employees),
-      change: "إجمالي مسجل",
+      change: tr("إجمالي مسجل"),
       changeType: "neutral",
       icon: <Users className="text-primary" />,
     },
     {
-      title: "المشاريع",
+      title: tr("المشاريع"),
       value: value(counts?.projects),
-      change: "إجمالي مسجل",
+      change: tr("إجمالي مسجل"),
       changeType: "neutral",
       icon: <FolderKanban className="text-primary" />,
     },
     {
-      title: "العملاء",
+      title: tr("العملاء"),
       value: value(counts?.clients),
-      change: "إجمالي مسجل",
+      change: tr("إجمالي مسجل"),
       changeType: "neutral",
       icon: <UserSquare2 className="text-primary" />,
     },
     {
-      title: "المستندات",
+      title: tr("المستندات"),
       value: value(counts?.documents),
-      change: "إجمالي مسجل",
+      change: tr("إجمالي مسجل"),
       changeType: "neutral",
       icon: <FileText className="text-primary" />,
     },
@@ -106,7 +107,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="لوحة المعلومات" description="نظرة شاملة على الشركة ومؤشراتها" />
+      <PageHeader title={tr("لوحة المعلومات")} description={tr("نظرة شاملة على الشركة ومؤشراتها")} />
       <DashboardStats stats={stats} />
 
       <div className="grid gap-4 md:grid-cols-12">

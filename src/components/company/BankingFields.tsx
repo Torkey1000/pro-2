@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from "react";
 import { Label } from "@/components/ui/label";
@@ -16,24 +17,24 @@ export const BankingFields: React.FC<BankingFieldsProps> = ({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       <div className="space-y-2">
-        <Label htmlFor="bank_name">اسم البنك</Label>
+        <Label htmlFor="bank_name">{tr("اسم البنك")}</Label>
         <Input
           id="bank_name"
           name="bank_name"
           value={formData?.bank_name || ''}
           onChange={handleInputChange}
-          placeholder="أدخل اسم البنك"
+          placeholder={tr("أدخل اسم البنك")}
         />
       </div>
       
       <div className="space-y-2">
-        <Label htmlFor="bank_iban">رقم الآيبان</Label>
+        <Label htmlFor="bank_iban">{tr("رقم الآيبان")}</Label>
         <Input
           id="bank_iban"
           name="bank_iban"
           value={formData?.bank_iban || ''}
           onChange={handleInputChange}
-          placeholder="SA00 0000 0000 0000 0000 0000"
+          placeholder={tr("SA00 0000 0000 0000 0000 0000")}
           dir="ltr"
         />
       </div>

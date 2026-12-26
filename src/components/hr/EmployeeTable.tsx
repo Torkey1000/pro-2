@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -19,7 +20,7 @@ const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) =>
   const navigate = useNavigate();
 
   const handleDelete = async (id: string) => {
-    if (confirm("هل أنت متأكد من رغبتك في حذف هذا الموظف؟")) {
+    if (confirm(tr("هل أنت متأكد من رغبتك في حذف هذا الموظف؟"))) {
       if (onDelete) {
         await onDelete(id);
       }
@@ -29,11 +30,11 @@ const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) =>
   const getEmployeeTypeDisplay = (type: string) => {
     switch (type) {
       case 'saudi':
-        return <Badge className="bg-green-100 text-green-800 hover:bg-green-200">سعودي</Badge>;
+        return <Badge className="bg-green-100 text-green-800 hover:bg-green-200">{tr("سعودي")}</Badge>;
       case 'expat':
-        return <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-200">وافد</Badge>;
+        return <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-200">{tr("وافد")}</Badge>;
       default:
-        return <Badge variant="outline">{type || "غير محدد"}</Badge>;
+        return <Badge variant="outline">{type || tr("غير محدد")}</Badge>;
     }
   };
 
@@ -42,45 +43,41 @@ const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) =>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="text-right">الاسم</TableHead>
-            <TableHead className="text-right">رقم الهوية</TableHead>
-            <TableHead className="text-right">المنصب</TableHead>
-            <TableHead className="text-right">القسم</TableHead>
-            <TableHead className="text-right">تاريخ الالتحاق</TableHead>
-            <TableHead className="text-right">الراتب</TableHead>
-            <TableHead className="text-right">نوع العمالة</TableHead>
-            <TableHead className="text-right">الإجراءات</TableHead>
+            <TableHead className="text-start">{tr("الاسم")}</TableHead>
+            <TableHead className="text-start">{tr("رقم الهوية")}</TableHead>
+            <TableHead className="text-start">{tr("المنصب")}</TableHead>
+            <TableHead className="text-start">{tr("القسم")}</TableHead>
+            <TableHead className="text-start">{tr("تاريخ الالتحاق")}</TableHead>
+            <TableHead className="text-start">{tr("الراتب")}</TableHead>
+            <TableHead className="text-start">{tr("نوع العمالة")}</TableHead>
+            <TableHead className="text-start">{tr("الإجراءات")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {employees.length === 0 ? (
             <TableRow>
               <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                لا توجد بيانات للعرض
-              </TableCell>
+                {' '}{tr("لا توجد بيانات للعرض")}{' '}</TableCell>
             </TableRow>
           ) : (
             employees.map((employee) => (
               <TableRow key={employee.id}>
-                <TableCell className="font-medium">{employee.name || "غير محدد"}</TableCell>
-                <TableCell>{employee.identity_number || "غير محدد"}</TableCell>
-                <TableCell>{employee.position || "غير محدد"}</TableCell>
-                <TableCell>{employee.department || "غير محدد"}</TableCell>
+                <TableCell className="font-medium">{employee.name || tr("غير محدد")}</TableCell>
+                <TableCell>{employee.identity_number || tr("غير محدد")}</TableCell>
+                <TableCell>{employee.position || tr("غير محدد")}</TableCell>
+                <TableCell>{employee.department || tr("غير محدد")}</TableCell>
                 <TableCell>{formatDate(employee.joining_date)}</TableCell>
                 <TableCell>{formatSalary(employee.salary)}</TableCell>
                 <TableCell>{getEmployeeTypeDisplay(employee.employee_type)}</TableCell>
                 <TableCell>
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => navigate(`/hr/employees/${employee.id}`)}>
-                      <Eye className="h-4 w-4 ml-1" /> عرض
-                    </Button>
+                      <Eye className="h-4 w-4 me-1" /> {' '}{tr("عرض")}{' '}</Button>
                     <Button variant="outline" size="sm" onClick={() => navigate(`/hr/employees/edit/${employee.id}`)}>
-                      <Pencil className="h-4 w-4 ml-1" /> تعديل
-                    </Button>
+                      <Pencil className="h-4 w-4 me-1" /> {' '}{tr("تعديل")}{' '}</Button>
                     {onDelete && (
                       <Button variant="outline" size="sm" className="text-red-600" onClick={() => handleDelete(employee.id)}>
-                        <Trash className="h-4 w-4 ml-1" /> حذف
-                      </Button>
+                        <Trash className="h-4 w-4 me-1" /> {' '}{tr("حذف")}{' '}</Button>
                     )}
                   </div>
                 </TableCell>

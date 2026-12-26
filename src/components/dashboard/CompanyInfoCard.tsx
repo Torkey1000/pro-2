@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,10 +91,10 @@ const CompanyInfoCard: React.FC = () => {
     return (
       <Card>
         <CardHeader className="flex justify-between items-center pb-3">
-          <CardTitle className="text-lg font-medium">معلومات الشركة</CardTitle>
+          <CardTitle className="text-lg font-medium">{tr("معلومات الشركة")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground">لا توجد بيانات للشركة</p>
+          <p className="text-muted-foreground">{tr("لا توجد بيانات للشركة")}</p>
         </CardContent>
       </Card>
     );
@@ -106,7 +107,7 @@ const CompanyInfoCard: React.FC = () => {
   return (
     <Card>
       <CardHeader className="flex justify-between items-center pb-3">
-        <CardTitle className="text-lg font-medium">معلومات الشركة</CardTitle>
+        <CardTitle className="text-lg font-medium">{tr("معلومات الشركة")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex items-center space-x-3 space-x-reverse">
@@ -133,19 +134,19 @@ const CompanyInfoCard: React.FC = () => {
         
         <div className="grid gap-1">
           <div className="flex justify-between py-1 border-b">
-            <span className="text-sm text-muted-foreground">السجل التجاري</span>
+            <span className="text-sm text-muted-foreground">{tr("السجل التجاري")}</span>
             <span className="text-sm font-medium">{company.commercial_registration}</span>
           </div>
           <div className="flex justify-between py-1 border-b">
-            <span className="text-sm text-muted-foreground">الرقم الموحد</span>
+            <span className="text-sm text-muted-foreground">{tr("الرقم الموحد")}</span>
             <span className="text-sm font-medium">{company.unified_national_number}</span>
           </div>
           <div className="flex justify-between py-1 border-b">
-            <span className="text-sm text-muted-foreground">رقم التأمينات</span>
+            <span className="text-sm text-muted-foreground">{tr("رقم التأمينات")}</span>
             <span className="text-sm font-medium">{company.social_insurance_number}</span>
           </div>
           <div className="flex justify-between py-1">
-            <span className="text-sm text-muted-foreground">تاريخ التأسيس</span>
+            <span className="text-sm text-muted-foreground">{tr("تاريخ التأسيس")}</span>
             <span className="text-sm font-medium">
               {company.establishment_date}
             </span>

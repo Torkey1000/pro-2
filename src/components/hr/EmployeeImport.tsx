@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,7 @@ const EmployeeImport: React.FC = () => {
         const jsonData = XLSX.utils.sheet_to_json(worksheet);
         
         if (jsonData.length === 0) {
-          throw new Error("الملف لا يحتوي على بيانات");
+          throw new Error(tr("الملف لا يحتوي على بيانات"));
         }
         
         // Process the imported data
@@ -45,8 +46,8 @@ const EmployeeImport: React.FC = () => {
         console.log("Imported data:", jsonData);
         
         toast({
-          title: "تم استيراد البيانات",
-          description: `تم استيراد ${jsonData.length} سجل بنجاح.`,
+          title: tr("تم استيراد البيانات"),
+          description: tr("تم استيراد {0} سجل بنجاح.", jsonData.length),
         });
         
         // In a real app, you would update the database and then refetch:
@@ -55,8 +56,8 @@ const EmployeeImport: React.FC = () => {
       } catch (error) {
         console.error("Error processing imported file:", error);
         toast({
-          title: "خطأ في معالجة الملف",
-          description: error.message || "حدث خطأ أثناء معالجة الملف المستورد.",
+          title: tr("خطأ في معالجة الملف"),
+          description: error.message || tr("حدث خطأ أثناء معالجة الملف المستورد."),
           variant: "destructive",
         });
       }
@@ -65,8 +66,8 @@ const EmployeeImport: React.FC = () => {
     reader.onerror = (error) => {
       console.error("File reading error:", error);
       toast({
-        title: "خطأ في قراءة الملف",
-        description: "حدث خطأ أثناء محاولة قراءة الملف.",
+        title: tr("خطأ في قراءة الملف"),
+        description: tr("حدث خطأ أثناء محاولة قراءة الملف."),
         variant: "destructive",
       });
     };
@@ -90,8 +91,7 @@ const EmployeeImport: React.FC = () => {
         onClick={handleImportClick}
       >
         <Upload className="h-4 w-4" />
-        استيراد من Excel
-      </Button>
+        {' '}{tr("استيراد من Excel")}{' '}</Button>
     </>
   );
 };

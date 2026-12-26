@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
@@ -16,14 +17,13 @@ export default function ProjectsPage() {
   return (
     <>
       <div className="space-y-6">
-        <PageHeader title="المشاريع" description="متابعة المشاريع وحالتها وميزانياتها" action={<Button onClick={() => setActiveTab("new")} className="gap-2">
+        <PageHeader title={tr("المشاريع")} description={tr("متابعة المشاريع وحالتها وميزانياتها")} action={<Button onClick={() => setActiveTab("new")} className="gap-2">
             <Plus className="h-4 w-4" />
-            مشروع جديد
-          </Button>} />
+            {' '}{tr("مشروع جديد")}{' '}</Button>} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-1">
-            <TabsTrigger value="list">قائمة المشاريع</TabsTrigger>
+            <TabsTrigger value="list">{tr("قائمة المشاريع")}</TabsTrigger>
                       </TabsList>
           <TabsContent value="list">
             <ProjectList />

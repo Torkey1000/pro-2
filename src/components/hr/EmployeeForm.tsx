@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Employee } from "@/types/hr";
@@ -75,7 +76,7 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
       
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
-        throw new Error('يجب تسجيل الدخول لإضافة موظف');
+        throw new Error(tr("يجب تسجيل الدخول لإضافة موظف"));
       }
 
       let photoUrl = '';
@@ -150,8 +151,8 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
       if (error) throw error;
 
       toast({
-        title: "تم إضافة الموظف بنجاح",
-        description: "تم حفظ بيانات الموظف في قاعدة البيانات",
+        title: tr("تم إضافة الموظف بنجاح"),
+        description: tr("تم حفظ بيانات الموظف في قاعدة البيانات"),
       });
       
       queryClient.invalidateQueries({ queryKey: ["employees"] });
@@ -159,8 +160,8 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
     } catch (error) {
       console.error('Error saving employee:', error);
       toast({
-        title: "خطأ في الحفظ",
-        description: "حدث خطأ أثناء حفظ بيانات الموظف",
+        title: tr("خطأ في الحفظ"),
+        description: tr("حدث خطأ أثناء حفظ بيانات الموظف"),
         variant: "destructive",
       });
     } finally {
@@ -200,7 +201,7 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
         className="w-full"
         disabled={isSubmitting}
       >
-        {isSubmitting ? "جاري الحفظ..." : "حفظ بيانات الموظف"}
+        {isSubmitting ? tr("جاري الحفظ...") : tr("حفظ بيانات الموظف")}
       </Button>
     </div>
   );

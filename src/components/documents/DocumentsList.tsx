@@ -1,3 +1,5 @@
+import { currentLang } from "@/i18n";
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Trash, FileText, Search } from "lucide-react";
 import { format, differenceInDays } from "date-fns";
-import { ar } from "date-fns/locale";
+import { ar, enGB } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -64,8 +66,8 @@ export default function DocumentsList() {
       console.error("Error fetching documents:", error);
       toast({
         variant: "destructive",
-        title: "خطأ في جلب البيانات",
-        description: "حدث خطأ أثناء محاولة جلب بيانات المستندات",
+        title: tr("خطأ في جلب البيانات"),
+        description: tr("حدث خطأ أثناء محاولة جلب بيانات المستندات"),
       });
     } finally {
       setLoading(false);
@@ -84,8 +86,8 @@ export default function DocumentsList() {
       if (error) throw error;
 
       toast({
-        title: "تم الحذف بنجاح",
-        description: "تم حذف المستند بنجاح",
+        title: tr("تم الحذف بنجاح"),
+        description: tr("تم حذف المستند بنجاح"),
       });
       
       // تحديث القائمة
@@ -94,8 +96,8 @@ export default function DocumentsList() {
       console.error("Error deleting document:", error);
       toast({
         variant: "destructive",
-        title: "خطأ في حذف المستند",
-        description: "حدث خطأ أثناء محاولة حذف المستند",
+        title: tr("خطأ في حذف المستند"),
+        description: tr("حدث خطأ أثناء محاولة حذف المستند"),
       });
     } finally {
       setDeleteId(null);
@@ -105,13 +107,13 @@ export default function DocumentsList() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'active':
-        return <Badge className="bg-green-500">ساري</Badge>;
+        return <Badge className="bg-green-500">{tr("ساري")}</Badge>;
       case 'expired':
-        return <Badge variant="destructive">منتهي</Badge>;
+        return <Badge variant="destructive">{tr("منتهي")}</Badge>;
       case 'soon-expire':
-        return <Badge variant="outline" className="text-yellow-600 border-yellow-600">قريب الانتهاء</Badge>;
+        return <Badge variant="outline" className="text-yellow-600 border-yellow-600">{tr("قريب الانتهاء")}</Badge>;
       default:
-        return <Badge variant="outline">غير معروف</Badge>;
+        return <Badge variant="outline">{tr("غير معروف")}</Badge>;
     }
   };
 
@@ -121,11 +123,11 @@ export default function DocumentsList() {
     const days = differenceInDays(expiry, today);
     
     if (days < 0) {
-      return <span className="text-red-500">انتهى منذ {Math.abs(days)} يوم</span>;
+      return <span className="text-red-500">{tr("انتهى منذ")}{' '}{Math.abs(days)} {' '}{tr("يوم")}</span>;
     } else if (days === 0) {
-      return <span className="text-yellow-500">ينتهي اليوم</span>;
+      return <span className="text-yellow-500">{tr("ينتهي اليوم")}</span>;
     } else {
-      return <span className={days < 30 ? "text-yellow-500" : "text-green-500"}>متبقي {days} يوم</span>;
+      return <span className={days < 30 ? "text-yellow-500" : "text-green-500"}>{tr("متبقي")}{' '}{days} {' '}{tr("يوم")}</span>;
     }
   };
 
@@ -141,10 +143,9 @@ export default function DocumentsList() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>المستندات والتراخيص</CardTitle>
+        <CardTitle>{tr("المستندات والتراخيص")}</CardTitle>
         <CardDescription>
-          قائمة بجميع مستندات وتراخيص الشركة وتواريخ انتهائها
-        </CardDescription>
+          {' '}{tr("قائمة بجميع مستندات وتراخيص الشركة وتواريخ انتهائها")}{' '}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="relative mb-4">
@@ -152,32 +153,32 @@ export default function DocumentsList() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="ابحث بالاسم أو النوع أو الرقم أو الحالة…"
-            className="pr-10"
-            aria-label="بحث المستندات"
+            placeholder={tr("ابحث بالاسم أو النوع أو الرقم أو الحالة…")}
+            className="ps-10"
+            aria-label={tr("بحث المستندات")}
           />
         </div>
         {loading ? (
-          <div className="text-center py-8">جاري التحميل...</div>
+          <div className="text-center py-8">{tr("جاري التحميل...")}</div>
         ) : visibleDocuments.length === 0 ? (
           <div className="text-center py-8">
             <FileText className="mx-auto h-12 w-12 text-muted-foreground" />
-            <h3 className="mt-4 text-lg font-semibold">{documents.length === 0 ? "لا توجد مستندات" : "لا نتائج مطابقة"}</h3>
-            <p className="text-muted-foreground mt-2">{documents.length === 0 ? "لم يتم إضافة أي مستندات بعد." : "جرّب كلمة بحث أخرى."}</p>
+            <h3 className="mt-4 text-lg font-semibold">{documents.length === 0 ? tr("لا توجد مستندات") : tr("لا نتائج مطابقة")}</h3>
+            <p className="text-muted-foreground mt-2">{documents.length === 0 ? tr("لم يتم إضافة أي مستندات بعد.") : tr("جرّب كلمة بحث أخرى.")}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>المستند</TableHead>
-                  <TableHead>النوع</TableHead>
-                  <TableHead>الرقم</TableHead>
-                  <TableHead>تاريخ الإصدار</TableHead>
-                  <TableHead>تاريخ الانتهاء</TableHead>
-                  <TableHead>المتبقي</TableHead>
-                  <TableHead>الحالة</TableHead>
-                  <TableHead className="text-left">الإجراءات</TableHead>
+                  <TableHead>{tr("المستند")}</TableHead>
+                  <TableHead>{tr("النوع")}</TableHead>
+                  <TableHead>{tr("الرقم")}</TableHead>
+                  <TableHead>{tr("تاريخ الإصدار")}</TableHead>
+                  <TableHead>{tr("تاريخ الانتهاء")}</TableHead>
+                  <TableHead>{tr("المتبقي")}</TableHead>
+                  <TableHead>{tr("الحالة")}</TableHead>
+                  <TableHead className="text-end">{tr("الإجراءات")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -187,10 +188,10 @@ export default function DocumentsList() {
                     <TableCell>{doc.type}</TableCell>
                     <TableCell dir="ltr">{doc.number || '-'}</TableCell>
                     <TableCell>
-                      {format(new Date(doc.issue_date), 'yyyy/MM/dd', { locale: ar })}
+                      {format(new Date(doc.issue_date), 'yyyy/MM/dd', { locale: currentLang() === "ar" ? ar : enGB })}
                     </TableCell>
                     <TableCell>
-                      {format(new Date(doc.expiry_date), 'yyyy/MM/dd', { locale: ar })}
+                      {format(new Date(doc.expiry_date), 'yyyy/MM/dd', { locale: currentLang() === "ar" ? ar : enGB })}
                     </TableCell>
                     <TableCell>{getDaysRemaining(doc.expiry_date)}</TableCell>
                     <TableCell>{getStatusBadge(doc.status)}</TableCell>
@@ -202,7 +203,7 @@ export default function DocumentsList() {
                         onClick={() => setDeleteId(doc.id)}
                       >
                         <Trash className="h-4 w-4" />
-                        <span className="sr-only">حذف</span>
+                        <span className="sr-only">{tr("حذف")}</span>
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -216,16 +217,14 @@ export default function DocumentsList() {
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>تأكيد حذف المستند</AlertDialogTitle>
+            <AlertDialogTitle>{tr("تأكيد حذف المستند")}</AlertDialogTitle>
             <AlertDialogDescription>
-              هل أنت متأكد من رغبتك في حذف هذا المستند؟ هذا الإجراء لا يمكن التراجع عنه.
-            </AlertDialogDescription>
+              {' '}{tr("هل أنت متأكد من رغبتك في حذف هذا المستند؟ هذا الإجراء لا يمكن التراجع عنه.")}{' '}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>إلغاء</AlertDialogCancel>
+            <AlertDialogCancel>{tr("إلغاء")}</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-600 hover:bg-red-700">
-              حذف
-            </AlertDialogAction>
+              {' '}{tr("حذف")}{' '}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

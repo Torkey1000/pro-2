@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from "react";
 import { Input } from "@/components/ui/input";
@@ -14,8 +15,8 @@ const EmployeeSearch: React.FC<EmployeeSearchProps> = ({ searchTerm, setSearchTe
     <div className="relative w-full sm:w-auto">
       <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
       <Input 
-        placeholder="بحث عن موظف بالاسم، البريد، رقم الهوية..." 
-        className="pl-8 pr-9 w-full"
+        placeholder={tr("بحث عن موظف بالاسم، البريد، رقم الهوية...")} 
+        className="pe-8 ps-9 w-full"
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
       />
@@ -27,7 +28,7 @@ const EmployeeSearch: React.FC<EmployeeSearchProps> = ({ searchTerm, setSearchTe
           onClick={() => setSearchTerm("")}
         >
           <X className="h-4 w-4" />
-          <span className="sr-only">مسح البحث</span>
+          <span className="sr-only">{tr("مسح البحث")}</span>
         </Button>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,16 +14,14 @@ export default function DocumentsPage() {
   return (
     <>
       <div className="space-y-6">
-        <PageHeader title="المستندات والتراخيص" description="إدارة مستندات الشركة وتراخيصها وتواريخ انتهائها" action={<Button onClick={() => setActiveTab("add")}>
-            <Plus className="mr-2 h-4 w-4" /> إضافة مستند
-          </Button>} />
+        <PageHeader title={tr("المستندات والتراخيص")} description={tr("إدارة مستندات الشركة وتراخيصها وتواريخ انتهائها")} action={<Button onClick={() => setActiveTab("add")}>
+            <Plus className="ms-2 h-4 w-4" /> {' '}{tr("إضافة مستند")}{' '}</Button>} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList className="grid w-full grid-cols-1">
             <TabsTrigger value="list" className="flex-1">
-              <FileText className="h-4 w-4 mr-2" />
-              قائمة المستندات
-            </TabsTrigger>
+              <FileText className="h-4 w-4 ms-2" />
+              {' '}{tr("قائمة المستندات")}{' '}</TabsTrigger>
                       </TabsList>
 
           <TabsContent value="list">

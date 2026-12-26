@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../i18n';
 
 import { supabase } from "@/integrations/supabase/client";
 
@@ -32,7 +33,7 @@ export const uploadFile = async (
 
     return urlData.publicUrl;
   } catch (error) {
-    console.error('خطأ في رفع الملف:', error);
+    console.error(tr("خطأ في رفع الملف:"), error);
     throw error;
   }
 };
@@ -62,7 +63,7 @@ export const deleteFile = async (filePath: string): Promise<void> => {
       throw error;
     }
   } catch (error) {
-    console.error('خطأ في حذف الملف:', error);
+    console.error(tr("خطأ في حذف الملف:"), error);
     throw error;
   }
 };
@@ -133,7 +134,7 @@ export const updateJournalEntryAttachment = async (
       throw error;
     }
   } catch (error) {
-    console.error('خطأ في تحديث مرفق القيد المحاسبي:', error);
+    console.error(tr("خطأ في تحديث مرفق القيد المحاسبي:"), error);
     throw error;
   }
 };
@@ -177,7 +178,7 @@ export const deleteJournalEntryAttachment = async (
       throw error;
     }
   } catch (error) {
-    console.error('خطأ في حذف مرفق القيد المحاسبي:', error);
+    console.error(tr("خطأ في حذف مرفق القيد المحاسبي:"), error);
     throw error;
   }
 };
@@ -196,14 +197,14 @@ export const validateFile = (
 ): string | null => {
   // التحقق من حجم الملف
   if (file.size > maxSizeInMB * 1024 * 1024) {
-    return `حجم الملف يجب أن يكون أقل من ${maxSizeInMB} ميجابايت`;
+    return tr("حجم الملف يجب أن يكون أقل من {0} ميجابايت", maxSizeInMB);
   }
   
   // التحقق من نوع الملف إذا تم تحديد أنواع مسموحة
   if (allowedTypes && allowedTypes.length > 0) {
     const fileExt = file.name.split('.').pop()?.toLowerCase() || '';
     if (!allowedTypes.includes(fileExt)) {
-      return `نوع الملف غير مسموح به. الأنواع المسموحة: ${allowedTypes.join(', ')}`;
+      return tr("نوع الملف غير مسموح به. الأنواع المسموحة: {0}", allowedTypes.join(', '));
     }
   }
   

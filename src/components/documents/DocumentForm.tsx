@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -49,15 +50,15 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
   });
 
   const documentTypes = [
-    { id: "commercial_registration", label: "السجل التجاري" },
-    { id: "tax_certificate", label: "شهادة ضريبة القيمة المضافة" },
-    { id: "chamber_of_commerce", label: "شهادة الغرفة التجارية" },
-    { id: "municipality_license", label: "رخصة البلدية" },
-    { id: "zakat_certificate", label: "شهادة الزكاة" },
-    { id: "gosi_certificate", label: "شهادة التأمينات الاجتماعية" },
-    { id: "saudization_certificate", label: "شهادة السعودة" },
-    { id: "bank_certificate", label: "شهادة بنكية" },
-    { id: "other", label: "أخرى" }
+    { id: "commercial_registration", label: tr("السجل التجاري") },
+    { id: "tax_certificate", label: tr("شهادة ضريبة القيمة المضافة") },
+    { id: "chamber_of_commerce", label: tr("شهادة الغرفة التجارية") },
+    { id: "municipality_license", label: tr("رخصة البلدية") },
+    { id: "zakat_certificate", label: tr("شهادة الزكاة") },
+    { id: "gosi_certificate", label: tr("شهادة التأمينات الاجتماعية") },
+    { id: "saudization_certificate", label: tr("شهادة السعودة") },
+    { id: "bank_certificate", label: tr("شهادة بنكية") },
+    { id: "other", label: tr("أخرى") }
   ];
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -121,8 +122,8 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
       console.error('Error uploading file:', error);
       toast({
         variant: "destructive",
-        title: "خطأ في رفع الملف",
-        description: "حدث خطأ أثناء رفع الملف، يرجى المحاولة مرة أخرى."
+        title: tr("خطأ في رفع الملف"),
+        description: tr("حدث خطأ أثناء رفع الملف، يرجى المحاولة مرة أخرى.")
       });
       return null;
     } finally {
@@ -139,8 +140,8 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
       if (!formData.title || !formData.type || !formData.issue_date || !formData.expiry_date) {
         toast({
           variant: "destructive",
-          title: "خطأ في البيانات",
-          description: "يرجى ملء جميع الحقول المطلوبة"
+          title: tr("خطأ في البيانات"),
+          description: tr("يرجى ملء جميع الحقول المطلوبة")
         });
         return;
       }
@@ -179,8 +180,8 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
       }
 
       toast({
-        title: "تم إضافة المستند بنجاح",
-        description: "تم حفظ المستند في قاعدة البيانات"
+        title: tr("تم إضافة المستند بنجاح"),
+        description: tr("تم حفظ المستند في قاعدة البيانات")
       });
 
       // إعادة تعيين النموذج
@@ -208,8 +209,8 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
       console.error("Error saving document:", error);
       toast({
         variant: "destructive",
-        title: "خطأ",
-        description: "حدث خطأ أثناء حفظ المستند"
+        title: tr("خطأ"),
+        description: tr("حدث خطأ أثناء حفظ المستند")
       });
     } finally {
       setIsSubmitting(false);
@@ -220,20 +221,20 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
         <div className="flex items-center mb-6">
-          <FilePlus className="h-5 w-5 mr-2" />
-          <h2 className="text-xl font-semibold">إضافة مستند جديد</h2>
+          <FilePlus className="h-5 w-5 ms-2" />
+          <h2 className="text-xl font-semibold">{tr("إضافة مستند جديد")}</h2>
         </div>
 
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4">
             <div>
-              <Label htmlFor="title">عنوان المستند</Label>
+              <Label htmlFor="title">{tr("عنوان المستند")}</Label>
               <Input
                 id="title"
                 name="title"
                 value={formData.title}
                 onChange={handleInputChange}
-                placeholder="أدخل عنوان المستند"
+                placeholder={tr("أدخل عنوان المستند")}
                 required
               />
             </div>
@@ -241,13 +242,13 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="type">نوع المستند</Label>
+              <Label htmlFor="type">{tr("نوع المستند")}</Label>
               <Select
                 value={formData.type}
                 onValueChange={(value) => handleSelectChange("type", value)}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="اختر نوع المستند" />
+                  <SelectValue placeholder={tr("اختر نوع المستند")} />
                 </SelectTrigger>
                 <SelectContent>
                   {documentTypes.map((type) => (
@@ -259,44 +260,44 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
               </Select>
             </div>
             <div>
-              <Label htmlFor="number">رقم المستند</Label>
+              <Label htmlFor="number">{tr("رقم المستند")}</Label>
               <Input
                 id="number"
                 name="number"
                 value={formData.number}
                 onChange={handleInputChange}
-                placeholder="أدخل رقم المستند"
+                placeholder={tr("أدخل رقم المستند")}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="issue_date">تاريخ الإصدار</Label>
+              <Label htmlFor="issue_date">{tr("تاريخ الإصدار")}</Label>
               <DatePicker
                 selected={formData.issue_date ? parseISO(formData.issue_date) : undefined}
                 onSelect={(date) => handleDateChange("issue_date", date)}
                 className="w-full"
-                placeholder="اختر تاريخ الإصدار"
+                placeholder={tr("اختر تاريخ الإصدار")}
               />
             </div>
             <div>
-              <Label htmlFor="expiry_date">تاريخ الانتهاء</Label>
+              <Label htmlFor="expiry_date">{tr("تاريخ الانتهاء")}</Label>
               <DatePicker
                 selected={formData.expiry_date ? parseISO(formData.expiry_date) : undefined}
                 onSelect={(date) => handleDateChange("expiry_date", date)}
                 className="w-full"
-                placeholder="اختر تاريخ الانتهاء"
+                placeholder={tr("اختر تاريخ الانتهاء")}
               />
             </div>
           </div>
           
           <div>
-            <Label htmlFor="document_file">ملف المستند</Label>
+            <Label htmlFor="document_file">{tr("ملف المستند")}</Label>
             <div className="mt-1">
               {uploadedFile ? (
                 <div className="flex items-center p-2 border rounded-md bg-muted/20">
-                  <FileText className="h-5 w-5 mr-2 text-primary" />
+                  <FileText className="h-5 w-5 ms-2 text-primary" />
                   <span className="text-sm flex-1">{uploadedFile.name}</span>
                   <Button
                     type="button"
@@ -323,35 +324,32 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
                     variant="outline"
                     size="sm"
                     onClick={() => fileInputRef.current?.click()}
-                    className="mr-2"
+                    className="ms-2"
                   >
-                    <Upload className="h-4 w-4 ml-2" />
-                    اختيار ملف
-                  </Button>
+                    <Upload className="h-4 w-4 me-2" />
+                    {' '}{tr("اختيار ملف")}{' '}</Button>
                 </div>
               )}
               <p className="text-xs text-muted-foreground mt-1">
-                يمكن رفع الملفات بصيغة PDF, Word, Excel, JPG, PNG
-              </p>
+                {' '}{tr("يمكن رفع الملفات بصيغة PDF, Word, Excel, JPG, PNG")}{' '}</p>
             </div>
           </div>
           
           <div>
-            <Label htmlFor="notes">ملاحظات</Label>
+            <Label htmlFor="notes">{tr("ملاحظات")}</Label>
             <Textarea
               id="notes"
               name="notes"
               value={formData.notes || ""}
               onChange={handleInputChange}
-              placeholder="أضف ملاحظات إضافية حول المستند"
+              placeholder={tr("أضف ملاحظات إضافية حول المستند")}
               rows={3}
             />
           </div>
 
           <Alert className="bg-blue-50 text-blue-800 border-blue-200">
             <AlertDescription>
-              سيتم إشعارك عند اقتراب موعد انتهاء المستند بـ {formData.reminder_days.join(", ")} يوم.
-            </AlertDescription>
+              {' '}{tr("سيتم إشعارك عند اقتراب موعد انتهاء المستند بـ")}{' '}{formData.reminder_days.join(", ")} {' '}{tr("يوم.")}{' '}</AlertDescription>
           </Alert>
         </div>
       </div>
@@ -363,7 +361,7 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
           className="gap-2"
         >
           <Save className="h-4 w-4" />
-          {isSubmitting || uploading ? "جارٍ الحفظ..." : "حفظ المستند"}
+          {isSubmitting || uploading ? tr("جارٍ الحفظ...") : tr("حفظ المستند")}
         </Button>
       </div>
     </form>

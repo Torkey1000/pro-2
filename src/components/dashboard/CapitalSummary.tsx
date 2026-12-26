@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Building2 } from "lucide-react";
@@ -21,10 +22,9 @@ export function CapitalSummary({ data, isLoading = false }: CapitalSummaryProps)
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Building2 className="h-5 w-5" />
-          رأس المال
-        </CardTitle>
+          {' '}{tr("رأس المال")}{' '}</CardTitle>
         <CardDescription>
-          الإحصائيات المالية للسنة المالية {data.fiscal_year || new Date().getFullYear()}
+          {' '}{tr("الإحصائيات المالية للسنة المالية")}{' '}{data.fiscal_year || new Date().getFullYear()}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

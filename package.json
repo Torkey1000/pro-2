@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "check:ui": "node scripts/check-ui.mjs",
-    "test:ownership": "node --experimental-strip-types scripts/test-ownership.mjs"
+    "test:ownership": "node --experimental-strip-types scripts/test-ownership.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

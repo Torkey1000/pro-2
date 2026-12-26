@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Partner } from "@/types/database";
 
@@ -37,13 +38,13 @@ export const transformPartnerData = (item: CompanyPartnerRecord): Partner => {
   return {
     id,
     name: item.name || '',
-    nationality: 'غير محدد',
-    identity_number: 'غير محدد',
+    nationality: tr("غير محدد"),
+    identity_number: tr("غير محدد"),
     capital_amount: item.share_value || 0,
     capital_percentage: item.ownership_percentage || 0,
     contact_phone: phone,
     contact_email: email,
-    position: 'شريك',
+    position: tr("شريك"),
     created_at: item.created_at
   };
 };

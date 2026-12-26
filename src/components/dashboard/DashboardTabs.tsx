@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FinancialSummary } from "@/components/dashboard/FinancialSummary";
 import { NotificationsList } from "@/components/dashboard/NotificationsList";
@@ -23,24 +24,24 @@ export function DashboardTabs({ financialData, salarySummary }: DashboardTabsPro
     <Tabs defaultValue="financial" className="w-full">
       <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start">
         <TabsTrigger value="financial" className="flex items-center space-x-2 space-x-reverse">
-          <BarChart4 className="h-4 w-4 ml-2" />
-          <span>الملخص المالي</span>
+          <BarChart4 className="h-4 w-4 me-2" />
+          <span>{tr("الملخص المالي")}</span>
         </TabsTrigger>
         <TabsTrigger value="documents" className="flex items-center space-x-2 space-x-reverse">
-          <FileText className="h-4 w-4 ml-2" />
-          <span>المستندات</span>
+          <FileText className="h-4 w-4 me-2" />
+          <span>{tr("المستندات")}</span>
         </TabsTrigger>
         <TabsTrigger value="salaries" className="flex items-center space-x-2 space-x-reverse">
-          <Wallet className="h-4 w-4 ml-2" />
-          <span>الرواتب</span>
+          <Wallet className="h-4 w-4 me-2" />
+          <span>{tr("الرواتب")}</span>
         </TabsTrigger>
         <TabsTrigger value="performance" className="flex items-center space-x-2 space-x-reverse">
-          <TrendingUp className="h-4 w-4 ml-2" />
-          <span>مؤشرات الأداء</span>
+          <TrendingUp className="h-4 w-4 me-2" />
+          <span>{tr("مؤشرات الأداء")}</span>
         </TabsTrigger>
         <TabsTrigger value="notifications" className="flex items-center space-x-2 space-x-reverse">
-          <BellIcon className="h-4 w-4 ml-2" />
-          <span>الإشعارات</span>
+          <BellIcon className="h-4 w-4 me-2" />
+          <span>{tr("الإشعارات")}</span>
         </TabsTrigger>
       </TabsList>
 
@@ -48,13 +49,11 @@ export function DashboardTabs({ financialData, salarySummary }: DashboardTabsPro
         <FinancialSummary data={financialData} />
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">مصدر الأرقام</CardTitle>
+            <CardTitle className="text-lg">{tr("مصدر الأرقام")}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground">
-              الإيرادات والمصروفات وصافي الربح محسوبة من القيود المرحَّلة في الدفاتر المزدوجة فقط.
-              عند غياب قيود مرحَّلة تظهر أصفار صادقة، ولا تُقرأ جداول مالية قديمة.
-            </p>
+              {' '}{tr("الإيرادات والمصروفات وصافي الربح محسوبة من القيود المرحَّلة في الدفاتر المزدوجة فقط.\n              عند غياب قيود مرحَّلة تظهر أصفار صادقة، ولا تُقرأ جداول مالية قديمة.")}{' '}</p>
           </CardContent>
         </Card>
       </TabsContent>
@@ -70,12 +69,11 @@ export function DashboardTabs({ financialData, salarySummary }: DashboardTabsPro
       <TabsContent value="performance" className="space-y-4">
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">مؤشرات الأداء</CardTitle>
+            <CardTitle className="text-lg">{tr("مؤشرات الأداء")}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground">
-              لا توجد مؤشرات أداء محسوبة من البيانات بعد. ستظهر هنا عند توفر بيانات مالية وتشغيلية كافية لحسابها.
-            </p>
+              {' '}{tr("لا توجد مؤشرات أداء محسوبة من البيانات بعد. ستظهر هنا عند توفر بيانات مالية وتشغيلية كافية لحسابها.")}{' '}</p>
           </CardContent>
         </Card>
       </TabsContent>

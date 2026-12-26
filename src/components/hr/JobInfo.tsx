@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,7 +41,7 @@ export default function JobInfo({
       <CardContent className="pt-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label>المسمى الوظيفي</Label>
+            <Label>{tr("المسمى الوظيفي")}</Label>
             <Input
               value={position}
               onChange={(e) => onInputChange("position", e.target.value)}
@@ -48,7 +49,7 @@ export default function JobInfo({
           </div>
 
           <div className="space-y-2">
-            <Label>القسم</Label>
+            <Label>{tr("القسم")}</Label>
             <Input
               value={department}
               onChange={(e) => onInputChange("department", e.target.value)}
@@ -56,7 +57,7 @@ export default function JobInfo({
           </div>
 
           <div className="space-y-2">
-            <Label>تاريخ الالتحاق</Label>
+            <Label>{tr("تاريخ الالتحاق")}</Label>
             <Input
               type="date"
               value={joiningDate}
@@ -65,24 +66,24 @@ export default function JobInfo({
           </div>
 
           <div className="space-y-2">
-            <Label>نوع العقد</Label>
+            <Label>{tr("نوع العقد")}</Label>
             <Select
               value={contractType}
               onValueChange={(value) => onInputChange("contractType", value)}
             >
               <SelectTrigger>
-                <SelectValue placeholder="اختر نوع العقد" />
+                <SelectValue placeholder={tr("اختر نوع العقد")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="full-time">دوام كامل</SelectItem>
-                <SelectItem value="part-time">دوام جزئي</SelectItem>
-                <SelectItem value="contract">عقد مؤقت</SelectItem>
+                <SelectItem value="full-time">{tr("دوام كامل")}</SelectItem>
+                <SelectItem value="part-time">{tr("دوام جزئي")}</SelectItem>
+                <SelectItem value="contract">{tr("عقد مؤقت")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div className="space-y-2">
-            <Label>الراتب الأساسي</Label>
+            <Label>{tr("الراتب الأساسي")}</Label>
             <Input
               type="number"
               value={baseSalary}
@@ -91,7 +92,7 @@ export default function JobInfo({
           </div>
 
           <div className="space-y-2">
-            <Label>بدل السكن</Label>
+            <Label>{tr("بدل السكن")}</Label>
             <Input
               type="number"
               value={housingAllowance}
@@ -100,7 +101,7 @@ export default function JobInfo({
           </div>
 
           <div className="space-y-2">
-            <Label>بدل المواصلات</Label>
+            <Label>{tr("بدل المواصلات")}</Label>
             <Input
               type="number"
               value={transportationAllowance}
@@ -109,7 +110,7 @@ export default function JobInfo({
           </div>
 
           <div className="space-y-2">
-            <Label>اشتراك التأمينات الاجتماعية</Label>
+            <Label>{tr("اشتراك التأمينات الاجتماعية")}</Label>
             <Input
               type="number"
               value={gosiSubscription}
@@ -120,10 +121,9 @@ export default function JobInfo({
 
         <div className="mt-4 p-4 bg-muted rounded-lg">
           <div className="flex justify-between items-center">
-            <Label>إجمالي الراتب</Label>
+            <Label>{tr("إجمالي الراتب")}</Label>
             <span className="text-xl font-bold">
-              {(baseSalary + housingAllowance + transportationAllowance).toLocaleString()} ريال
-            </span>
+              {(baseSalary + housingAllowance + transportationAllowance).toLocaleString(currentLocale())} {' '}{tr("ريال")}{' '}</span>
           </div>
         </div>
       </CardContent>

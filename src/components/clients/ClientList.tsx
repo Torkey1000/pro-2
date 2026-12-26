@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -80,8 +81,8 @@ export default function ClientList() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clients"] });
       toast({
-        title: "تم حذف العميل بنجاح",
-        description: "تم حذف العميل من قاعدة البيانات",
+        title: tr("تم حذف العميل بنجاح"),
+        description: tr("تم حذف العميل من قاعدة البيانات"),
       });
       setDeleteDialogOpen(false);
       setClientToDelete(null);
@@ -90,8 +91,8 @@ export default function ClientList() {
       console.error("Error deleting client:", error);
       toast({
         variant: "destructive",
-        title: "خطأ في حذف العميل",
-        description: "حدث خطأ أثناء محاولة حذف العميل"
+        title: tr("خطأ في حذف العميل"),
+        description: tr("حدث خطأ أثناء محاولة حذف العميل")
       });
     }
   });
@@ -123,27 +124,26 @@ export default function ClientList() {
     [c.name, c.email, c.phone, c.contact_person].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className="space-y-4">
-      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث بالاسم أو البريد أو الهاتف…" className="max-w-md bg-card" />
+      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr("بحث بالاسم أو البريد أو الهاتف…")} className="max-w-md bg-card" />
       <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>اسم العميل</TableHead>
-              <TableHead>النوع</TableHead>
-              <TableHead>البريد الإلكتروني</TableHead>
-              <TableHead>رقم الهاتف</TableHead>
-              <TableHead>الرقم الضريبي</TableHead>
-              <TableHead>السجل التجاري</TableHead>
-              <TableHead>الشخص المسؤول</TableHead>
-              <TableHead>الإجراءات</TableHead>
+              <TableHead>{tr("اسم العميل")}</TableHead>
+              <TableHead>{tr("النوع")}</TableHead>
+              <TableHead>{tr("البريد الإلكتروني")}</TableHead>
+              <TableHead>{tr("رقم الهاتف")}</TableHead>
+              <TableHead>{tr("الرقم الضريبي")}</TableHead>
+              <TableHead>{tr("السجل التجاري")}</TableHead>
+              <TableHead>{tr("الشخص المسؤول")}</TableHead>
+              <TableHead>{tr("الإجراءات")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="text-center py-6 text-muted-foreground">
-                  لا عملاء مطابقين. أضف عميلاً جديداً أو غيّر البحث.
-                </TableCell>
+                  {' '}{tr("لا عملاء مطابقين. أضف عميلاً جديداً أو غيّر البحث.")}{' '}</TableCell>
               </TableRow>
             ) : (
               visible.map((client) => (
@@ -151,7 +151,7 @@ export default function ClientList() {
                   <TableCell className="font-medium">{client.name}</TableCell>
                   <TableCell>
                     <Badge variant={client.type === "company" ? "outline" : "secondary"}>
-                      {client.type === "company" ? "شركة" : "فرد"}
+                      {client.type === "company" ? tr("شركة") : tr("فرد")}
                     </Badge>
                   </TableCell>
                   <TableCell>{client.email || "-"}</TableCell>
@@ -167,15 +167,14 @@ export default function ClientList() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>خيارات العميل</DropdownMenuLabel>
+                        <DropdownMenuLabel>{tr("خيارات العميل")}</DropdownMenuLabel>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem 
                           className="gap-2 text-destructive focus:text-destructive"
                           onClick={() => confirmDeleteClient(client)}
                         >
                           <Trash2 className="h-4 w-4" />
-                          حذف العميل
-                        </DropdownMenuItem>
+                          {' '}{tr("حذف العميل")}{' '}</DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           className="gap-2"
@@ -183,16 +182,14 @@ export default function ClientList() {
                           onClick={() => { window.location.href = `mailto:${client.email}`; }}
                         >
                           <Mail className="h-4 w-4" />
-                          مراسلة
-                        </DropdownMenuItem>
+                          {' '}{tr("مراسلة")}{' '}</DropdownMenuItem>
                         <DropdownMenuItem
                           className="gap-2"
                           disabled={!client.phone}
                           onClick={() => { window.location.href = `tel:${client.phone}`; }}
                         >
                           <Phone className="h-4 w-4" />
-                          اتصال
-                        </DropdownMenuItem>
+                          {' '}{tr("اتصال")}{' '}</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
@@ -207,19 +204,17 @@ export default function ClientList() {
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>هل أنت متأكد من حذف العميل؟</AlertDialogTitle>
+            <AlertDialogTitle>{tr("هل أنت متأكد من حذف العميل؟")}</AlertDialogTitle>
             <AlertDialogDescription>
-              هذا الإجراء لا يمكن التراجع عنه. سيتم حذف العميل نهائياً من قاعدة البيانات.
-            </AlertDialogDescription>
+              {' '}{tr("هذا الإجراء لا يمكن التراجع عنه. سيتم حذف العميل نهائياً من قاعدة البيانات.")}{' '}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>إلغاء</AlertDialogCancel>
+            <AlertDialogCancel>{tr("إلغاء")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={executeDeleteClient}
               className="bg-destructive hover:bg-destructive/90"
             >
-              حذف
-            </AlertDialogAction>
+              {' '}{tr("حذف")}{' '}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

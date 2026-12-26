@@ -1,54 +1,57 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CalendarClock, Calculator, LineChart, ClipboardList, Settings } from "lucide-react";
+import { CalendarClock, Calculator, LineChart, ClipboardList, Landmark } from "lucide-react";
 import { TaskScheduler } from "@/components/settings/TaskScheduler";
 import { LoanCalculator } from "@/components/settings/LoanCalculator";
 import { BusinessPlanner } from "@/components/settings/BusinessPlanner";
 import { ActivityLog } from "@/components/settings/ActivityLog";
 import PageHeader from "@/components/PageHeader";
+import IntegrationsCenter from "@/components/settings/IntegrationsCenter";
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("task-scheduler");
 
   return (
     <div className="space-y-6">
-      <PageHeader title="الأدوات والإعدادات" description="أدوات مساعدة وسجل أنشطة النظام" />
+      <PageHeader title={tr("الأدوات والإعدادات")} description={tr("أدوات مساعدة وسجل أنشطة النظام")} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid grid-cols-2 lg:grid-cols-4 h-auto">
+        <TabsList className="grid grid-cols-2 lg:grid-cols-5 h-auto">
           <TabsTrigger value="task-scheduler" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
-            <CalendarClock className="h-4 w-4 ml-2" />
-            جدولة المهام
-          </TabsTrigger>
+            <CalendarClock className="h-4 w-4 me-2" />
+            {' '}{tr("جدولة المهام")}{' '}</TabsTrigger>
           <TabsTrigger value="loan-calculator" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
-            <Calculator className="h-4 w-4 ml-2" />
-            حاسبة القروض
-          </TabsTrigger>
+            <Calculator className="h-4 w-4 me-2" />
+            {' '}{tr("حاسبة القروض")}{' '}</TabsTrigger>
           <TabsTrigger value="business-planner" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
-            <LineChart className="h-4 w-4 ml-2" />
-            مخطط الأعمال
-          </TabsTrigger>
+            <LineChart className="h-4 w-4 me-2" />
+            {' '}{tr("مخطط الأعمال")}{' '}</TabsTrigger>
+          <TabsTrigger value="integrations" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
+            <Landmark className="h-4 w-4 me-2" />
+            {' '}{tr("التكاملات الحكومية")}{' '}</TabsTrigger>
           <TabsTrigger value="activity-log" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
-            <ClipboardList className="h-4 w-4 ml-2" />
-            سجل الأنشطة
-          </TabsTrigger>
+            <ClipboardList className="h-4 w-4 me-2" />
+            {' '}{tr("سجل الأنشطة")}{' '}</TabsTrigger>
         </TabsList>
 
         <Card>
           <CardHeader>
             <CardTitle>
-              {activeTab === "task-scheduler" && "جدولة المهام"}
-              {activeTab === "loan-calculator" && "حاسبة القروض"}
-              {activeTab === "business-planner" && "مخطط الأعمال"}
-              {activeTab === "activity-log" && "سجل الأنشطة"}
+              {activeTab === "task-scheduler" && tr("جدولة المهام")}
+              {activeTab === "loan-calculator" && tr("حاسبة القروض")}
+              {activeTab === "business-planner" && tr("مخطط الأعمال")}
+              {activeTab === "activity-log" && tr("سجل الأنشطة")}
+              {activeTab === "integrations" && tr("مركز التكاملات الحكومية")}
             </CardTitle>
             <CardDescription>
-              {activeTab === "task-scheduler" && "جدولة وإدارة المهام الدورية والتذكيرات"}
-              {activeTab === "loan-calculator" && "حساب أقساط القروض والتمويلات"}
-              {activeTab === "business-planner" && "تخطيط الأعمال ووضع الأهداف"}
-              {activeTab === "activity-log" && "متابعة أنشطة النظام والمستخدمين"}
+              {activeTab === "task-scheduler" && tr("جدولة وإدارة المهام الدورية والتذكيرات")}
+              {activeTab === "loan-calculator" && tr("حساب أقساط القروض والتمويلات")}
+              {activeTab === "business-planner" && tr("تخطيط الأعمال ووضع الأهداف")}
+              {activeTab === "activity-log" && tr("متابعة أنشطة النظام والمستخدمين")}
+              {activeTab === "integrations" && tr("حالة الربط ومساره الرسمي لكل جهة")}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -60,6 +63,9 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="business-planner" className="mt-0">
               <BusinessPlanner />
+            </TabsContent>
+            <TabsContent value="integrations" className="mt-0">
+              <IntegrationsCenter />
             </TabsContent>
             <TabsContent value="activity-log" className="mt-0">
               <ActivityLog />

@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -65,14 +66,14 @@ export function LoanCalculator() {
     });
 
     toast({
-      title: "تم حساب القرض",
-      description: "تم حساب أقساط القرض والفوائد بنجاح",
+      title: tr("تم حساب القرض"),
+      description: tr("تم حساب أقساط القرض والفوائد بنجاح"),
     });
   };
 
   // Format currency
   const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('ar-SA', {
+    return new Intl.NumberFormat(currentLocale(), {
       style: 'currency',
       currency: 'SAR',
       minimumFractionDigits: 0,
@@ -87,7 +88,7 @@ export function LoanCalculator() {
           <CardContent className="pt-6">
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="loan-amount">مبلغ القرض</Label>
+                <Label htmlFor="loan-amount">{tr("مبلغ القرض")}</Label>
                 <div className="flex items-center space-x-4">
                   <Slider
                     id="loan-amount"
@@ -96,13 +97,13 @@ export function LoanCalculator() {
                     max={1000000}
                     step={10000}
                     onValueChange={(values) => setAmount(values[0])}
-                    className="flex-1 ml-4 rtl:ml-0 rtl:mr-4"
+                    className="flex-1 me-4 rtl:me-0 rtl:ms-4"
                   />
                   <Input
                     type="number"
                     value={amount}
                     onChange={(e) => setAmount(Number(e.target.value))}
-                    className="w-24 text-left"
+                    className="w-24 text-end"
                   />
                 </div>
                 <p className="text-sm text-muted-foreground">
@@ -111,7 +112,7 @@ export function LoanCalculator() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="interest-rate">معدل الفائدة السنوي (%)</Label>
+                <Label htmlFor="interest-rate">{tr("معدل الفائدة السنوي (%)")}</Label>
                 <div className="flex items-center space-x-4">
                   <Slider
                     id="interest-rate"
@@ -120,20 +121,20 @@ export function LoanCalculator() {
                     max={20}
                     step={0.25}
                     onValueChange={(values) => setRate(values[0])}
-                    className="flex-1 ml-4 rtl:ml-0 rtl:mr-4"
+                    className="flex-1 me-4 rtl:me-0 rtl:ms-4"
                   />
                   <Input
                     type="number"
                     value={rate}
                     onChange={(e) => setRate(Number(e.target.value))}
-                    className="w-24 text-left"
+                    className="w-24 text-end"
                   />
                 </div>
                 <p className="text-sm text-muted-foreground">{rate}%</p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="loan-term">مدة القرض (شهر)</Label>
+                <Label htmlFor="loan-term">{tr("مدة القرض (شهر)")}</Label>
                 <div className="flex items-center space-x-4">
                   <Slider
                     id="loan-term"
@@ -142,27 +143,25 @@ export function LoanCalculator() {
                     max={360}
                     step={12}
                     onValueChange={(values) => setTerm(values[0])}
-                    className="flex-1 ml-4 rtl:ml-0 rtl:mr-4"
+                    className="flex-1 me-4 rtl:me-0 rtl:ms-4"
                   />
                   <Input
                     type="number"
                     value={term}
                     onChange={(e) => setTerm(Number(e.target.value))}
-                    className="w-24 text-left"
+                    className="w-24 text-end"
                   />
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  {term} شهر ({(term / 12).toFixed(1)} سنة)
-                </p>
+                  {term} {' '}{tr("شهر (")}{(term / 12).toFixed(1)} {' '}{tr("سنة)")}{' '}</p>
               </div>
 
               <Button 
                 onClick={calculateLoan} 
                 className="w-full"
               >
-                <CalculatorIcon className="ml-2 h-4 w-4" />
-                حساب القرض
-              </Button>
+                <CalculatorIcon className="me-2 h-4 w-4" />
+                {' '}{tr("حساب القرض")}{' '}</Button>
             </div>
           </CardContent>
         </Card>
@@ -172,12 +171,12 @@ export function LoanCalculator() {
             <CardContent className="pt-6">
               <div className="space-y-4">
                 <div className="text-center">
-                  <h3 className="text-lg font-medium">ملخص القرض</h3>
+                  <h3 className="text-lg font-medium">{tr("ملخص القرض")}</h3>
                 </div>
                 
                 <div className="grid grid-cols-1 gap-4">
                   <div className="border rounded-lg p-4">
-                    <div className="text-sm text-muted-foreground">القسط الشهري</div>
+                    <div className="text-sm text-muted-foreground">{tr("القسط الشهري")}</div>
                     <div className="text-2xl font-bold">
                       {formatCurrency(result.monthlyPayment)}
                     </div>
@@ -185,14 +184,14 @@ export function LoanCalculator() {
                   
                   <div className="grid grid-cols-2 gap-4">
                     <div className="border rounded-lg p-4">
-                      <div className="text-sm text-muted-foreground">إجمالي المدفوعات</div>
+                      <div className="text-sm text-muted-foreground">{tr("إجمالي المدفوعات")}</div>
                       <div className="text-xl font-semibold">
                         {formatCurrency(result.totalPayment)}
                       </div>
                     </div>
                     
                     <div className="border rounded-lg p-4">
-                      <div className="text-sm text-muted-foreground">إجمالي الفائدة</div>
+                      <div className="text-sm text-muted-foreground">{tr("إجمالي الفائدة")}</div>
                       <div className="text-xl font-semibold">
                         {formatCurrency(result.totalInterest)}
                       </div>
@@ -202,8 +201,7 @@ export function LoanCalculator() {
 
                 <div>
                   <p className="text-sm text-muted-foreground">
-                    * هذه الحسابات تقديرية وقد تختلف عن الأرقام الفعلية من البنك
-                  </p>
+                    {' '}{tr("* هذه الحسابات تقديرية وقد تختلف عن الأرقام الفعلية من البنك")}{' '}</p>
                 </div>
               </div>
             </CardContent>
@@ -214,26 +212,26 @@ export function LoanCalculator() {
       {result && (
         <Card className="mt-6">
           <CardContent className="pt-6">
-            <h3 className="text-lg font-medium mb-4">جدول السداد (أول 12 شهر)</h3>
+            <h3 className="text-lg font-medium mb-4">{tr("جدول السداد (أول 12 شهر)")}</h3>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse">
                 <thead>
                   <tr>
-                    <th className="border p-2 text-right">الشهر</th>
-                    <th className="border p-2 text-right">القسط</th>
-                    <th className="border p-2 text-right">أصل القرض</th>
-                    <th className="border p-2 text-right">الفائدة</th>
-                    <th className="border p-2 text-right">الرصيد المتبقي</th>
+                    <th className="border p-2 text-start">{tr("الشهر")}</th>
+                    <th className="border p-2 text-start">{tr("القسط")}</th>
+                    <th className="border p-2 text-start">{tr("أصل القرض")}</th>
+                    <th className="border p-2 text-start">{tr("الفائدة")}</th>
+                    <th className="border p-2 text-start">{tr("الرصيد المتبقي")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {result.amortizationSchedule.slice(0, 12).map((row) => (
                     <tr key={row.month}>
-                      <td className="border p-2 text-right">{row.month}</td>
-                      <td className="border p-2 text-right">{formatCurrency(row.payment)}</td>
-                      <td className="border p-2 text-right">{formatCurrency(row.principal)}</td>
-                      <td className="border p-2 text-right">{formatCurrency(row.interest)}</td>
-                      <td className="border p-2 text-right">{formatCurrency(row.balance)}</td>
+                      <td className="border p-2 text-start">{row.month}</td>
+                      <td className="border p-2 text-start">{formatCurrency(row.payment)}</td>
+                      <td className="border p-2 text-start">{formatCurrency(row.principal)}</td>
+                      <td className="border p-2 text-start">{formatCurrency(row.interest)}</td>
+                      <td className="border p-2 text-start">{formatCurrency(row.balance)}</td>
                     </tr>
                   ))}
                 </tbody>

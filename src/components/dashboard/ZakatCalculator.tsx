@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,8 +62,8 @@ export function ZakatCalculator({ companyInfo }: ZakatCalculatorProps) {
   const calculateZakat = async () => {
     if (!capitalData) {
       toast({
-        title: "خطأ في الحساب",
-        description: "لا يمكن حساب الزكاة. بيانات رأس المال غير متوفرة.",
+        title: tr("خطأ في الحساب"),
+        description: tr("لا يمكن حساب الزكاة. بيانات رأس المال غير متوفرة."),
         variant: "destructive"
       });
       return;
@@ -99,14 +100,14 @@ export function ZakatCalculator({ companyInfo }: ZakatCalculatorProps) {
       if (error) throw error;
 
       toast({
-        title: "تم حساب الزكاة والضريبة",
-        description: "تم حفظ حساب الزكاة والضريبة بنجاح",
+        title: tr("تم حساب الزكاة والضريبة"),
+        description: tr("تم حفظ حساب الزكاة والضريبة بنجاح"),
       });
     } catch (error) {
       console.error("Error calculating zakat:", error);
       toast({
-        title: "خطأ في الحساب",
-        description: "حدث خطأ أثناء حساب الزكاة والضريبة",
+        title: tr("خطأ في الحساب"),
+        description: tr("حدث خطأ أثناء حساب الزكاة والضريبة"),
         variant: "destructive"
       });
     } finally {
@@ -119,20 +120,19 @@ export function ZakatCalculator({ companyInfo }: ZakatCalculatorProps) {
       <CardHeader>
         <CardTitle className="text-primary flex items-center gap-2">
           <Calculator className="h-5 w-5" />
-          حاسبة الزكاة
-        </CardTitle>
+          {' '}{tr("حاسبة الزكاة")}{' '}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {capitalData ? (
           <>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-sm text-muted-foreground">رأس المال</p>
-                <p className="font-medium">{capitalData.total_capital.toLocaleString()} ريال</p>
+                <p className="text-sm text-muted-foreground">{tr("رأس المال")}</p>
+                <p className="font-medium">{capitalData.total_capital.toLocaleString(currentLocale())} {' '}{tr("ريال")}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">الرقم الضريبي</p>
-                <p className="font-medium">{companyInfo.tax_number || "غير متوفر"}</p>
+                <p className="text-sm text-muted-foreground">{tr("الرقم الضريبي")}</p>
+                <p className="font-medium">{companyInfo.tax_number || tr("غير متوفر")}</p>
               </div>
             </div>
 
@@ -140,12 +140,12 @@ export function ZakatCalculator({ companyInfo }: ZakatCalculatorProps) {
               <div className="mt-4 p-3 bg-muted rounded-md">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <p className="text-sm text-muted-foreground">مبلغ الزكاة المقدر</p>
-                    <p className="font-semibold text-green-600">{zakatAmount.toLocaleString()} ريال</p>
+                    <p className="text-sm text-muted-foreground">{tr("مبلغ الزكاة المقدر")}</p>
+                    <p className="font-semibold text-green-600">{zakatAmount.toLocaleString(currentLocale())} {' '}{tr("ريال")}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-muted-foreground">ضريبة الدخل المقدرة</p>
-                    <p className="font-semibold text-blue-600">{taxAmount.toLocaleString()} ريال</p>
+                    <p className="text-sm text-muted-foreground">{tr("ضريبة الدخل المقدرة")}</p>
+                    <p className="font-semibold text-blue-600">{taxAmount.toLocaleString(currentLocale())} {' '}{tr("ريال")}</p>
                   </div>
                 </div>
               </div>
@@ -153,7 +153,7 @@ export function ZakatCalculator({ companyInfo }: ZakatCalculatorProps) {
 
             {latestZakat && (
               <div className="mt-2 text-xs text-muted-foreground">
-                آخر حساب: {new Date(latestZakat.created_at).toLocaleDateString("ar-SA")}
+                {' '}{tr("آخر حساب:")}{' '}{new Date(latestZakat.created_at).toLocaleDateString(currentLocale())}
               </div>
             )}
 
@@ -163,13 +163,12 @@ export function ZakatCalculator({ companyInfo }: ZakatCalculatorProps) {
               disabled={isCalculating}
             >
               <Calculator className="h-4 w-4" />
-              {isCalculating ? "جاري الحساب..." : "حساب الزكاة والضريبة"}
+              {isCalculating ? tr("جاري الحساب...") : tr("حساب الزكاة والضريبة")}
             </Button>
           </>
         ) : (
           <p className="text-muted-foreground">
-            جاري تحميل بيانات رأس المال...
-          </p>
+            {' '}{tr("جاري تحميل بيانات رأس المال...")}{' '}</p>
         )}
       </CardContent>
     </Card>

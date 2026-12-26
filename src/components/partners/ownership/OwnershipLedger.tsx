@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -18,12 +19,12 @@ import {
 } from "./calc";
 
 const EVENT_TYPES: Record<string, string> = {
-  founding: "تأسيس",
-  partner_entry: "دخول شريك",
-  capital_increase: "زيادة رأس مال",
-  transfer: "تنازل / نقل حصص",
-  partner_exit: "خروج شريك",
-  correction: "تصحيح",
+  founding: tr("تأسيس"),
+  partner_entry: tr("دخول شريك"),
+  capital_increase: tr("زيادة رأس مال"),
+  transfer: tr("تنازل / نقل حصص"),
+  partner_exit: tr("خروج شريك"),
+  correction: tr("تصحيح"),
 };
 
 interface PartnerRow { id: string; name: string; partner_type: string | null; documents?: unknown }
@@ -51,7 +52,7 @@ type LooseClient = {
 };
 const db = supabase as unknown as LooseClient;
 
-const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
 const docCount = (docs: unknown) => (Array.isArray(docs) ? docs.length : 0);
 
 export default function OwnershipLedger() {
@@ -73,7 +74,7 @@ export default function OwnershipLedger() {
     { partnerId: "", delta: "" },
   ]);
   const [reportDate, setReportDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [simName, setSimName] = useState("مستثمر جديد");
+  const [simName, setSimName] = useState(tr("مستثمر جديد"));
   const [simShares, setSimShares] = useState("");
   const [simPreMoney, setSimPreMoney] = useState("");
   const [simAmount, setSimAmount] = useState("");
@@ -107,7 +108,7 @@ export default function OwnershipLedger() {
   useEffect(() => { void load(); }, [load]);
 
   const partnerName = useCallback(
-    (id: string) => partners.find((p) => p.id === id)?.name ?? "شريك غير معروف",
+    (id: string) => partners.find((p) => p.id === id)?.name ?? tr("شريك غير معروف"),
     [partners],
   );
 
@@ -176,7 +177,7 @@ export default function OwnershipLedger() {
 
   const saveDraft = async () => {
     if (!proposed.length) {
-      toast({ title: "أضف سطر حصص واحداً على الأقل", variant: "destructive" });
+      toast({ title: tr("أضف سطر حصص واحداً على الأقل"), variant: "destructive" });
       return;
     }
     setSaving(true);
@@ -200,12 +201,12 @@ export default function OwnershipLedger() {
         proposed.map((l) => ({ event_id: event.id, partner_id: l.partnerId, shares_delta: l.sharesDelta })) as unknown as Record<string, unknown>,
       );
       if (linesError) throw linesError;
-      toast({ title: "حُفظ الحدث مسودة", description: "راجع أثره ثم اعتمده من الخط الزمني." });
+      toast({ title: tr("حُفظ الحدث مسودة"), description: tr("راجع أثره ثم اعتمده من الخط الزمني.") });
       setDraftLines([{ partnerId: "", delta: "" }]);
       setReason(""); setDocumentPath("");
       await load();
     } catch {
-      toast({ title: "تعذر حفظ المسودة", description: "تأكد أن هجرة سجل الحصص مطبقة على قاعدة البيانات.", variant: "destructive" });
+      toast({ title: tr("تعذر حفظ المسودة"), description: tr("تأكد أن هجرة سجل الحصص مطبقة على قاعدة البيانات."), variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -217,7 +218,7 @@ export default function OwnershipLedger() {
       .map((l) => ({ partnerId: l.partner_id, sharesDelta: Number(l.shares_delta) }));
     const problem = validateApproval(approvedLines, eventLines, docCount(event.documents));
     if (problem) {
-      toast({ title: "لا يمكن الاعتماد", description: problem, variant: "destructive" });
+      toast({ title: tr("لا يمكن الاعتماد"), description: tr(problem), variant: "destructive" });
       return;
     }
     const { data: userData } = await db.auth.getUser();
@@ -227,59 +228,56 @@ export default function OwnershipLedger() {
       approved_at: new Date().toISOString(),
     }).eq("id", event.id);
     if (error) {
-      toast({ title: "تعذر الاعتماد", variant: "destructive" });
+      toast({ title: tr("تعذر الاعتماد"), variant: "destructive" });
       return;
     }
-    toast({ title: "اعتُمد الحدث", description: "تحدثت لوحة الملكية من السجل." });
+    toast({ title: tr("اعتُمد الحدث"), description: tr("تحدثت لوحة الملكية من السجل.") });
     await load();
   };
 
-  if (loading) return <p className="text-sm text-muted-foreground">جارٍ تحميل سجل الحصص…</p>;
+  if (loading) return <p className="text-sm text-muted-foreground">{tr("جارٍ تحميل سجل الحصص…")}</p>;
 
   return (
-    <div className="space-y-6" dir="rtl">
+    <div className="space-y-6">
       {tablesMissing && (
         <Alert>
-          <AlertTitle>سجل الحصص غير مفعّل بعد</AlertTitle>
+          <AlertTitle>{tr("سجل الحصص غير مفعّل بعد")}</AlertTitle>
           <AlertDescription>
-            جداول السجل غير موجودة في قاعدة البيانات حتى الآن. طبّق ملف الهجرة
-            supabase/migrations/20261226033000_ownership_ledger_phase1.sql ثم حدّث الصفحة.
-            وحدة الشركاء الحالية تعمل كما هي دون تأثر.
-          </AlertDescription>
+            {' '}{tr("جداول السجل غير موجودة في قاعدة البيانات حتى الآن. طبّق ملف الهجرة\n            supabase/migrations/20261226033000_ownership_ledger_phase1.sql ثم حدّث الصفحة.\n            وحدة الشركاء الحالية تعمل كما هي دون تأثر.")}{' '}</AlertDescription>
         </Alert>
       )}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-        <Card><CardHeader><CardTitle className="text-sm">إجمالي الحصص</CardTitle></CardHeader>
+        <Card><CardHeader><CardTitle className="text-sm">{tr("إجمالي الحصص")}</CardTitle></CardHeader>
           <CardContent className="text-2xl font-bold">{fmt(totalShares)}</CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">نسبة المؤسسين</CardTitle></CardHeader>
+        <Card><CardHeader><CardTitle className="text-sm">{tr("نسبة المؤسسين")}</CardTitle></CardHeader>
           <CardContent className="text-2xl font-bold">{foundersPct === null ? "—" : `${fmt(foundersPct)}%`}</CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">أكبر شريك</CardTitle></CardHeader>
+        <Card><CardHeader><CardTitle className="text-sm">{tr("أكبر شريك")}</CardTitle></CardHeader>
           <CardContent className="text-lg font-bold">
             {holdings[0] ? `${partnerName(holdings[0].partnerId)} (${fmt(holdings[0].percentage)}%)` : "—"}
           </CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">الأحداث / اكتمال المستندات</CardTitle></CardHeader>
+        <Card><CardHeader><CardTitle className="text-sm">{tr("الأحداث / اكتمال المستندات")}</CardTitle></CardHeader>
           <CardContent className="text-2xl font-bold">
             {events.length} / {docsComplete === null ? "—" : `${fmt(docsComplete)}%`}
           </CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">مجموع النسب</CardTitle></CardHeader>
+        <Card><CardHeader><CardTitle className="text-sm">{tr("مجموع النسب")}</CardTitle></CardHeader>
           <CardContent className="text-2xl font-bold">
             {currentReport.totalShares > 0 ? `${fmt(currentReport.percentageSum)}%` : "—"}
             <span className="block text-sm font-normal text-muted-foreground">
-              {currentReport.isComplete ? "مكتمل 100%" : "غير مكتمل بعد"}
+              {currentReport.isComplete ? tr("مكتمل 100%") : tr("غير مكتمل بعد")}
             </span>
           </CardContent></Card>
       </div>
 
       <Card>
-        <CardHeader><CardTitle>لوحة الملكية (من الأحداث المعتمدة)</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("لوحة الملكية (من الأحداث المعتمدة)")}</CardTitle></CardHeader>
         <CardContent>
           {holdings.length === 0 ? (
-            <p className="text-sm text-muted-foreground">لا أحداث معتمدة بعد. ابدأ بحدث تأسيس بحصص الشركاء الحالية.</p>
+            <p className="text-sm text-muted-foreground">{tr("لا أحداث معتمدة بعد. ابدأ بحدث تأسيس بحصص الشركاء الحالية.")}</p>
           ) : (
             <table className="w-full text-sm">
-              <thead><tr className="border-b text-right">
-                <th className="py-2">الشريك</th><th>الحصص</th><th>النسبة</th>
+              <thead><tr className="border-b text-start">
+                <th className="py-2">{tr("الشريك")}</th><th>{tr("الحصص")}</th><th>{tr("النسبة")}</th>
               </tr></thead>
               <tbody>
                 {holdings.map((h) => (
@@ -289,7 +287,7 @@ export default function OwnershipLedger() {
                   </tr>
                 ))}
                 <tr className="font-bold">
-                  <td className="py-2">المجموع</td>
+                  <td className="py-2">{tr("المجموع")}</td>
                   <td>{fmt(totalShares)}</td>
                   <td>{fmt(currentReport.percentageSum)}% {currentReport.isComplete ? "✓" : ""}</td>
                 </tr>
@@ -300,19 +298,19 @@ export default function OwnershipLedger() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>تقرير الملكية بتاريخ</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("تقرير الملكية بتاريخ")}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="max-w-xs space-y-2">
-            <Label>التاريخ</Label>
+            <Label>{tr("التاريخ")}</Label>
             <Input type="date" value={reportDate} onChange={(e) => setReportDate(e.target.value)} />
           </div>
           {report.holdings.length === 0 ? (
-            <p className="text-sm text-muted-foreground">لا أحداث معتمدة سارية حتى {reportDate}.</p>
+            <p className="text-sm text-muted-foreground">{tr("لا أحداث معتمدة سارية حتى")}{' '}{reportDate}.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="border-b text-right">
-                  <th className="py-2">الشريك</th><th>الحصص</th><th>النسبة</th>
+                <thead><tr className="border-b text-start">
+                  <th className="py-2">{tr("الشريك")}</th><th>{tr("الحصص")}</th><th>{tr("النسبة")}</th>
                 </tr></thead>
                 <tbody>
                   {report.holdings.map((h) => (
@@ -322,9 +320,9 @@ export default function OwnershipLedger() {
                     </tr>
                   ))}
                   <tr className="font-bold">
-                    <td className="py-2">المجموع</td>
+                    <td className="py-2">{tr("المجموع")}</td>
                     <td>{fmt(report.totalShares)}</td>
-                    <td>{fmt(report.percentageSum)}% {report.isComplete ? "✓ مكتمل" : "غير مكتمل"}</td>
+                    <td>{fmt(report.percentageSum)}% {report.isComplete ? tr("✓ مكتمل") : tr("غير مكتمل")}</td>
                   </tr>
                 </tbody>
               </table>
@@ -334,37 +332,36 @@ export default function OwnershipLedger() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>محاكاة دخول مستثمر / جولة (دون حفظ)</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("محاكاة دخول مستثمر / جولة (دون حفظ)")}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 md:grid-cols-4">
-            <div className="space-y-2"><Label>اسم المستثمر (للعرض فقط)</Label>
+            <div className="space-y-2"><Label>{tr("اسم المستثمر (للعرض فقط)")}</Label>
               <Input value={simName} onChange={(e) => setSimName(e.target.value)} /></div>
-            <div className="space-y-2"><Label>حصص جديدة</Label>
-              <Input type="number" min="0" value={simShares} onChange={(e) => setSimShares(e.target.value)} placeholder="مثال: 250" /></div>
-            <div className="space-y-2"><Label>التقييم قبل الجولة (اختياري)</Label>
+            <div className="space-y-2"><Label>{tr("حصص جديدة")}</Label>
+              <Input type="number" min="0" value={simShares} onChange={(e) => setSimShares(e.target.value)} placeholder={tr("مثال: 250")} /></div>
+            <div className="space-y-2"><Label>{tr("التقييم قبل الجولة (اختياري)")}</Label>
               <Input type="number" min="0" value={simPreMoney} onChange={(e) => setSimPreMoney(e.target.value)} /></div>
-            <div className="space-y-2"><Label>مبلغ الاستثمار (اختياري)</Label>
+            <div className="space-y-2"><Label>{tr("مبلغ الاستثمار (اختياري)")}</Label>
               <Input type="number" min="0" value={simAmount} onChange={(e) => setSimAmount(e.target.value)} /></div>
           </div>
           {!simulation ? (
-            <p className="text-sm text-muted-foreground">أدخل عدد الحصص الجديدة لترى التخفيف قبل أي تنفيذ. لا يُحفظ شيء من هذه المحاكاة.</p>
+            <p className="text-sm text-muted-foreground">{tr("أدخل عدد الحصص الجديدة لترى التخفيف قبل أي تنفيذ. لا يُحفظ شيء من هذه المحاكاة.")}</p>
           ) : (
             <>
               <p className="text-sm">
-                {simName || "المستثمر"} سيملك <strong>{fmt(simulation.investorPercentageAfter)}%</strong>،
-                وإجمالي الحصص من {fmt(simulation.totalSharesBefore)} إلى {fmt(simulation.totalSharesAfter)}
-                {simulation.pricePerShare !== null && <>، وسعر الحصة {fmt(simulation.pricePerShare)} ريال</>}
-                {simulation.postMoneyValuation !== null && <>، والتقييم بعد الجولة {fmt(simulation.postMoneyValuation)} ريال</>}.
+                {simName || tr("المستثمر")} {' '}{tr("سيملك")}{' '}<strong>{fmt(simulation.investorPercentageAfter)}%</strong>{tr("،\n                وإجمالي الحصص من")}{' '}{fmt(simulation.totalSharesBefore)} {' '}{tr("إلى")}{' '}{fmt(simulation.totalSharesAfter)}
+                {simulation.pricePerShare !== null && <>{tr("، وسعر الحصة")}{' '}{fmt(simulation.pricePerShare)} {' '}{tr("ريال")}</>}
+                {simulation.postMoneyValuation !== null && <>{tr("، والتقييم بعد الجولة")}{' '}{fmt(simulation.postMoneyValuation)} {' '}{tr("ريال")}</>}.
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead><tr className="border-b text-right">
-                    <th className="py-2">الشريك</th><th>نسبة قبل</th><th>نسبة بعد</th><th>التخفيف (نقطة)</th>
+                  <thead><tr className="border-b text-start">
+                    <th className="py-2">{tr("الشريك")}</th><th>{tr("نسبة قبل")}</th><th>{tr("نسبة بعد")}</th><th>{tr("التخفيف (نقطة)")}</th>
                   </tr></thead>
                   <tbody>
                     {simulation.rows.map((r) => (
                       <tr key={r.partnerId} className="border-b">
-                        <td className="py-2">{r.partnerId === "__investor__" ? (simName || "مستثمر جديد") : partnerName(r.partnerId)}</td>
+                        <td className="py-2">{r.partnerId === "__investor__" ? (simName || tr("مستثمر جديد")) : partnerName(r.partnerId)}</td>
                         <td>{fmt(r.percentageBefore)}%</td>
                         <td>{fmt(r.percentageAfter)}%</td>
                         <td>{fmt(r.dilutionPoints)}</td>
@@ -379,40 +376,40 @@ export default function OwnershipLedger() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>ملف شريك مختصر</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("ملف شريك مختصر")}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="max-w-xs space-y-2">
-            <Label>الشريك</Label>
+            <Label>{tr("الشريك")}</Label>
             <select className="w-full rounded-md border bg-background p-2" value={profilePartnerId}
               onChange={(e) => setProfilePartnerId(e.target.value)}>
-              <option value="">اختر الشريك</option>
+              <option value="">{tr("اختر الشريك")}</option>
               {partners.map((partner) => <option key={partner.id} value={partner.id}>{partner.name}</option>)}
             </select>
           </div>
           {partners.length === 0 && (
-            <p className="text-sm text-muted-foreground">لا شركاء مدخلين بعد؛ يظهر الملف بعد إدخال الشركاء وحدث التأسيس.</p>
+            <p className="text-sm text-muted-foreground">{tr("لا شركاء مدخلين بعد؛ يظهر الملف بعد إدخال الشركاء وحدث التأسيس.")}</p>
           )}
           {profilePartner && (
             <div className="space-y-3 text-sm">
               <p>
                 <strong>{profilePartner.name}</strong>
                 {profilePartner.partner_type ? ` — ${profilePartner.partner_type}` : ""}:
-                {" "}{fmt(profileHolding?.shares ?? 0)} حصة ({fmt(profileHolding?.percentage ?? 0)}%)
+                {" "}{fmt(profileHolding?.shares ?? 0)} {' '}{tr("حصة (")}{fmt(profileHolding?.percentage ?? 0)}%)
               </p>
               <div>
-                <p className="font-medium">أحداثه</p>
+                <p className="font-medium">{tr("أحداثه")}</p>
                 {profileEvents.length === 0
-                  ? <p className="text-muted-foreground">لا أحداث لهذا الشريك بعد.</p>
+                  ? <p className="text-muted-foreground">{tr("لا أحداث لهذا الشريك بعد.")}</p>
                   : profileEvents.map((event) => (
                       <p key={event.id} className="text-muted-foreground">
-                        {EVENT_TYPES[event.event_type] ?? event.event_type} — {event.effective_date} — {event.status === "approved" ? "معتمد" : event.status === "cancelled" ? "ملغي" : "مسودة"}
+                        {EVENT_TYPES[event.event_type] ?? event.event_type} — {event.effective_date} — {event.status === "approved" ? tr("معتمد") : event.status === "cancelled" ? tr("ملغي") : tr("مسودة")}
                       </p>
                     ))}
               </div>
               <div>
-                <p className="font-medium">مستنداته</p>
+                <p className="font-medium">{tr("مستنداته")}</p>
                 {[...documentPaths(profilePartner.documents), ...profileEvents.flatMap((e) => documentPaths(e.documents))].length === 0
-                  ? <p className="text-muted-foreground">لا مستندات مرتبطة بعد.</p>
+                  ? <p className="text-muted-foreground">{tr("لا مستندات مرتبطة بعد.")}</p>
                   : [...documentPaths(profilePartner.documents), ...profileEvents.flatMap((e) => documentPaths(e.documents))].map((path) => (
                       <p key={path} className="text-muted-foreground" dir="ltr">{path}</p>
                     ))}
@@ -423,50 +420,49 @@ export default function OwnershipLedger() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>إدخال حدث جديد (مسودة)</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("إدخال حدث جديد (مسودة)")}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="space-y-2"><Label>نوع الحدث</Label>
+            <div className="space-y-2"><Label>{tr("نوع الحدث")}</Label>
               <select className="w-full rounded-md border bg-background p-2" value={eventType}
                 onChange={(e) => setEventType(e.target.value)}>
                 {Object.entries(EVENT_TYPES).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select></div>
-            <div className="space-y-2"><Label>تاريخ السريان</Label>
+            <div className="space-y-2"><Label>{tr("تاريخ السريان")}</Label>
               <Input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} /></div>
-            <div className="space-y-2"><Label>مسار المستند في حاوية documents</Label>
+            <div className="space-y-2"><Label>{tr("مسار المستند في حاوية documents")}</Label>
               <Input value={documentPath} onChange={(e) => setDocumentPath(e.target.value)}
-                placeholder="partners/.../contract.pdf" /></div>
-            <div className="space-y-2"><Label>التقييم (اختياري)</Label>
+                placeholder={tr("partners/.../contract.pdf")} /></div>
+            <div className="space-y-2"><Label>{tr("التقييم (اختياري)")}</Label>
               <Input type="number" value={valuation} onChange={(e) => setValuation(e.target.value)} /></div>
-            <div className="space-y-2"><Label>المبلغ المدفوع (اختياري)</Label>
+            <div className="space-y-2"><Label>{tr("المبلغ المدفوع (اختياري)")}</Label>
               <Input type="number" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} /></div>
-            <div className="space-y-2"><Label>سبب الحدث</Label>
+            <div className="space-y-2"><Label>{tr("سبب الحدث")}</Label>
               <Input value={reason} onChange={(e) => setReason(e.target.value)} /></div>
           </div>
 
           <div className="space-y-2">
-            <Label>أسطر الحصص (موجب للإصدار/الدخول، سالب للخروج/النقل من)</Label>
+            <Label>{tr("أسطر الحصص (موجب للإصدار/الدخول، سالب للخروج/النقل من)")}</Label>
             {draftLines.map((line, i) => (
               <div key={i} className="flex gap-2">
                 <select className="flex-1 rounded-md border bg-background p-2" value={line.partnerId}
                   onChange={(e) => setDraftLines(draftLines.map((l, j) => j === i ? { ...l, partnerId: e.target.value } : l))}>
-                  <option value="">اختر الشريك</option>
+                  <option value="">{tr("اختر الشريك")}</option>
                   {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
-                <Input className="w-40" type="number" placeholder="عدد الحصص" value={line.delta}
+                <Input className="w-40" type="number" placeholder={tr("عدد الحصص")} value={line.delta}
                   onChange={(e) => setDraftLines(draftLines.map((l, j) => j === i ? { ...l, delta: e.target.value } : l))} />
               </div>
             ))}
             <Button type="button" variant="outline"
               onClick={() => setDraftLines([...draftLines, { partnerId: "", delta: "" }])}>
-              إضافة سطر
-            </Button>
+              {' '}{tr("إضافة سطر")}{' '}</Button>
           </div>
 
           {preview.length > 0 && (
             <table className="w-full text-sm">
-              <thead><tr className="border-b text-right">
-                <th className="py-2">الشريك</th><th>حصص قبل</th><th>حصص بعد</th><th>نسبة قبل</th><th>نسبة بعد</th>
+              <thead><tr className="border-b text-start">
+                <th className="py-2">{tr("الشريك")}</th><th>{tr("حصص قبل")}</th><th>{tr("حصص بعد")}</th><th>{tr("نسبة قبل")}</th><th>{tr("نسبة بعد")}</th>
               </tr></thead>
               <tbody>
                 {preview.map((r) => (
@@ -481,15 +477,15 @@ export default function OwnershipLedger() {
           )}
 
           <Button onClick={saveDraft} disabled={saving || tablesMissing}>
-            {saving ? "جارٍ الحفظ…" : "حفظ مسودة"}
+            {saving ? tr("جارٍ الحفظ…") : tr("حفظ مسودة")}
           </Button>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>الخط الزمني للأحداث</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("الخط الزمني للأحداث")}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          {events.length === 0 && <p className="text-sm text-muted-foreground">لا أحداث مسجلة بعد.</p>}
+          {events.length === 0 && <p className="text-sm text-muted-foreground">{tr("لا أحداث مسجلة بعد.")}</p>}
           {events.map((event) => (
             <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
               <div>
@@ -498,16 +494,16 @@ export default function OwnershipLedger() {
                 <div className="text-sm text-muted-foreground">
                   {lines.filter((l) => l.event_id === event.id)
                     .map((l) => `${partnerName(l.partner_id)}: ${Number(l.shares_delta) > 0 ? "+" : ""}${fmt(Number(l.shares_delta))}`)
-                    .join("، ")}
+                    .join(tr("، "))}
                   {event.reason ? ` — ${event.reason}` : ""}
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant={event.status === "approved" ? "default" : "secondary"}>
-                  {event.status === "approved" ? "معتمد" : event.status === "cancelled" ? "ملغي" : "مسودة"}
+                  {event.status === "approved" ? tr("معتمد") : event.status === "cancelled" ? tr("ملغي") : tr("مسودة")}
                 </Badge>
                 {event.status === "draft" && (
-                  <Button size="sm" onClick={() => void approve(event)}>اعتماد</Button>
+                  <Button size="sm" onClick={() => void approve(event)}>{tr("اعتماد")}</Button>
                 )}
               </div>
             </div>

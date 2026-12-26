@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BellRing, AlertTriangle } from "lucide-react";
@@ -24,8 +25,7 @@ export function NotificationsList() {
       <CardHeader>
         <CardTitle className="text-primary flex items-center gap-2 text-lg">
           <BellRing className="h-5 w-5" />
-          التنبيهات العاجلة
-        </CardTitle>
+          {' '}{tr("التنبيهات العاجلة")}{' '}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">

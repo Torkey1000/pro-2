@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,9 +30,8 @@ export default function CapitalInfo() {
     <Card className="overflow-hidden">
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center text-lg">
-          <Coins className="mr-2 h-5 w-5" />
-          توزيع رأس المال بين الشركاء
-        </CardTitle>
+          <Coins className="ms-2 h-5 w-5" />
+          {' '}{tr("توزيع رأس المال بين الشركاء")}{' '}</CardTitle>
       </CardHeader>
       <CardContent>
         <CapitalStats 

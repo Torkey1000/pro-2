@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingUp } from "lucide-react";
@@ -32,8 +33,7 @@ export function FinancialChart() {
       <CardHeader>
         <CardTitle className="text-primary flex items-center gap-2">
           <TrendingUp className="h-5 w-5" />
-          تحليل الأداء المالي
-        </CardTitle>
+          {' '}{tr("تحليل الأداء المالي")}{' '}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="h-[300px]">

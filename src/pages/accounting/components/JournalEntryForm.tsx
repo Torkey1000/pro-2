@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 // src/components/JournalEntryForm.tsx
 import { useState } from "react";
 
@@ -18,7 +19,7 @@ export default function JournalEntryForm({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!description || amount <= 0) {
-      alert("يرجى إدخال وصف صحيح ومبلغ أكبر من صفر.");
+      alert(tr("يرجى إدخال وصف صحيح ومبلغ أكبر من صفر."));
       return;
     }
     onSuccess({ description, amount });
@@ -28,7 +29,7 @@ export default function JournalEntryForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label className="block text-sm font-medium">الوصف</label>
+        <label className="block text-sm font-medium">{tr("الوصف")}</label>
         <input
           type="text"
           value={description}
@@ -37,7 +38,7 @@ export default function JournalEntryForm({
         />
       </div>
       <div>
-        <label className="block text-sm font-medium">المبلغ</label>
+        <label className="block text-sm font-medium">{tr("المبلغ")}</label>
         <input
           type="number"
           value={amount}
@@ -51,11 +52,9 @@ export default function JournalEntryForm({
           onClick={onClose}
           className="px-4 py-2 border rounded-md"
         >
-          إلغاء
-        </button>
+          {' '}{tr("إلغاء")}{' '}</button>
         <button type="submit" className="px-4 py-2 bg-primary text-white rounded-md">
-          حفظ
-        </button>
+          {' '}{tr("حفظ")}{' '}</button>
       </div>
     </form>
   );

@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 
 import React, { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -55,16 +56,16 @@ const JournalEntryDialog: React.FC<JournalEntryDialogProps> = ({
       try {
         await updateJournalEntryAttachment(savedEntryId, fileUrl);
         toast({
-          title: "تم رفع المرفق",
-          description: "تم ربط المرفق بالقيد المحاسبي بنجاح",
+          title: tr("تم رفع المرفق"),
+          description: tr("تم ربط المرفق بالقيد المحاسبي بنجاح"),
         });
         setExistingAttachmentUrl(fileUrl);
       } catch (error) {
-        console.error("خطأ في تحديث رابط المرفق:", error);
+        console.error(tr("خطأ في تحديث رابط المرفق:"), error);
         toast({
           variant: "destructive",
-          title: "خطأ في تحديث المرفق",
-          description: "حدث خطأ أثناء محاولة ربط المرفق بالقيد المحاسبي",
+          title: tr("خطأ في تحديث المرفق"),
+          description: tr("حدث خطأ أثناء محاولة ربط المرفق بالقيد المحاسبي"),
         });
       }
     }
@@ -75,16 +76,16 @@ const JournalEntryDialog: React.FC<JournalEntryDialogProps> = ({
       try {
         await deleteJournalEntryAttachment(savedEntryId, existingAttachmentUrl);
         toast({
-          title: "تم حذف المرفق",
-          description: "تم حذف المرفق من القيد المحاسبي بنجاح",
+          title: tr("تم حذف المرفق"),
+          description: tr("تم حذف المرفق من القيد المحاسبي بنجاح"),
         });
         setExistingAttachmentUrl(undefined);
       } catch (error) {
-        console.error("خطأ في حذف المرفق:", error);
+        console.error(tr("خطأ في حذف المرفق:"), error);
         toast({
           variant: "destructive",
-          title: "خطأ في حذف المرفق",
-          description: "حدث خطأ أثناء محاولة حذف المرفق من القيد المحاسبي",
+          title: tr("خطأ في حذف المرفق"),
+          description: tr("حدث خطأ أثناء محاولة حذف المرفق من القيد المحاسبي"),
         });
       }
     }
@@ -109,10 +110,9 @@ const JournalEntryDialog: React.FC<JournalEntryDialogProps> = ({
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{editingEntry ? "تعديل قيد" : "إضافة قيد"}</DialogTitle>
+          <DialogTitle>{editingEntry ? tr("تعديل قيد") : tr("إضافة قيد")}</DialogTitle>
           <DialogDescription>
-            أدخل تفاصيل القيد. جميع الحقول المميزة بـ * مطلوبة.
-          </DialogDescription>
+            {' '}{tr("أدخل تفاصيل القيد. جميع الحقول المميزة بـ * مطلوبة.")}{' '}</DialogDescription>
         </DialogHeader>
         
         <JournalEntryForm

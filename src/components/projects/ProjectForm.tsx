@@ -1,3 +1,5 @@
+import { currentLang } from "@/i18n";
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -15,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
-import { ar } from "date-fns/locale";
+import { ar, enGB } from "date-fns/locale";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -54,8 +56,8 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
     if (!projectData.title) {
       toast({
         variant: "destructive",
-        title: "خطأ في البيانات",
-        description: "يرجى إدخال عنوان المشروع"
+        title: tr("خطأ في البيانات"),
+        description: tr("يرجى إدخال عنوان المشروع")
       });
       return;
     }
@@ -85,8 +87,8 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
       }
 
       toast({
-        title: "تم إنشاء المشروع بنجاح",
-        description: `تم إضافة مشروع ${projectData.title} بنجاح`
+        title: tr("تم إنشاء المشروع بنجاح"),
+        description: tr("تم إضافة مشروع {0} بنجاح", projectData.title)
       });
 
       // إعادة تعيين النموذج
@@ -109,8 +111,8 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
       console.error("Error creating project:", error);
       toast({
         variant: "destructive",
-        title: "خطأ في إنشاء المشروع",
-        description: "حدث خطأ أثناء محاولة إنشاء المشروع"
+        title: tr("خطأ في إنشاء المشروع"),
+        description: tr("حدث خطأ أثناء محاولة إنشاء المشروع")
       });
     } finally {
       setIsSubmitting(false);
@@ -121,40 +123,40 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
     <Card>
       <CardContent className="pt-6 space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="title">عنوان المشروع <span className="text-red-500">*</span></Label>
+          <Label htmlFor="title">{tr("عنوان المشروع")}{' '}<span className="text-red-500">*</span></Label>
           <Input
             id="title"
             value={projectData.title}
             onChange={(e) => handleChange("title", e.target.value)}
-            placeholder="أدخل عنوان المشروع"
+            placeholder={tr("أدخل عنوان المشروع")}
             required
           />
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="description">وصف المشروع</Label>
+          <Label htmlFor="description">{tr("وصف المشروع")}</Label>
           <Textarea
             id="description"
             value={projectData.description}
             onChange={(e) => handleChange("description", e.target.value)}
-            placeholder="أدخل وصفاً مختصراً للمشروع"
+            placeholder={tr("أدخل وصفاً مختصراً للمشروع")}
             rows={3}
           />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label>تاريخ البدء <span className="text-red-500">*</span></Label>
+            <Label>{tr("تاريخ البدء")}{' '}<span className="text-red-500">*</span></Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button
                   variant="outline"
-                  className="w-full justify-between text-right"
+                  className="w-full justify-between text-start"
                 >
                   {projectData.start_date ? (
-                    format(new Date(projectData.start_date), "yyyy/MM/dd", { locale: ar })
+                    format(new Date(projectData.start_date), "yyyy/MM/dd", { locale: currentLang() === "ar" ? ar : enGB })
                   ) : (
-                    <span>اختر تاريخاً</span>
+                    <span>{tr("اختر تاريخاً")}</span>
                   )}
                   <CalendarIcon className="h-4 w-4 opacity-50" />
                 </Button>
@@ -172,17 +174,17 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
           </div>
 
           <div className="space-y-2">
-            <Label>تاريخ الانتهاء <span className="text-red-500">*</span></Label>
+            <Label>{tr("تاريخ الانتهاء")}{' '}<span className="text-red-500">*</span></Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button
                   variant="outline"
-                  className="w-full justify-between text-right"
+                  className="w-full justify-between text-start"
                 >
                   {projectData.end_date ? (
-                    format(new Date(projectData.end_date), "yyyy/MM/dd", { locale: ar })
+                    format(new Date(projectData.end_date), "yyyy/MM/dd", { locale: currentLang() === "ar" ? ar : enGB })
                   ) : (
-                    <span>اختر تاريخاً</span>
+                    <span>{tr("اختر تاريخاً")}</span>
                   )}
                   <CalendarIcon className="h-4 w-4 opacity-50" />
                 </Button>
@@ -202,7 +204,7 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="budget">الميزانية (ريال)</Label>
+            <Label htmlFor="budget">{tr("الميزانية (ريال)")}</Label>
             <Input
               id="budget"
               type="number"
@@ -214,7 +216,7 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="progress">نسبة الإنجاز (%)</Label>
+            <Label htmlFor="progress">{tr("نسبة الإنجاز (%)")}</Label>
             <Input
               id="progress"
               type="number"
@@ -230,38 +232,38 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label>الحالة</Label>
+            <Label>{tr("الحالة")}</Label>
             <Select
               value={projectData.status}
               onValueChange={(value) => handleChange("status", value)}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="اختر حالة المشروع" />
+                <SelectValue placeholder={tr("اختر حالة المشروع")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="planned">مخطط</SelectItem>
-                <SelectItem value="in-progress">قيد التنفيذ</SelectItem>
-                <SelectItem value="on-hold">معلق</SelectItem>
-                <SelectItem value="completed">مكتمل</SelectItem>
-                <SelectItem value="cancelled">ملغي</SelectItem>
+                <SelectItem value="planned">{tr("مخطط")}</SelectItem>
+                <SelectItem value="in-progress">{tr("قيد التنفيذ")}</SelectItem>
+                <SelectItem value="on-hold">{tr("معلق")}</SelectItem>
+                <SelectItem value="completed">{tr("مكتمل")}</SelectItem>
+                <SelectItem value="cancelled">{tr("ملغي")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div className="space-y-2">
-            <Label>الأولوية</Label>
+            <Label>{tr("الأولوية")}</Label>
             <Select
               value={projectData.priority}
               onValueChange={(value) => handleChange("priority", value)}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="اختر أولوية المشروع" />
+                <SelectValue placeholder={tr("اختر أولوية المشروع")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="low">منخفضة</SelectItem>
-                <SelectItem value="medium">متوسطة</SelectItem>
-                <SelectItem value="high">عالية</SelectItem>
-                <SelectItem value="urgent">عاجلة</SelectItem>
+                <SelectItem value="low">{tr("منخفضة")}</SelectItem>
+                <SelectItem value="medium">{tr("متوسطة")}</SelectItem>
+                <SelectItem value="high">{tr("عالية")}</SelectItem>
+                <SelectItem value="urgent">{tr("عاجلة")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -272,7 +274,7 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
           className="w-full mt-4"
           disabled={isSubmitting}
         >
-          {isSubmitting ? "جاري الحفظ..." : "إضافة المشروع"}
+          {isSubmitting ? tr("جاري الحفظ...") : tr("إضافة المشروع")}
         </Button>
       </CardContent>
     </Card>

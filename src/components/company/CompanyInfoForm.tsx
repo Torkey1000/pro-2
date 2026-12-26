@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,10 +37,10 @@ export function CompanyInfoForm() {
     <Card className="w-full">
       <CardHeader>
         <CardTitle className="flex justify-between items-center">
-          <span>معلومات الشركة</span>
+          <span>{tr("معلومات الشركة")}</span>
           {lastSaved && (
             <span className="text-sm font-normal text-muted-foreground">
-              {autoSaveLoading ? 'جاري الحفظ...' : `آخر حفظ: ${lastSaved}`}
+              {autoSaveLoading ? tr("جاري الحفظ...") : tr("آخر حفظ: {0}", lastSaved)}
             </span>
           )}
         </CardTitle>
@@ -80,9 +81,8 @@ export function CompanyInfoForm() {
           />
           
           <Button type="submit" className="w-full" disabled={saving}>
-            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-            حفظ معلومات الشركة
-          </Button>
+            {saving ? <Loader2 className="ms-2 h-4 w-4 animate-spin" /> : <Save className="ms-2 h-4 w-4" />}
+            {' '}{tr("حفظ معلومات الشركة")}{' '}</Button>
         </form>
       </CardContent>
     </Card>

@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
@@ -16,14 +17,13 @@ export default function ClientsPage() {
   return (
     <>
       <div className="space-y-6">
-        <PageHeader title="العملاء" description="قائمة العملاء وبيانات التواصل والفوترة" action={<Button onClick={() => setActiveTab("new")} className="gap-2">
+        <PageHeader title={tr("العملاء")} description={tr("قائمة العملاء وبيانات التواصل والفوترة")} action={<Button onClick={() => setActiveTab("new")} className="gap-2">
             <Plus className="h-4 w-4" />
-            عميل جديد
-          </Button>} />
+            {' '}{tr("عميل جديد")}{' '}</Button>} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-1">
-            <TabsTrigger value="list">قائمة العملاء</TabsTrigger>
+            <TabsTrigger value="list">{tr("قائمة العملاء")}</TabsTrigger>
                       </TabsList>
           <TabsContent value="list">
             <ClientList />

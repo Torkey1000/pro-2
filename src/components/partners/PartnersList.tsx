@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -49,8 +50,8 @@ export function PartnersList() {
     } catch (error) {
       console.error("Error fetching partners:", error);
       toast({
-        title: "خطأ في جلب بيانات الشركاء",
-        description: "حدث خطأ أثناء محاولة جلب بيانات الشركاء",
+        title: tr("خطأ في جلب بيانات الشركاء"),
+        description: tr("حدث خطأ أثناء محاولة جلب بيانات الشركاء"),
         variant: "destructive",
       });
     } finally {
@@ -79,16 +80,16 @@ export function PartnersList() {
       if (error) throw error;
       
       toast({
-        title: "تم حذف الشريك بنجاح",
-        description: "تم حذف بيانات الشريك من النظام",
+        title: tr("تم حذف الشريك بنجاح"),
+        description: tr("تم حذف بيانات الشريك من النظام"),
       });
       
       fetchPartners();
     } catch (error) {
       console.error("Error deleting partner:", error);
       toast({
-        title: "خطأ في حذف الشريك",
-        description: "حدث خطأ أثناء محاولة حذف بيانات الشريك",
+        title: tr("خطأ في حذف الشريك"),
+        description: tr("حدث خطأ أثناء محاولة حذف بيانات الشريك"),
         variant: "destructive",
       });
     } finally {
@@ -104,17 +105,16 @@ export function PartnersList() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold tracking-tight">الشركاء والمساهمين</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{tr("الشركاء والمساهمين")}</h2>
         <Button onClick={() => navigate("/partners/add")}>
-          <Plus className="mr-2 h-4 w-4" /> إضافة شريك
-        </Button>
+          <Plus className="ms-2 h-4 w-4" /> {' '}{tr("إضافة شريك")}{' '}</Button>
       </div>
 
       <PartnersCapitalInfo totalCapital={totalCapital} partnersCount={partners.length} />
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">قائمة الشركاء</CardTitle>
+          <CardTitle className="text-xl">{tr("قائمة الشركاء")}</CardTitle>
         </CardHeader>
         <CardContent>
           <PartnersTable 
@@ -129,16 +129,14 @@ export function PartnersList() {
       <AlertDialog open={!!partnerToDelete} onOpenChange={() => setPartnerToDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>هل أنت متأكد من حذف هذا الشريك؟</AlertDialogTitle>
+            <AlertDialogTitle>{tr("هل أنت متأكد من حذف هذا الشريك؟")}</AlertDialogTitle>
             <AlertDialogDescription>
-              سيتم حذف جميع بيانات الشريك بشكل نهائي. هذا الإجراء لا يمكن التراجع عنه.
-            </AlertDialogDescription>
+              {' '}{tr("سيتم حذف جميع بيانات الشريك بشكل نهائي. هذا الإجراء لا يمكن التراجع عنه.")}{' '}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>إلغاء</AlertDialogCancel>
+            <AlertDialogCancel>{tr("إلغاء")}</AlertDialogCancel>
             <AlertDialogAction onClick={handleDeletePartner} className="bg-red-600 hover:bg-red-700">
-              حذف
-            </AlertDialogAction>
+              {' '}{tr("حذف")}{' '}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

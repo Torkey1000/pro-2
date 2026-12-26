@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -80,64 +81,63 @@ export function EmployeeCostCalculator() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-primary">
           <Calculator className="h-5 w-5" />
-          حاسبة تكلفة الموظف
-        </CardTitle>
+          {' '}{tr("حاسبة تكلفة الموظف")}{' '}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label>الراتب الأساسي</Label>
+            <Label>{tr("الراتب الأساسي")}</Label>
             <Input
               type="number"
-              placeholder="أدخل الراتب الأساسي"
+              placeholder={tr("أدخل الراتب الأساسي")}
               value={baseSalary || ""}
               onChange={(e) => setBaseSalary(Number(e.target.value))}
             />
           </div>
           <div className="space-y-2">
-            <Label>بدل السكن</Label>
+            <Label>{tr("بدل السكن")}</Label>
             <Input
               type="number"
-              placeholder="أدخل بدل السكن"
+              placeholder={tr("أدخل بدل السكن")}
               value={housingAllowance || ""}
               onChange={(e) => setHousingAllowance(Number(e.target.value))}
             />
           </div>
           <div className="space-y-2">
-            <Label>بدل النقل</Label>
+            <Label>{tr("بدل النقل")}</Label>
             <Input
               type="number"
-              placeholder="أدخل بدل النقل"
+              placeholder={tr("أدخل بدل النقل")}
               value={transportAllowance || ""}
               onChange={(e) => setTransportAllowance(Number(e.target.value))}
             />
           </div>
           <div className="space-y-2">
-            <Label>الجنسية</Label>
+            <Label>{tr("الجنسية")}</Label>
             <Select value={nationality} onValueChange={(value: 'saudi' | 'non-saudi') => setNationality(value)}>
               <SelectTrigger>
-                <SelectValue placeholder="اختر الجنسية" />
+                <SelectValue placeholder={tr("اختر الجنسية")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="saudi">سعودي</SelectItem>
-                <SelectItem value="non-saudi">غير سعودي</SelectItem>
+                <SelectItem value="saudi">{tr("سعودي")}</SelectItem>
+                <SelectItem value="non-saudi">{tr("غير سعودي")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           {nationality === 'non-saudi' && (
             <div className="space-y-2">
-              <Label>عدد مرات نقل الكفالة</Label>
+              <Label>{tr("عدد مرات نقل الكفالة")}</Label>
               <Select 
                 value={transferCount.toString()} 
                 onValueChange={(value) => setTransferCount(Number(value))}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="اختر عدد مرات النقل" />
+                  <SelectValue placeholder={tr("اختر عدد مرات النقل")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="1">المرة الأولى</SelectItem>
-                  <SelectItem value="2">المرة الثانية</SelectItem>
-                  <SelectItem value="3">المرة الثالثة</SelectItem>
+                  <SelectItem value="1">{tr("المرة الأولى")}</SelectItem>
+                  <SelectItem value="2">{tr("المرة الثانية")}</SelectItem>
+                  <SelectItem value="3">{tr("المرة الثالثة")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -146,56 +146,48 @@ export function EmployeeCostCalculator() {
 
         <div className="bg-muted p-4 rounded-lg space-y-2">
           <div className="flex justify-between items-center">
-            <span>إجمالي الراتب الشهري:</span>
+            <span>{tr("إجمالي الراتب الشهري:")}</span>
             <span className="font-bold">
-              {formatNumber(totalSalary)} ريال
-            </span>
+              {formatNumber(totalSalary)} {' '}{tr("ريال")}{' '}</span>
           </div>
           <div className="flex justify-between items-center">
-            <span>مساهمة الموظف في التأمينات:</span>
+            <span>{tr("مساهمة الموظف في التأمينات:")}</span>
             <span className="font-bold text-primary">
-              {formatNumber(employeeGosiCost)} ريال
-            </span>
+              {formatNumber(employeeGosiCost)} {' '}{tr("ريال")}{' '}</span>
           </div>
           <div className="flex justify-between items-center">
-            <span>مساهمة الشركة في التأمينات:</span>
+            <span>{tr("مساهمة الشركة في التأمينات:")}</span>
             <span className="font-bold text-primary">
-              {formatNumber(companyGosiCost)} ريال
-            </span>
+              {formatNumber(companyGosiCost)} {' '}{tr("ريال")}{' '}</span>
           </div>
           <div className="flex justify-between items-center">
-            <span>تكلفة التأمين الطبي:</span>
+            <span>{tr("تكلفة التأمين الطبي:")}</span>
             <span className="font-bold">
-              {formatNumber(MEDICAL_INSURANCE_COST)} ريال
-            </span>
+              {formatNumber(MEDICAL_INSURANCE_COST)} {' '}{tr("ريال")}{' '}</span>
           </div>
           {nationality === 'non-saudi' && (
             <>
               <div className="flex justify-between items-center">
-                <span>المقابل المالي:</span>
+                <span>{tr("المقابل المالي:")}</span>
                 <span className="font-bold">
-                  {formatNumber(laborFees)} ريال
-                </span>
+                  {formatNumber(laborFees)} {' '}{tr("ريال")}{' '}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span>رسوم التأشيرة:</span>
+                <span>{tr("رسوم التأشيرة:")}</span>
                 <span className="font-bold">
-                  {formatNumber(VISA_FEE)} ريال
-                </span>
+                  {formatNumber(VISA_FEE)} {' '}{tr("ريال")}{' '}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span>رسوم نقل الكفالة:</span>
+                <span>{tr("رسوم نقل الكفالة:")}</span>
                 <span className="font-bold">
-                  {formatNumber(currentTransferFee)} ريال
-                </span>
+                  {formatNumber(currentTransferFee)} {' '}{tr("ريال")}{' '}</span>
               </div>
             </>
           )}
           <div className="flex justify-between items-center text-lg border-t pt-2 mt-2">
-            <span>إجمالي التكلفة الشهرية:</span>
+            <span>{tr("إجمالي التكلفة الشهرية:")}</span>
             <span className="font-bold text-primary">
-              {formatNumber(totalCost)} ريال
-            </span>
+              {formatNumber(totalCost)} {' '}{tr("ريال")}{' '}</span>
           </div>
         </div>
       </CardContent>

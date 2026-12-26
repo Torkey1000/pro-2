@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useEffect, useState } from "react";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -104,11 +105,10 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
         <CardHeader>
           <CardTitle className="text-primary flex items-center gap-2 text-lg">
             <DollarSign className="h-5 w-5" />
-            ملخص الرواتب
-          </CardTitle>
+            {' '}{tr("ملخص الرواتب")}{' '}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="text-center py-8">جاري تحميل البيانات...</div>
+          <div className="text-center py-8">{tr("جاري تحميل البيانات...")}</div>
         </CardContent>
       </Card>
     );
@@ -120,13 +120,12 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
         <CardHeader>
           <CardTitle className="text-primary flex items-center gap-2 text-lg">
             <DollarSign className="h-5 w-5" />
-            ملخص الرواتب
-          </CardTitle>
+            {' '}{tr("ملخص الرواتب")}{' '}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
             <AlertCircle className="h-12 w-12 mx-auto text-muted-foreground mb-2" />
-            <p>لا توجد بيانات رواتب متاحة</p>
+            <p>{tr("لا توجد بيانات رواتب متاحة")}</p>
           </div>
         </CardContent>
       </Card>
@@ -139,10 +138,10 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
   const progressPercentage = Math.max(0, Math.min(100, ((30 - days_remaining) / 30) * 100));
 
   const statusInfo = {
-    due: { label: 'مستحق الدفع', variant: 'destructive', color: 'text-red-600' },
-    upcoming: { label: 'قادم', variant: 'warning', color: 'text-amber-600' },
-    overdue: { label: 'متأخر', variant: 'destructive', color: 'text-red-600' },
-    paid: { label: 'مدفوع', variant: 'success', color: 'text-green-600' }
+    due: { label: tr("مستحق الدفع"), variant: 'destructive', color: 'text-red-600' },
+    upcoming: { label: tr("قادم"), variant: 'warning', color: 'text-amber-600' },
+    overdue: { label: tr("متأخر"), variant: 'destructive', color: 'text-red-600' },
+    paid: { label: tr("مدفوع"), variant: 'success', color: 'text-green-600' }
   };
 
   return (
@@ -151,8 +150,7 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
         <CardTitle className="text-primary flex items-center justify-between text-lg">
           <span className="flex items-center gap-2">
             <DollarSign className="h-5 w-5" />
-            ملخص الرواتب
-          </span>
+            {' '}{tr("ملخص الرواتب")}{' '}</span>
           <Badge 
             variant={
               status === 'paid' ? 'outline' : 
@@ -173,12 +171,12 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
         <div className="grid grid-cols-2 gap-4">
           <div className="flex flex-col items-center p-4 bg-muted rounded-lg">
             <DollarSign className="h-8 w-8 mb-2 text-primary" />
-            <span className="text-sm text-muted-foreground">إجمالي الرواتب</span>
-            <span className="text-xl font-bold mt-1 dir-ltr">{total_salaries.toLocaleString()} ريال</span>
+            <span className="text-sm text-muted-foreground">{tr("إجمالي الرواتب")}</span>
+            <span className="text-xl font-bold mt-1 dir-ltr">{total_salaries.toLocaleString(currentLocale())} {' '}{tr("ريال")}</span>
           </div>
           <div className="flex flex-col items-center p-4 bg-muted rounded-lg">
             <Users className="h-8 w-8 mb-2 text-primary" />
-            <span className="text-sm text-muted-foreground">عدد الموظفين</span>
+            <span className="text-sm text-muted-foreground">{tr("عدد الموظفين")}</span>
             <span className="text-xl font-bold mt-1">{employees_count}</span>
           </div>
         </div>
@@ -187,7 +185,7 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
           <div className="flex justify-between mb-2">
             <div className="flex items-center gap-1">
               <Calendar className="h-4 w-4" />
-              <span className="text-sm font-medium">تاريخ السداد:</span>
+              <span className="text-sm font-medium">{tr("تاريخ السداد:")}</span>
             </div>
             <span className="text-sm">{format(new Date(payment_date), 'yyyy/MM/dd')}</span>
           </div>
@@ -196,9 +194,9 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
             <>
               <Progress value={progressPercentage} className="h-2 mb-2" />
               <div className="flex justify-between items-center">
-                <span className="text-xs text-muted-foreground">الشهر الحالي</span>
+                <span className="text-xs text-muted-foreground">{tr("الشهر الحالي")}</span>
                 <span className={`text-sm font-medium ${statusInfo[status].color}`}>
-                  {days_remaining > 0 ? `${days_remaining} يوم متبقي` : 'مستحق اليوم'}
+                  {days_remaining > 0 ? tr("{0} يوم متبقي", days_remaining) : tr("مستحق اليوم")}
                 </span>
               </div>
             </>
@@ -209,8 +207,7 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
       {status !== 'paid' && (
         <CardFooter>
           <Button className="w-full" variant={status === 'due' ? 'default' : 'outline'} onClick={() => navigate("/hr")}>
-            إدارة الرواتب
-          </Button>
+            {' '}{tr("إدارة الرواتب")}{' '}</Button>
         </CardFooter>
       )}
     </Card>

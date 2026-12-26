@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +15,7 @@ export default function FileUpload({
   return (
     <div className="grid grid-cols-2 gap-4">
       <div className="space-y-2">
-        <Label>الصورة الشخصية</Label>
+        <Label>{tr("الصورة الشخصية")}</Label>
         <Input
           type="file"
           accept="image/*"
@@ -22,7 +23,7 @@ export default function FileUpload({
         />
       </div>
       <div className="space-y-2">
-        <Label>المستندات</Label>
+        <Label>{tr("المستندات")}</Label>
         <Input
           type="file"
           multiple

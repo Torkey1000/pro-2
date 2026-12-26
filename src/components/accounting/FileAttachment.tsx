@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ interface FileAttachmentProps {
 const FileAttachment: React.FC<FileAttachmentProps> = ({
   attachment,
   onChange,
-  label = "إضافة مرفق",
+  label = tr("إضافة مرفق"),
   allowedTypes
 }) => {
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +30,7 @@ const FileAttachment: React.FC<FileAttachmentProps> = ({
       
       // التحقق من حجم الملف (الحد الأقصى 5 ميجابايت)
       if (file.size > 5 * 1024 * 1024) {
-        setError("حجم الملف يجب أن يكون أقل من 5 ميجابايت");
+        setError(tr("حجم الملف يجب أن يكون أقل من 5 ميجابايت"));
         return;
       }
       
@@ -37,7 +38,7 @@ const FileAttachment: React.FC<FileAttachmentProps> = ({
       if (allowedTypes && allowedTypes.length > 0) {
         const fileExtension = file.name.split('.').pop()?.toLowerCase() || '';
         if (!allowedTypes.includes(fileExtension)) {
-          setError(`نوع الملف غير مسموح به. الأنواع المسموحة: ${allowedTypes.join(', ')}`);
+          setError(tr("نوع الملف غير مسموح به. الأنواع المسموحة: {0}", allowedTypes.join(', ')));
           return;
         }
       }
@@ -86,7 +87,7 @@ const FileAttachment: React.FC<FileAttachmentProps> = ({
           onClick={() => document.getElementById('attachment')?.click()}
         >
           {getFileIcon()}
-          {attachment ? attachment.name : "اختر ملفًا"}
+          {attachment ? attachment.name : tr("اختر ملفًا")}
         </Button>
         {attachment && (
           <Button 
@@ -104,7 +105,7 @@ const FileAttachment: React.FC<FileAttachmentProps> = ({
       )}
       {attachment && (
         <p className="text-xs text-muted-foreground">
-          {(attachment.size / 1024).toFixed(2)} كيلوبايت | {attachment.type || 'نوع غير معروف'}
+          {(attachment.size / 1024).toFixed(2)} {' '}{tr("كيلوبايت |")}{' '}{attachment.type || tr("نوع غير معروف")}
         </p>
       )}
     </div>

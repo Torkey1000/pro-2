@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -41,8 +42,8 @@ export function BusinessPlanner() {
   const handleAddGoal = () => {
     if (!newGoal.title) {
       toast({
-        title: "خطأ",
-        description: "يرجى إدخال عنوان الهدف",
+        title: tr("خطأ"),
+        description: tr("يرجى إدخال عنوان الهدف"),
         variant: "destructive"
       });
       return;
@@ -66,8 +67,8 @@ export function BusinessPlanner() {
     });
 
     toast({
-      title: "تم إضافة الهدف",
-      description: "تم إضافة الهدف بنجاح إلى خطة العمل"
+      title: tr("تم إضافة الهدف"),
+      description: tr("تم إضافة الهدف بنجاح إلى خطة العمل")
     });
   };
 
@@ -79,8 +80,8 @@ export function BusinessPlanner() {
     setGoals(updatedGoals);
     
     toast({
-      title: "تم التحديث",
-      description: "تم تحديث التقدم في الهدف بنجاح"
+      title: tr("تم التحديث"),
+      description: tr("تم تحديث التقدم في الهدف بنجاح")
     });
   };
 
@@ -89,7 +90,7 @@ export function BusinessPlanner() {
   };
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SA', {
+    return new Intl.NumberFormat(currentLocale(), {
       style: 'currency',
       currency: 'SAR',
       minimumFractionDigits: 0,
@@ -99,10 +100,10 @@ export function BusinessPlanner() {
 
   const getCategoryLabel = (category: string) => {
     switch(category) {
-      case "sales": return "المبيعات";
-      case "profit": return "الأرباح";
-      case "expansion": return "التوسع";
-      case "other": return "أخرى";
+      case "sales": return tr("المبيعات");
+      case "profit": return tr("الأرباح");
+      case "expansion": return tr("التوسع");
+      case "other": return tr("أخرى");
       default: return "";
     }
   };
@@ -112,22 +113,19 @@ export function BusinessPlanner() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="grid grid-cols-3 h-auto">
           <TabsTrigger value="goals" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
-            <Target className="h-4 w-4 ml-2" />
-            الأهداف
-          </TabsTrigger>
+            <Target className="h-4 w-4 me-2" />
+            {' '}{tr("الأهداف")}{' '}</TabsTrigger>
           <TabsTrigger value="add-goal" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
-            <BarChart className="h-4 w-4 ml-2" />
-            إضافة هدف
-          </TabsTrigger>
+            <BarChart className="h-4 w-4 me-2" />
+            {' '}{tr("إضافة هدف")}{' '}</TabsTrigger>
           <TabsTrigger value="planning" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
-            <CalendarRange className="h-4 w-4 ml-2" />
-            التخطيط
-          </TabsTrigger>
+            <CalendarRange className="h-4 w-4 me-2" />
+            {' '}{tr("التخطيط")}{' '}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="goals" className="mt-0">
           {goals.length === 0 && (
-            <p className="py-6 text-center text-muted-foreground">لا توجد أهداف بعد. أضف هدفاً من تبويب «إضافة هدف».</p>
+            <p className="py-6 text-center text-muted-foreground">{tr("لا توجد أهداف بعد. أضف هدفاً من تبويب «إضافة هدف».")}</p>
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {goals.map((goal) => (
@@ -145,8 +143,8 @@ export function BusinessPlanner() {
                   
                   <div className="mt-4 space-y-2">
                     <div className="flex justify-between text-sm">
-                      <span>التقدم: {getProgressPercentage(goal.currentAmount, goal.targetAmount)}%</span>
-                      <span>الموعد النهائي: {new Date(goal.deadline).toLocaleDateString('ar-SA')}</span>
+                      <span>{tr("التقدم:")}{' '}{getProgressPercentage(goal.currentAmount, goal.targetAmount)}%</span>
+                      <span>{tr("الموعد النهائي:")}{' '}{new Date(goal.deadline).toLocaleDateString(currentLocale())}</span>
                     </div>
                     
                     <div className="w-full bg-gray-200 rounded-full h-2.5">
@@ -164,7 +162,7 @@ export function BusinessPlanner() {
                   
                   <div className="mt-4">
                     <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <Label htmlFor={`update-${goal.id}`} className="whitespace-nowrap">تحديث التقدم:</Label>
+                      <Label htmlFor={`update-${goal.id}`} className="whitespace-nowrap">{tr("تحديث التقدم:")}</Label>
                       <Input
                         id={`update-${goal.id}`}
                         type="number"
@@ -190,29 +188,29 @@ export function BusinessPlanner() {
             <CardContent className="pt-6">
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="goal-title">عنوان الهدف</Label>
+                  <Label htmlFor="goal-title">{tr("عنوان الهدف")}</Label>
                   <Input
                     id="goal-title"
                     value={newGoal.title}
                     onChange={(e) => setNewGoal({ ...newGoal, title: e.target.value })}
-                    placeholder="مثال: زيادة المبيعات بنسبة 20%"
+                    placeholder={tr("مثال: زيادة المبيعات بنسبة 20%")}
                   />
                 </div>
                 
                 <div className="space-y-2">
-                  <Label htmlFor="goal-description">وصف الهدف</Label>
+                  <Label htmlFor="goal-description">{tr("وصف الهدف")}</Label>
                   <Textarea
                     id="goal-description"
                     value={newGoal.description}
                     onChange={(e) => setNewGoal({ ...newGoal, description: e.target.value })}
-                    placeholder="اشرح هدفك بالتفصيل"
+                    placeholder={tr("اشرح هدفك بالتفصيل")}
                     rows={3}
                   />
                 </div>
                 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="goal-target">المبلغ المستهدف</Label>
+                    <Label htmlFor="goal-target">{tr("المبلغ المستهدف")}</Label>
                     <Input
                       id="goal-target"
                       type="number"
@@ -222,7 +220,7 @@ export function BusinessPlanner() {
                   </div>
                   
                   <div className="space-y-2">
-                    <Label htmlFor="goal-current">المبلغ الحالي</Label>
+                    <Label htmlFor="goal-current">{tr("المبلغ الحالي")}</Label>
                     <Input
                       id="goal-current"
                       type="number"
@@ -234,22 +232,22 @@ export function BusinessPlanner() {
                 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="goal-category">الفئة</Label>
+                    <Label htmlFor="goal-category">{tr("الفئة")}</Label>
                     <select
                       id="goal-category"
                       value={newGoal.category}
                       onChange={(e) => setNewGoal({ ...newGoal, category: e.target.value as BusinessGoal["category"] })}
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <option value="sales">المبيعات</option>
-                      <option value="profit">الأرباح</option>
-                      <option value="expansion">التوسع</option>
-                      <option value="other">أخرى</option>
+                      <option value="sales">{tr("المبيعات")}</option>
+                      <option value="profit">{tr("الأرباح")}</option>
+                      <option value="expansion">{tr("التوسع")}</option>
+                      <option value="other">{tr("أخرى")}</option>
                     </select>
                   </div>
                   
                   <div className="space-y-2">
-                    <Label htmlFor="goal-deadline">الموعد النهائي</Label>
+                    <Label htmlFor="goal-deadline">{tr("الموعد النهائي")}</Label>
                     <Input
                       id="goal-deadline"
                       type="date"
@@ -263,9 +261,8 @@ export function BusinessPlanner() {
                   onClick={handleAddGoal} 
                   className="w-full"
                 >
-                  <Save className="ml-2 h-4 w-4" />
-                  إضافة الهدف
-                </Button>
+                  <Save className="me-2 h-4 w-4" />
+                  {' '}{tr("إضافة الهدف")}{' '}</Button>
               </div>
             </CardContent>
           </Card>
@@ -276,10 +273,9 @@ export function BusinessPlanner() {
             <CardContent className="pt-6">
               <div className="text-center py-6">
                 <LineChart className="h-16 w-16 mx-auto text-muted-foreground" />
-                <h3 className="text-xl font-medium mt-4">التخطيط الاستراتيجي</h3>
+                <h3 className="text-xl font-medium mt-4">{tr("التخطيط الاستراتيجي")}</h3>
                 <p className="text-muted-foreground mt-2">
-                  سيتم توفير أدوات التخطيط الاستراتيجي والتحليل في التحديثات القادمة
-                </p>
+                  {' '}{tr("سيتم توفير أدوات التخطيط الاستراتيجي والتحليل في التحديثات القادمة")}{' '}</p>
               </div>
             </CardContent>
           </Card>

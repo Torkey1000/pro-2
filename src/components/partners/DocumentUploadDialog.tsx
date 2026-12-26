@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -132,16 +133,16 @@ export function DocumentUploadDialog({
       if (updateError) throw updateError;
       
       toast({
-        title: "تم رفع المستند بنجاح",
-        description: "تم إضافة المستند لملف الشريك",
+        title: tr("تم رفع المستند بنجاح"),
+        description: tr("تم إضافة المستند لملف الشريك"),
       });
       
       onSuccess();
     } catch (error) {
       console.error("Error uploading document:", error);
       toast({
-        title: "خطأ في رفع المستند",
-        description: "حدث خطأ أثناء محاولة رفع المستند",
+        title: tr("خطأ في رفع المستند"),
+        description: tr("حدث خطأ أثناء محاولة رفع المستند"),
         variant: "destructive",
       });
     } finally {
@@ -153,34 +154,34 @@ export function DocumentUploadDialog({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>رفع مستند</DialogTitle>
+          <DialogTitle>{tr("رفع مستند")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="docType">نوع المستند</Label>
+            <Label htmlFor="docType">{tr("نوع المستند")}</Label>
             <select
               id="docType"
               value={docType}
               onChange={(e) => setDocType(e.target.value)}
               className="w-full p-2 border rounded"
             >
-              <option value="identity">هوية وطنية</option>
-              <option value="commercial">سجل تجاري</option>
-              <option value="contract">عقد تأسيس</option>
-              <option value="other">مستند آخر</option>
+              <option value="identity">{tr("هوية وطنية")}</option>
+              <option value="commercial">{tr("سجل تجاري")}</option>
+              <option value="contract">{tr("عقد تأسيس")}</option>
+              <option value="other">{tr("مستند آخر")}</option>
             </select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="file">اختر الملف</Label>
+            <Label htmlFor="file">{tr("اختر الملف")}</Label>
             <Input id="file" type="file" onChange={handleFileChange} />
           </div>
           <div className="flex justify-end space-x-2 space-x-reverse">
-            <Button variant="outline" onClick={onClose}>إلغاء</Button>
+            <Button variant="outline" onClick={onClose}>{tr("إلغاء")}</Button>
             <Button 
               onClick={handleUpload} 
               disabled={!file || isUploading}
             >
-              {isUploading ? "جاري الرفع..." : "رفع المستند"}
+              {isUploading ? tr("جاري الرفع...") : tr("رفع المستند")}
             </Button>
           </div>
         </div>

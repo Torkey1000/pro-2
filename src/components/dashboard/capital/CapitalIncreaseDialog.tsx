@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -82,8 +83,8 @@ export function CapitalIncreaseDialog({ capitalData }: { capitalData: CapitalMan
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["capital_management"] });
       toast({
-        title: transactionType === "increase" ? "تم زيادة رأس المال" : "تم تخفيض رأس المال",
-        description: `تم تحديث قيمة رأس المال بنجاح`,
+        title: transactionType === "increase" ? tr("تم زيادة رأس المال") : tr("تم تخفيض رأس المال"),
+        description: tr("تم تحديث قيمة رأس المال بنجاح"),
       });
       setOpen(false);
       setAmount("");
@@ -92,8 +93,8 @@ export function CapitalIncreaseDialog({ capitalData }: { capitalData: CapitalMan
     onError: (error) => {
       console.error("Error updating capital:", error);
       toast({
-        title: "خطأ في تحديث رأس المال",
-        description: "حدث خطأ أثناء محاولة تحديث رأس المال",
+        title: tr("خطأ في تحديث رأس المال"),
+        description: tr("حدث خطأ أثناء محاولة تحديث رأس المال"),
         variant: "destructive",
       });
     },
@@ -103,8 +104,8 @@ export function CapitalIncreaseDialog({ capitalData }: { capitalData: CapitalMan
     e.preventDefault();
     if (!amount || Number(amount) <= 0) {
       toast({
-        title: "خطأ في الإدخال",
-        description: "يرجى إدخال قيمة صحيحة أكبر من صفر",
+        title: tr("خطأ في الإدخال"),
+        description: tr("يرجى إدخال قيمة صحيحة أكبر من صفر"),
         variant: "destructive",
       });
       return;
@@ -122,15 +123,14 @@ export function CapitalIncreaseDialog({ capitalData }: { capitalData: CapitalMan
       <DialogTrigger asChild>
         <Button variant="outline" className="w-full flex items-center justify-center gap-2">
           <Plus className="h-4 w-4" />
-          <span>تحديث رأس المال</span>
+          <span>{tr("تحديث رأس المال")}</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>تحديث رأس المال</DialogTitle>
+          <DialogTitle>{tr("تحديث رأس المال")}</DialogTitle>
           <DialogDescription>
-            أدخل المبلغ المراد {transactionType === "increase" ? "إضافته إلى" : "خصمه من"} رأس المال.
-          </DialogDescription>
+            {' '}{tr("أدخل المبلغ المراد")}{' '}{transactionType === "increase" ? tr("إضافته إلى") : tr("خصمه من")} {' '}{tr("رأس المال.")}{' '}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="flex gap-4">
@@ -140,32 +140,30 @@ export function CapitalIncreaseDialog({ capitalData }: { capitalData: CapitalMan
               className="flex-1"
               onClick={() => setTransactionType("increase")}
             >
-              زيادة
-            </Button>
+              {' '}{tr("زيادة")}{' '}</Button>
             <Button
               type="button"
               variant={transactionType === "decrease" ? "default" : "outline"}
               className="flex-1"
               onClick={() => setTransactionType("decrease")}
             >
-              تخفيض
-            </Button>
+              {' '}{tr("تخفيض")}{' '}</Button>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="amount">المبلغ</Label>
+            <Label htmlFor="amount">{tr("المبلغ")}</Label>
             <Input
               id="amount"
               type="number"
-              placeholder="أدخل المبلغ"
+              placeholder={tr("أدخل المبلغ")}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="notes">ملاحظات</Label>
+            <Label htmlFor="notes">{tr("ملاحظات")}</Label>
             <Textarea
               id="notes"
-              placeholder="أدخل ملاحظات حول سبب التحديث"
+              placeholder={tr("أدخل ملاحظات حول سبب التحديث")}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
@@ -176,10 +174,10 @@ export function CapitalIncreaseDialog({ capitalData }: { capitalData: CapitalMan
             disabled={updateCapital.isPending}
           >
             {updateCapital.isPending
-              ? "جاري التحديث..."
+              ? tr("جاري التحديث...")
               : transactionType === "increase"
-              ? "زيادة رأس المال"
-              : "تخفيض رأس المال"}
+              ? tr("زيادة رأس المال")
+              : tr("تخفيض رأس المال")}
           </Button>
         </form>
       </DialogContent>

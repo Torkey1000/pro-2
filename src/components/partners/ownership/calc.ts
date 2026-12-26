@@ -1,3 +1,9 @@
+/** رسالة تحقق بمفاتيح عربية تُترجم في الواجهة، مع تعويض {0}. */
+function msg(source: string, ...vars: unknown[]): string {
+  let text = source;
+  vars.forEach((v, i) => { text = text.split(`{${i}}`).join(String(v ?? "")); });
+  return text;
+}
 /** منطق حساب الملكية النقي: قابل للاختبار بلا قاعدة بيانات. */
 
 export interface HoldingLine {
@@ -57,13 +63,13 @@ export function validateApproval(
   proposed: HoldingLine[],
   documentsCount: number,
 ): string | null {
-  if (proposed.length === 0) return "الحدث بلا أسطر حصص.";
-  if (documentsCount === 0) return "لا يُعتمد حدث بلا مستند مرفق.";
+  if (proposed.length === 0) return msg("الحدث بلا أسطر حصص.");
+  if (documentsCount === 0) return msg("لا يُعتمد حدث بلا مستند مرفق.");
   const rows = previewEvent(current, proposed);
   const negative = rows.find((r) => r.sharesAfter < 0);
-  if (negative) return "الحدث يجعل حصص أحد الشركاء سالبة.";
+  if (negative) return msg("الحدث يجعل حصص أحد الشركاء سالبة.");
   const totalAfter = rows.reduce((sum, r) => sum + r.sharesAfter, 0);
-  if (totalAfter <= 0) return "إجمالي الحصص بعد الحدث يجب أن يكون أكبر من صفر.";
+  if (totalAfter <= 0) return msg("إجمالي الحصص بعد الحدث يجب أن يكون أكبر من صفر.");
   return null;
 }
 

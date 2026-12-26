@@ -1,3 +1,9 @@
+/** رسالة تحقق بمفاتيح عربية تُترجم في الواجهة، مع تعويض {0}. */
+function msg(source: string, ...vars: unknown[]): string {
+  let text = source;
+  vars.forEach((v, i) => { text = text.split(`{${i}}`).join(String(v ?? "")); });
+  return text;
+}
 /* منطق محاسبي نقي: توازن القيود، القيد العكسي، أرصدة الحسابات، ميزان المراجعة.
    لا يعتمد على الواجهة أو القاعدة حتى يُختبر مستقلاً. */
 
@@ -47,25 +53,25 @@ export function entryTotals(lines: JournalLineInput[]) {
 /** أخطاء تحقق القيد قبل الحفظ/الترحيل؛ مصفوفة فارغة تعني قيداً سليماً متوازناً. */
 export function validateEntry(lines: JournalLineInput[], accounts: Account[]): string[] {
   const errors: string[] = [];
-  if (lines.length < 2) errors.push("القيد يحتاج بندين على الأقل");
+  if (lines.length < 2) errors.push(msg("القيد يحتاج بندين على الأقل"));
   const byId = new Map(accounts.map((a) => [a.id, a]));
   lines.forEach((l, i) => {
     const d = Number(l.debit) || 0;
     const c = Number(l.credit) || 0;
-    if (!l.account_id) errors.push(`البند ${i + 1}: اختر الحساب`);
+    if (!l.account_id) errors.push(msg("البند {0}: اختر الحساب", i + 1));
     else {
       const acc = byId.get(l.account_id);
-      if (!acc) errors.push(`البند ${i + 1}: حساب غير معروف`);
+      if (!acc) errors.push(msg("البند {0}: حساب غير معروف", i + 1));
       else if (!acc.is_postable || !acc.is_active)
-        errors.push(`البند ${i + 1}: الحساب «${acc.name_ar}» غير قابل للترحيل أو غير نشط`);
+        errors.push(msg("البند {0}: الحساب «{1}» غير قابل للترحيل أو غير نشط", i + 1, acc.name_ar));
     }
-    if (d < 0 || c < 0) errors.push(`البند ${i + 1}: المبلغ لا يكون سالباً`);
-    if (d > 0 && c > 0) errors.push(`البند ${i + 1}: لا مدين ودائن معاً`);
-    if (d === 0 && c === 0) errors.push(`البند ${i + 1}: مبلغ صفري`);
+    if (d < 0 || c < 0) errors.push(msg("البند {0}: المبلغ لا يكون سالباً", i + 1));
+    if (d > 0 && c > 0) errors.push(msg("البند {0}: لا مدين ودائن معاً", i + 1));
+    if (d === 0 && c === 0) errors.push(msg("البند {0}: مبلغ صفري", i + 1));
   });
   const { debit, credit } = entryTotals(lines);
-  if (debit !== credit) errors.push(`قيد غير متوازن: مدين ${debit} ودائن ${credit}`);
-  if (debit === 0) errors.push("إجمالي القيد صفر");
+  if (debit !== credit) errors.push(msg("قيد غير متوازن: مدين {0} ودائن {1}", debit, credit));
+  if (debit === 0) errors.push(msg("إجمالي القيد صفر"));
   return errors;
 }
 

@@ -1,7 +1,8 @@
+import { currentLang } from "@/i18n";
 
 import * as React from "react"
 import { format } from "date-fns"
-import { ar } from "date-fns/locale"
+import { ar, enGB } from "date-fns/locale"
 import { Calendar as CalendarIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -43,7 +44,7 @@ export function DatePicker({
             disabled={disabled}
           >
             {date ? (
-              format(date, "dd/MM/yyyy", { locale: ar })
+              format(date, "dd/MM/yyyy", { locale: currentLang() === "ar" ? ar : enGB })
             ) : (
               <span>{placeholder}</span>
             )}

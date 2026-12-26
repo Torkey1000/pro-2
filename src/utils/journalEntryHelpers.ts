@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../i18n';
 
 import { JournalEntry } from "@/types/database";
 import { format } from "date-fns";
@@ -17,19 +18,19 @@ export const validateJournalEntry = (entry: Partial<JournalEntry>): string[] => 
   const errors = [];
   
   if (!entry.description || entry.description.trim() === '') {
-    errors.push('الوصف مطلوب');
+    errors.push(tr("الوصف مطلوب"));
   }
   
   if (!entry.entry_name || entry.entry_name.trim() === '') {
-    errors.push('اسم القيد مطلوب');
+    errors.push(tr("اسم القيد مطلوب"));
   }
   
   if (!entry.amount || Number(entry.amount) <= 0) {
-    errors.push('المبلغ يجب أن يكون أكبر من صفر');
+    errors.push(tr("المبلغ يجب أن يكون أكبر من صفر"));
   }
   
   if (!entry.entry_date) {
-    errors.push('التاريخ مطلوب');
+    errors.push(tr("التاريخ مطلوب"));
   }
   
   return errors;
@@ -37,9 +38,9 @@ export const validateJournalEntry = (entry: Partial<JournalEntry>): string[] => 
 
 export const getFinancialSectionName = (section?: string): string => {
   switch(section) {
-    case "income_statement": return "قائمة الدخل";
-    case "balance_sheet": return "الميزانية العمومية";
-    case "cash_flow": return "التدفقات النقدية";
+    case "income_statement": return tr("قائمة الدخل");
+    case "balance_sheet": return tr("الميزانية العمومية");
+    case "cash_flow": return tr("التدفقات النقدية");
     default: return "-";
   }
 };
@@ -58,7 +59,7 @@ export const formatEntryDate = (dateString?: string): string => {
 export const formatAmount = (amount?: number): string => {
   if (amount === undefined || amount === null) return "0.00";
   
-  return amount.toLocaleString("ar-SA", {
+  return amount.toLocaleString(currentLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   });

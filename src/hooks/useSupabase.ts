@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../i18n';
 import { supabase } from "@/integrations/supabase/client";
 
 // إعادة تصدير العميل الموحد للحفاظ على الاستيرادات القديمة.
@@ -11,7 +12,7 @@ type DatabaseErrorLike = {
 // إضافة وظائف مساعدة للتعامل مع قاعدة البيانات
 export const handleDatabaseError = (error: DatabaseErrorLike) => {
   console.error('Database Error:', error);
-  let errorMessage = 'حدث خطأ في قاعدة البيانات';
+  let errorMessage = tr("حدث خطأ في قاعدة البيانات");
 
   if (error.message) {
     errorMessage = error.message;
@@ -29,7 +30,7 @@ export const validateData = (data: Record<string, unknown>, requiredFields: stri
   for (const field of requiredFields) {
     const value = data[field];
     if (!value || String(value).trim() === '') {
-      errors.push(`الحقل ${field} مطلوب`);
+      errors.push(tr("الحقل {0} مطلوب", field));
     }
   }
 

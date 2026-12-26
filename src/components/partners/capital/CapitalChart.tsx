@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 
 import React from "react";
 import { 
@@ -26,7 +27,7 @@ export function CapitalChart({ chartData }: CapitalChartProps) {
   if (chartData.length === 0) {
     return (
       <div className="h-[300px] flex items-center justify-center">
-        <p className="text-muted-foreground">لا توجد بيانات لعرضها</p>
+        <p className="text-muted-foreground">{tr("لا توجد بيانات لعرضها")}</p>
       </div>
     );
   }
@@ -50,7 +51,7 @@ export function CapitalChart({ chartData }: CapitalChartProps) {
             ))}
           </Pie>
           <Tooltip
-            formatter={(value: number) => [`${formatNumber(value)} ريال`, 'القيمة']}
+            formatter={(value: number) => [tr("{0} ريال", formatNumber(value)), tr("القيمة")]}
             contentStyle={{ textAlign: 'right', direction: 'rtl' }}
           />
           <Legend formatter={(value) => <span>{value}</span>} />

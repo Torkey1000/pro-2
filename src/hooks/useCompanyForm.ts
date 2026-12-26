@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../i18n';
 
 import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -62,8 +63,8 @@ export const useCompanyForm = () => {
         console.error("Error fetching company info:", error);
         toast({
           variant: "destructive",
-          title: "خطأ في جلب بيانات الشركة",
-          description: "حدث خطأ أثناء محاولة جلب بيانات الشركة"
+          title: tr("خطأ في جلب بيانات الشركة"),
+          description: tr("حدث خطأ أثناء محاولة جلب بيانات الشركة")
         });
       } finally {
         setLoading(false);
@@ -143,15 +144,15 @@ export const useCompanyForm = () => {
       if (error) throw error;
       
       toast({
-        title: "تم الحفظ بنجاح",
-        description: "تم حفظ معلومات الشركة بنجاح"
+        title: tr("تم الحفظ بنجاح"),
+        description: tr("تم حفظ معلومات الشركة بنجاح")
       });
     } catch (error) {
       console.error("Error saving company info:", error);
       toast({
         variant: "destructive",
-        title: "خطأ في حفظ البيانات",
-        description: "حدث خطأ أثناء محاولة حفظ معلومات الشركة"
+        title: tr("خطأ في حفظ البيانات"),
+        description: tr("حدث خطأ أثناء محاولة حفظ معلومات الشركة")
       });
     } finally {
       setSaving(false);

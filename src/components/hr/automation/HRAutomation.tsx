@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -16,15 +17,15 @@ import {
 } from "./calc";
 
 const LEAVE_TYPES: Record<string, string> = {
-  annual: "سنوية", sick: "مرضية", marriage: "زواج", birth: "ولادة",
-  bereavement: "وفاة قريب", hajj: "حج", unpaid: "بدون أجر", other: "أخرى",
+  annual: tr("سنوية"), sick: tr("مرضية"), marriage: tr("زواج"), birth: tr("ولادة"),
+  bereavement: tr("وفاة قريب"), hajj: tr("حج"), unpaid: tr("بدون أجر"), other: tr("أخرى"),
 };
 const STATUS_LABEL: Record<string, string> = {
-  pending: "بانتظار الاعتماد", approved: "معتمدة", rejected: "مرفوضة",
-  open: "مفتوحة", done: "منجزة", cancelled: "ملغاة",
+  pending: tr("بانتظار الاعتماد"), approved: tr("معتمدة"), rejected: tr("مرفوضة"),
+  open: tr("مفتوحة"), done: tr("منجزة"), cancelled: tr("ملغاة"),
 };
 const RESPONSIBLE_LABEL: Record<string, string> = {
-  owner: "المالك", hr: "الموارد البشرية", manager: "المدير المباشر", employee: "الموظف",
+  owner: tr("المالك"), hr: tr("الموارد البشرية"), manager: tr("المدير المباشر"), employee: tr("الموظف"),
 };
 
 interface EmployeeRow { id: string; name: string; joining_date: string; department: string }
@@ -52,7 +53,7 @@ type LooseClient = {
   auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> };
 };
 const db = supabase as unknown as LooseClient;
-const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
 
 export default function HRAutomation() {
   const { toast } = useToast();
@@ -97,7 +98,7 @@ export default function HRAutomation() {
   useEffect(() => { void load(); }, [load]);
 
   const empName = useCallback(
-    (id: string) => employees.find((e) => e.id === id)?.name ?? "موظف",
+    (id: string) => employees.find((e) => e.id === id)?.name ?? tr("موظف"),
     [employees],
   );
 
@@ -115,13 +116,13 @@ export default function HRAutomation() {
 
   const submitLeave = async () => {
     if (!employeeId || requestedDays <= 0) {
-      toast({ title: "أكمل البيانات", description: "اختر الموظف وتواريخ صحيحة.", variant: "destructive" });
+      toast({ title: tr("أكمل البيانات"), description: tr("اختر الموظف وتواريخ صحيحة."), variant: "destructive" });
       return;
     }
     if (leaveType === "annual" && selectedBalance && requestedDays > selectedBalance.remaining) {
       toast({
-        title: "الطلب فوق الرصيد",
-        description: `المتبقي ${fmt(selectedBalance.remaining)} يوم والمطلوب ${fmt(requestedDays)} يوم.`,
+        title: tr("الطلب فوق الرصيد"),
+        description: tr("المتبقي {0} يوم والمطلوب {1} يوم.", fmt(selectedBalance.remaining), fmt(requestedDays)),
         variant: "destructive",
       });
       return;
@@ -134,10 +135,10 @@ export default function HRAutomation() {
     });
     setSaving(false);
     if (error) {
-      toast({ title: "تعذر حفظ الطلب", description: error.message, variant: "destructive" });
+      toast({ title: tr("تعذر حفظ الطلب"), description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: "سُجّل طلب الإجازة", description: "بانتظار اعتماد المدير." });
+    toast({ title: tr("سُجّل طلب الإجازة"), description: tr("بانتظار اعتماد المدير.") });
     setReason("");
     void load();
   };
@@ -149,10 +150,10 @@ export default function HRAutomation() {
       updated_at: new Date().toISOString(),
     }).eq("id", leave.id);
     if (error) {
-      toast({ title: "تعذر تحديث الطلب", description: error.message, variant: "destructive" });
+      toast({ title: tr("تعذر تحديث الطلب"), description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: status === "approved" ? "اعتُمدت الإجازة" : "رُفض الطلب" });
+    toast({ title: status === "approved" ? tr("اعتُمدت الإجازة") : tr("رُفض الطلب") });
     void load();
   };
 
@@ -168,10 +169,10 @@ export default function HRAutomation() {
     const { error } = await db.from("onboarding_tasks").insert(rows);
     setSaving(false);
     if (error) {
-      toast({ title: "تعذر إنشاء المهام", description: error.message, variant: "destructive" });
+      toast({ title: tr("تعذر إنشاء المهام"), description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: "أُنشئت مهام التهيئة", description: `${rows.length} مهام للموظف ${selectedEmployee.name}.` });
+    toast({ title: tr("أُنشئت مهام التهيئة"), description: tr("{0} مهام للموظف {1}.", rows.length, selectedEmployee.name) });
     void load();
   };
 
@@ -180,31 +181,30 @@ export default function HRAutomation() {
       status: "done", done_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     }).eq("id", task.id);
     if (error) {
-      toast({ title: "تعذر تحديث المهمة", description: error.message, variant: "destructive" });
+      toast({ title: tr("تعذر تحديث المهمة"), description: error.message, variant: "destructive" });
       return;
     }
     void load();
   };
 
-  if (loading) return <p className="text-sm text-muted-foreground">جارٍ تحميل الموارد البشرية المؤتمتة…</p>;
+  if (loading) return <p className="text-sm text-muted-foreground">{tr("جارٍ تحميل الموارد البشرية المؤتمتة…")}</p>;
 
   return (
-    <div className="space-y-4" dir="rtl">
+    <div className="space-y-4">
       {tablesMissing && (
         <Alert>
-          <AlertTitle>جداول الأتمتة غير مطبقة بعد</AlertTitle>
+          <AlertTitle>{tr("جداول الأتمتة غير مطبقة بعد")}</AlertTitle>
           <AlertDescription>
-            طبّق هجرة supabase/migrations/20261226040000_hr_automation_phase1.sql على قاعدة البيانات ثم حدّث الصفحة.
-          </AlertDescription>
+            {' '}{tr("طبّق هجرة supabase/migrations/20261226040000_hr_automation_phase1.sql على قاعدة البيانات ثم حدّث الصفحة.")}{' '}</AlertDescription>
         </Alert>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { label: "عدد الموظفين", value: fmt(employees.length) },
-          { label: "إجازات معتمدة قادمة", value: fmt(upcomingLeaves.length) },
-          { label: "مستندات تنتهي خلال 30 يوماً", value: fmt(alerts.length) },
-          { label: "مهام تهيئة مفتوحة", value: fmt(openTasks.length) },
+          { label: tr("عدد الموظفين"), value: fmt(employees.length) },
+          { label: tr("إجازات معتمدة قادمة"), value: fmt(upcomingLeaves.length) },
+          { label: tr("مستندات تنتهي خلال 30 يوماً"), value: fmt(alerts.length) },
+          { label: tr("مهام تهيئة مفتوحة"), value: fmt(openTasks.length) },
         ].map((kpi) => (
           <Card key={kpi.label}>
             <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">{kpi.label}</CardTitle></CardHeader>
@@ -214,22 +214,22 @@ export default function HRAutomation() {
       </div>
 
       <Card>
-        <CardHeader><CardTitle>طلب إجازة ورصيد الموظف</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("طلب إجازة ورصيد الموظف")}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
-              <Label>الموظف</Label>
+              <Label>{tr("الموظف")}</Label>
               <select
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 value={employeeId}
                 onChange={(e) => setEmployeeId(e.target.value)}
               >
-                <option value="">اختر موظفاً</option>
+                <option value="">{tr("اختر موظفاً")}</option>
                 {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select>
             </div>
             <div className="space-y-1">
-              <Label>نوع الإجازة</Label>
+              <Label>{tr("نوع الإجازة")}</Label>
               <select
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 value={leaveType}
@@ -239,53 +239,48 @@ export default function HRAutomation() {
               </select>
             </div>
             <div className="space-y-1">
-              <Label>من</Label>
+              <Label>{tr("من")}</Label>
               <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label>إلى</Label>
+              <Label>{tr("إلى")}</Label>
               <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
             </div>
           </div>
           {selectedBalance && (
             <p className="text-sm text-muted-foreground">
-              خدمة {fmt(selectedBalance.years)} سنة — المستحق {fmt(selectedBalance.accrued)} يوم،
-              المستخدم {fmt(selectedBalance.used)}، المتبقي {fmt(selectedBalance.remaining)} يوم.
-              الطلب الحالي {fmt(requestedDays)} يوم.
-            </p>
+              {' '}{tr("خدمة")}{' '}{fmt(selectedBalance.years)} {' '}{tr("سنة — المستحق")}{' '}{fmt(selectedBalance.accrued)} {' '}{tr("يوم،\n              المستخدم")}{' '}{fmt(selectedBalance.used)}{tr("، المتبقي")}{' '}{fmt(selectedBalance.remaining)} {' '}{tr("يوم.\n              الطلب الحالي")}{' '}{fmt(requestedDays)} {' '}{tr("يوم.")}{' '}</p>
           )}
           <div className="space-y-1">
-            <Label>السبب (اختياري)</Label>
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="سبب الإجازة" />
+            <Label>{tr("السبب (اختياري)")}</Label>
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tr("سبب الإجازة")} />
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={submitLeave} disabled={saving || tablesMissing}>تسجيل طلب الإجازة</Button>
+            <Button onClick={submitLeave} disabled={saving || tablesMissing}>{tr("تسجيل طلب الإجازة")}</Button>
             <Button variant="outline" onClick={seedTasks} disabled={saving || tablesMissing || !employeeId}>
-              إنشاء مهام تهيئة للموظف
-            </Button>
+              {' '}{tr("إنشاء مهام تهيئة للموظف")}{' '}</Button>
           </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>طلبات الإجازة</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("طلبات الإجازة")}</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          {leaves.length === 0 && <p className="text-sm text-muted-foreground">لا طلبات بعد.</p>}
+          {leaves.length === 0 && <p className="text-sm text-muted-foreground">{tr("لا طلبات بعد.")}</p>}
           {leaves.map((l) => (
             <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
               <div className="text-sm">
                 <span className="font-medium">{empName(l.employee_id)}</span>
                 {" — "}{LEAVE_TYPES[l.leave_type] ?? l.leave_type}
-                {" — "}{l.start_date} إلى {l.end_date} ({fmt(l.days)} يوم)
-              </div>
+                {" — "}{l.start_date} {' '}{tr("إلى")}{' '}{l.end_date} ({fmt(l.days)} {' '}{tr("يوم)")}{' '}</div>
               <div className="flex items-center gap-2">
                 <Badge variant={l.status === "approved" ? "default" : l.status === "rejected" ? "destructive" : "secondary"}>
                   {STATUS_LABEL[l.status] ?? l.status}
                 </Badge>
                 {l.status === "pending" && (
                   <>
-                    <Button size="sm" onClick={() => decideLeave(l, "approved")}>اعتماد</Button>
-                    <Button size="sm" variant="outline" onClick={() => decideLeave(l, "rejected")}>رفض</Button>
+                    <Button size="sm" onClick={() => decideLeave(l, "approved")}>{tr("اعتماد")}</Button>
+                    <Button size="sm" variant="outline" onClick={() => decideLeave(l, "rejected")}>{tr("رفض")}</Button>
                   </>
                 )}
               </div>
@@ -296,14 +291,14 @@ export default function HRAutomation() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle>تنبيهات انتهاء المستندات</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{tr("تنبيهات انتهاء المستندات")}</CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {alerts.length === 0 && <p className="text-sm text-muted-foreground">لا مستندات تنتهي خلال 30 يوماً.</p>}
+            {alerts.length === 0 && <p className="text-sm text-muted-foreground">{tr("لا مستندات تنتهي خلال 30 يوماً.")}</p>}
             {alerts.map((a) => (
               <div key={a.item.id} className="flex items-center justify-between rounded-md border p-3 text-sm">
                 <span>{empName(a.item.employee_id)} — {a.item.title}</span>
                 <Badge variant={a.level === "soon" ? "secondary" : "destructive"}>
-                  {a.daysLeft < 0 ? `منتهٍ منذ ${fmt(-a.daysLeft)} يوم` : `متبقٍ ${fmt(a.daysLeft)} يوم`}
+                  {a.daysLeft < 0 ? tr("منتهٍ منذ {0} يوم", fmt(-a.daysLeft)) : tr("متبقٍ {0} يوم", fmt(a.daysLeft))}
                 </Badge>
               </div>
             ))}
@@ -311,22 +306,22 @@ export default function HRAutomation() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>مهام التهيئة</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{tr("مهام التهيئة")}</CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {tasks.length === 0 && <p className="text-sm text-muted-foreground">لا مهام بعد. اختر موظفاً وأنشئ مهامه.</p>}
+            {tasks.length === 0 && <p className="text-sm text-muted-foreground">{tr("لا مهام بعد. اختر موظفاً وأنشئ مهامه.")}</p>}
             {tasks.map((t) => (
               <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
                 <div>
                   <span className="font-medium">{t.title}</span>
                   <span className="text-muted-foreground">
                     {" — "}{empName(t.employee_id)} — {RESPONSIBLE_LABEL[t.responsible] ?? t.responsible}
-                    {t.due_date ? ` — يستحق ${t.due_date}` : ""}
+                    {t.due_date ? tr(" — يستحق {0}", t.due_date) : ""}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant={t.status === "done" ? "default" : "secondary"}>{STATUS_LABEL[t.status] ?? t.status}</Badge>
                   {t.status === "open" && (
-                    <Button size="sm" variant="outline" onClick={() => completeTask(t)}>إنجاز</Button>
+                    <Button size="sm" variant="outline" onClick={() => completeTask(t)}>{tr("إنجاز")}</Button>
                   )}
                 </div>
               </div>

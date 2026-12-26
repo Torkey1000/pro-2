@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,18 +12,16 @@ export default function CompanyPage() {
   return (
     <>
       <div className="space-y-6">
-        <PageHeader title="بيانات الشركة" description="إدارة معلومات وبيانات الشركة الأساسية" />
+        <PageHeader title={tr("بيانات الشركة")} description={tr("إدارة معلومات وبيانات الشركة الأساسية")} />
 
         <Tabs defaultValue="info" className="space-y-6">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="info">
-              <Building className="h-4 w-4 mr-2" />
-              معلومات الشركة
-            </TabsTrigger>
+              <Building className="h-4 w-4 ms-2" />
+              {' '}{tr("معلومات الشركة")}{' '}</TabsTrigger>
             <TabsTrigger value="documents">
-              <FileText className="h-4 w-4 mr-2" />
-              المستندات والتراخيص
-            </TabsTrigger>
+              <FileText className="h-4 w-4 ms-2" />
+              {' '}{tr("المستندات والتراخيص")}{' '}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="info">

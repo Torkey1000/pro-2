@@ -1,0 +1,111 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import dict from "./dict.json";
+
+export type Lang = "ar" | "en";
+const KEY = "pro2-lang";
+const translations = dict as Record<string, string>;
+const AR = /[\u0600-\u06FF]/;
+
+function initialLang(): Lang {
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved === "ar" || saved === "en") return saved;
+  } catch { /* ignore */ }
+  return "ar";
+}
+
+let current: Lang = typeof window === "undefined" ? "ar" : initialLang();
+
+export function currentLang(): Lang { return current; }
+export function currentLocale(): string { return current === "ar" ? "ar-SA-u-nu-latn" : "en-GB"; }
+
+/** تسمية قصيرة تستحق ثنائية عربي/إنجليزي في وضع العربية (عناوين وأزرار وتبويبات ورؤوس جداول). */
+function isShortLabel(source: string, translation: string): boolean {
+  if (source.length > 42 || translation.length > 48) return false;
+  if (/[\n.!؟?؛]/.test(source)) return false;
+  if (/^(أدخل|ابحث|مثال|اختر|حدد)/.test(source.trim())) return false;
+  return source.trim().split(/\s+/).length <= 6;
+}
+
+/** ترجمة نص واجهة: المفتاح هو النص المصدر. وضع العربية ثنائي التسمية للقصير، والإنجليزية كاملة. {0} للمتغيرات. */
+export function t(source: string, ...vars: unknown[]): string {
+  let text = source;
+  const isArabic = AR.test(source);
+  let translation = translations[source];
+  if (!translation && current === "en" && isArabic) {
+    // رسائل تحقق سبق تعويض أرقامها: طابق نمط {0} في القاموس
+    for (const [key, value] of Object.entries(translations)) {
+      if (!key.includes("{")) continue;
+      const pattern = new RegExp("^" + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\{\d+\\\}/g, "(.+?)") + "$");
+      const m = source.match(pattern);
+      if (m) { translation = value.replace(/\{(\d+)\}/g, (_, i) => m[Number(i) + 1] ?? ""); break; }
+    }
+  }
+  if (current === "en" && isArabic) {
+    text = translation ?? source;
+  } else if (current === "ar" && !isArabic) {
+    text = translation ?? source;
+  } else if (current === "ar" && isArabic && translation && translation !== source && isShortLabel(source, translation)) {
+    text = `${source} · ${translation}`;
+  }
+  vars.forEach((v, i) => { text = text.split(`{${i}}`).join(String(v ?? "")); });
+  return text;
+}
+
+/** تسمية ثنائية مرتبة: العربية أساسية والإنجليزية ثانوية أصغر بجانبها في وضع العربية. */
+export function Bi({ ar, className = "" }: { ar: string; className?: string }) {
+  const { lang } = useLanguage();
+  if (lang === "en") return <span className={className}>{translations[ar] ?? ar}</span>;
+  const en = translations[ar];
+  return (
+    <span className={className}>
+      {ar}
+      {en && en !== ar && isShortLabel(ar, en) && (
+        <span dir="ltr" className="ms-1.5 text-[0.72em] font-normal opacity-60">{en}</span>
+      )}
+    </span>
+  );
+}
+
+export function formatNumber(value: number, opts?: Intl.NumberFormatOptions): string {
+  return new Intl.NumberFormat(currentLocale(), opts).format(value);
+}
+export function formatCurrency(value: number): string {
+  return new Intl.NumberFormat(currentLocale(), { style: "currency", currency: "SAR", maximumFractionDigits: 2 }).format(value);
+}
+export function formatDate(value: string | Date): string {
+  const d = typeof value === "string" ? new Date(value) : value;
+  return Number.isNaN(d.getTime()) ? String(value) : new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium" }).format(d);
+}
+
+interface Ctx { lang: Lang; setLang: (l: Lang) => void; toggle: () => void; }
+const LanguageContext = createContext<Ctx>({ lang: "ar", setLang: () => {}, toggle: () => {} });
+export const useLanguage = () => useContext(LanguageContext);
+
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(initialLang);
+  current = lang;
+  useEffect(() => {
+    current = lang;
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.title = t("عين المتكاملة — نظام إدارة الشركة");
+    try { localStorage.setItem(KEY, lang); } catch { /* ignore */ }
+  }, [lang]);
+  const setLang = (l: Lang) => { current = l; setLangState(l); };
+  return (
+    <LanguageContext.Provider value={{ lang, setLang, toggle: () => setLang(lang === "ar" ? "en" : "ar") }}>
+      {children}
+    </LanguageContext.Provider>
+  );
+}
+
+export function LanguageToggle({ className = "" }: { className?: string }) {
+  const { lang, toggle } = useLanguage();
+  return (
+    <button type="button" onClick={toggle} aria-label={lang === "ar" ? "Switch to English only" : "التبديل إلى عربي / English"} title={lang === "ar" ? "English only" : "عربي / English"}
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-accent ${className}`}>
+      <span aria-hidden>🌐</span>{lang === "ar" ? "عربي / English" : "English"}
+    </button>
+  );
+}

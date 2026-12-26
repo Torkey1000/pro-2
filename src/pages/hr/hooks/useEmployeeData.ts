@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,7 +20,7 @@ export function useEmployeeData() {
       if (error) {
         console.error("Error fetching employees:", error);
         toast({
-          title: "خطأ في جلب البيانات",
+          title: tr("خطأ في جلب البيانات"),
           description: error.message,
           variant: "destructive",
         });
@@ -45,8 +46,8 @@ export function useEmployeeData() {
 
   if (error) {
     toast({
-      title: "خطأ في تحميل البيانات",
-      description: "حدث خطأ أثناء محاولة تحميل بيانات الموظفين",
+      title: tr("خطأ في تحميل البيانات"),
+      description: tr("حدث خطأ أثناء محاولة تحميل بيانات الموظفين"),
       variant: "destructive",
     });
   }
@@ -73,14 +74,14 @@ export function useEmployeeData() {
       document.body.removeChild(link);
 
       toast({
-        title: "تم التصدير بنجاح",
-        description: "تم تصدير بيانات الموظفين بنجاح",
+        title: tr("تم التصدير بنجاح"),
+        description: tr("تم تصدير بيانات الموظفين بنجاح"),
       });
     } catch (error) {
       console.error("Error exporting data:", error);
       toast({
-        title: "خطأ في التصدير",
-        description: "حدث خطأ أثناء محاولة تصدير البيانات",
+        title: tr("خطأ في التصدير"),
+        description: tr("حدث خطأ أثناء محاولة تصدير البيانات"),
         variant: "destructive",
       });
     }

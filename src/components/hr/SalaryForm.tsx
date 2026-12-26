@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -51,16 +52,16 @@ export default function SalaryForm({ employee, onSuccess }: SalaryFormProps) {
       if (error) throw error;
 
       toast({
-        title: "تم تحديث الراتب بنجاح",
-        description: "تم حفظ تفاصيل الراتب الجديدة",
+        title: tr("تم تحديث الراتب بنجاح"),
+        description: tr("تم حفظ تفاصيل الراتب الجديدة"),
       });
 
       onSuccess?.();
     } catch (error) {
       console.error("Error updating salary:", error);
       toast({
-        title: "خطأ في تحديث الراتب",
-        description: "حدث خطأ أثناء محاولة تحديث الراتب",
+        title: tr("خطأ في تحديث الراتب"),
+        description: tr("حدث خطأ أثناء محاولة تحديث الراتب"),
         variant: "destructive",
       });
     } finally {
@@ -88,7 +89,7 @@ export default function SalaryForm({ employee, onSuccess }: SalaryFormProps) {
         <CardContent className="pt-6">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>الراتب الأساسي</Label>
+              <Label>{tr("الراتب الأساسي")}</Label>
               <Input
                 type="number"
                 value={salaryData.baseSalary}
@@ -101,7 +102,7 @@ export default function SalaryForm({ employee, onSuccess }: SalaryFormProps) {
               />
             </div>
             <div className="space-y-2">
-              <Label>بدل السكن</Label>
+              <Label>{tr("بدل السكن")}</Label>
               <Input
                 type="number"
                 value={salaryData.housingAllowance}
@@ -114,7 +115,7 @@ export default function SalaryForm({ employee, onSuccess }: SalaryFormProps) {
               />
             </div>
             <div className="space-y-2">
-              <Label>بدل المواصلات</Label>
+              <Label>{tr("بدل المواصلات")}</Label>
               <Input
                 type="number"
                 value={salaryData.transportationAllowance}
@@ -127,7 +128,7 @@ export default function SalaryForm({ employee, onSuccess }: SalaryFormProps) {
               />
             </div>
             <div className="space-y-2">
-              <Label>اشتراك التأمينات الاجتماعية</Label>
+              <Label>{tr("اشتراك التأمينات الاجتماعية")}</Label>
               <Input
                 type="number"
                 value={salaryData.gosiSubscription}
@@ -143,17 +144,16 @@ export default function SalaryForm({ employee, onSuccess }: SalaryFormProps) {
 
           <div className="mt-4">
             <div className="flex justify-between items-center">
-              <Label>إجمالي الراتب</Label>
+              <Label>{tr("إجمالي الراتب")}</Label>
               <span className="text-xl font-bold">
-                {calculateTotalSalary().toLocaleString()} ريال
-              </span>
+                {calculateTotalSalary().toLocaleString(currentLocale())} {' '}{tr("ريال")}{' '}</span>
             </div>
           </div>
         </CardContent>
       </Card>
 
       <Button type="submit" className="w-full" disabled={isLoading}>
-        {isLoading ? "جاري الحفظ..." : "حفظ تفاصيل الراتب"}
+        {isLoading ? tr("جاري الحفظ...") : tr("حفظ تفاصيل الراتب")}
       </Button>
     </form>
   );

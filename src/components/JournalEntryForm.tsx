@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../i18n';
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -47,8 +48,8 @@ export default function JournalEntryForm({
     if (!description || !entryName) {
       toast({
         variant: "destructive",
-        title: "خطأ",
-        description: "يرجى إدخال جميع البيانات المطلوبة",
+        title: tr("خطأ"),
+        description: tr("يرجى إدخال جميع البيانات المطلوبة"),
       });
       return;
     }
@@ -56,8 +57,8 @@ export default function JournalEntryForm({
     if (amount <= 0) {
       toast({
         variant: "destructive",
-        title: "خطأ",
-        description: "يرجى إدخال مبلغ أكبر من صفر",
+        title: tr("خطأ"),
+        description: tr("يرجى إدخال مبلغ أكبر من صفر"),
       });
       return;
     }
@@ -84,8 +85,8 @@ export default function JournalEntryForm({
       if (error) throw error;
 
       toast({
-        title: "تم الحفظ بنجاح",
-        description: "تم حفظ القيد المحاسبي بنجاح",
+        title: tr("تم الحفظ بنجاح"),
+        description: tr("تم حفظ القيد المحاسبي بنجاح"),
       });
 
       onSuccess({
@@ -96,11 +97,11 @@ export default function JournalEntryForm({
         financial_statement_section: financialSection
       });
     } catch (error) {
-      console.error("خطأ في حفظ القيد المحاسبي:", error);
+      console.error(tr("خطأ في حفظ القيد المحاسبي:"), error);
       toast({
         variant: "destructive",
-        title: "خطأ في الحفظ",
-        description: "حدث خطأ أثناء محاولة حفظ القيد المحاسبي",
+        title: tr("خطأ في الحفظ"),
+        description: tr("حدث خطأ أثناء محاولة حفظ القيد المحاسبي"),
       });
     } finally {
       setIsSubmitting(false);
@@ -110,67 +111,66 @@ export default function JournalEntryForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="entry_name">اسم القيد</Label>
+        <Label htmlFor="entry_name">{tr("اسم القيد")}</Label>
         <Input
           id="entry_name"
           value={entryName}
           onChange={(e) => setEntryName(e.target.value)}
-          placeholder="أدخل اسم القيد المحاسبي"
+          placeholder={tr("أدخل اسم القيد المحاسبي")}
           required
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="description">الوصف</Label>
+        <Label htmlFor="description">{tr("الوصف")}</Label>
         <Textarea
           id="description"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="أدخل وصف القيد المحاسبي"
+          placeholder={tr("أدخل وصف القيد المحاسبي")}
           required
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="amount">المبلغ (بالريال)</Label>
+        <Label htmlFor="amount">{tr("المبلغ (بالريال)")}</Label>
         <Input
           id="amount"
           type="number"
           value={amount}
           onChange={(e) => setAmount(Number(e.target.value))}
-          placeholder="أدخل المبلغ"
+          placeholder={tr("أدخل المبلغ")}
           required
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="entry_type">نوع القيد</Label>
+        <Label htmlFor="entry_type">{tr("نوع القيد")}</Label>
         <Select value={entryType} onValueChange={setEntryType}>
           <SelectTrigger>
-            <SelectValue placeholder="اختر نوع القيد" />
+            <SelectValue placeholder={tr("اختر نوع القيد")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="income">إيراد</SelectItem>
-            <SelectItem value="expense">مصروف</SelectItem>
+            <SelectItem value="income">{tr("إيراد")}</SelectItem>
+            <SelectItem value="expense">{tr("مصروف")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="financial_section">القائمة المالية</Label>
+        <Label htmlFor="financial_section">{tr("القائمة المالية")}</Label>
         <Select value={financialSection} onValueChange={setFinancialSection}>
           <SelectTrigger>
-            <SelectValue placeholder="اختر القائمة المالية" />
+            <SelectValue placeholder={tr("اختر القائمة المالية")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="income_statement">قائمة الدخل</SelectItem>
-            <SelectItem value="balance_sheet">الميزانية العمومية</SelectItem>
-            <SelectItem value="cash_flow">قائمة التدفقات النقدية</SelectItem>
+            <SelectItem value="income_statement">{tr("قائمة الدخل")}</SelectItem>
+            <SelectItem value="balance_sheet">{tr("الميزانية العمومية")}</SelectItem>
+            <SelectItem value="cash_flow">{tr("قائمة التدفقات النقدية")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
       <div className="flex justify-end space-x-2 space-x-reverse">
         <Button type="button" variant="outline" onClick={onClose}>
-          إلغاء
-        </Button>
+          {' '}{tr("إلغاء")}{' '}</Button>
         <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "جاري الحفظ..." : (initialData ? "تحديث" : "حفظ")}
+          {isSubmitting ? tr("جاري الحفظ...") : (initialData ? tr("تحديث") : tr("حفظ"))}
         </Button>
       </div>
     </form>

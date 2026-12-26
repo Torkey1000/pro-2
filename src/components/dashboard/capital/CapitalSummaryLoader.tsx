@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Building2 } from "lucide-react";
@@ -8,12 +9,11 @@ export function CapitalSummaryLoader() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Building2 className="h-5 w-5" />
-          رأس المال
-        </CardTitle>
+          {' '}{tr("رأس المال")}{' '}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="h-[100px] flex items-center justify-center">
-          <p className="text-muted-foreground">جاري تحميل البيانات...</p>
+          <p className="text-muted-foreground">{tr("جاري تحميل البيانات...")}</p>
         </div>
       </CardContent>
     </Card>

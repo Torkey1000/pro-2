@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users2, Calculator, Sparkles } from "lucide-react";
@@ -21,17 +22,14 @@ export function HRTabsContent({
     <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
       <TabsList className="grid w-full grid-cols-3">
         <TabsTrigger value="list" className="flex-1">
-          <Users2 className="h-4 w-4 mr-2" />
-          قائمة الموظفين
-        </TabsTrigger>
+          <Users2 className="h-4 w-4 ms-2" />
+          {' '}{tr("قائمة الموظفين")}{' '}</TabsTrigger>
         <TabsTrigger value="calculator" className="flex-1">
-          <Calculator className="h-4 w-4 mr-2" />
-          حاسبة التكاليف
-        </TabsTrigger>
+          <Calculator className="h-4 w-4 ms-2" />
+          {' '}{tr("حاسبة التكاليف")}{' '}</TabsTrigger>
         <TabsTrigger value="automation" className="flex-1">
-          <Sparkles className="h-4 w-4 mr-2" />
-          الأتمتة والإجازات
-        </TabsTrigger>
+          <Sparkles className="h-4 w-4 ms-2" />
+          {' '}{tr("الأتمتة والإجازات")}{' '}</TabsTrigger>
       </TabsList>
       <TabsContent value="list" className="space-y-4">
         <QueryClientProvider client={queryClient}>

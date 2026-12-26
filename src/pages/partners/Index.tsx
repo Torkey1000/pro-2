@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Users2, Plus } from "lucide-react";
@@ -17,17 +18,16 @@ export default function PartnersPage() {
   return (
     <>
       <div className="space-y-6">
-        <PageHeader title="الشركاء والحصص" description="سجل الحصص والأحداث وبيانات الشركاء" action={<Button onClick={() => setActiveTab("new")} className="gap-2">
+        <PageHeader title={tr("الشركاء والحصص")} description={tr("سجل الحصص والأحداث وبيانات الشركاء")} action={<Button onClick={() => setActiveTab("new")} className="gap-2">
             <Plus className="h-4 w-4" />
-            شريك جديد
-          </Button>} />
+            {' '}{tr("شريك جديد")}{' '}</Button>} />
 
         <CapitalInfo />
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="list">قائمة الشركاء</TabsTrigger>
-                        <TabsTrigger value="ledger">سجل الحصص</TabsTrigger>
+            <TabsTrigger value="list">{tr("قائمة الشركاء")}</TabsTrigger>
+                        <TabsTrigger value="ledger">{tr("سجل الحصص")}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="list">

@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../i18n';
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ export default function Index() {
         variant="ghost"
         size="sm"
       >
-        <span className="text-white group-hover:mr-2 transition-all duration-300">دخول</span>
+        <span className="text-white group-hover:ms-2 transition-all duration-300">{tr("دخول")}</span>
         <ArrowLeft className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-all duration-300" />
       </Button>
 

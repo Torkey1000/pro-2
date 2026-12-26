@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../i18n';
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -49,8 +50,8 @@ export const useEmployees = () => {
     } catch (error) {
       console.error("Error fetching employees:", error);
       toast({
-        title: "خطأ في جلب البيانات",
-        description: "حدث خطأ أثناء محاولة جلب بيانات الموظفين.",
+        title: tr("خطأ في جلب البيانات"),
+        description: tr("حدث خطأ أثناء محاولة جلب بيانات الموظفين."),
         variant: "destructive",
       });
     } finally {
@@ -68,8 +69,8 @@ export const useEmployees = () => {
       if (error) throw error;
       
       toast({
-        title: "تمت الإضافة بنجاح",
-        description: "تمت إضافة الموظف بنجاح",
+        title: tr("تمت الإضافة بنجاح"),
+        description: tr("تمت إضافة الموظف بنجاح"),
       });
       
       fetchEmployees();
@@ -77,8 +78,8 @@ export const useEmployees = () => {
     } catch (error) {
       console.error("Error adding employee:", error);
       toast({
-        title: "خطأ في إضافة الموظف",
-        description: "حدث خطأ أثناء محاولة إضافة الموظف.",
+        title: tr("خطأ في إضافة الموظف"),
+        description: tr("حدث خطأ أثناء محاولة إضافة الموظف."),
         variant: "destructive",
       });
       return null;
@@ -96,8 +97,8 @@ export const useEmployees = () => {
       if (error) throw error;
       
       toast({
-        title: "تم التحديث بنجاح",
-        description: "تم تحديث بيانات الموظف بنجاح",
+        title: tr("تم التحديث بنجاح"),
+        description: tr("تم تحديث بيانات الموظف بنجاح"),
       });
       
       fetchEmployees();
@@ -105,8 +106,8 @@ export const useEmployees = () => {
     } catch (error) {
       console.error("Error updating employee:", error);
       toast({
-        title: "خطأ في تحديث بيانات الموظف",
-        description: "حدث خطأ أثناء محاولة تحديث بيانات الموظف.",
+        title: tr("خطأ في تحديث بيانات الموظف"),
+        description: tr("حدث خطأ أثناء محاولة تحديث بيانات الموظف."),
         variant: "destructive",
       });
       return null;
@@ -123,8 +124,8 @@ export const useEmployees = () => {
       if (error) throw error;
       
       toast({
-        title: "تم الحذف بنجاح",
-        description: "تم حذف الموظف بنجاح",
+        title: tr("تم الحذف بنجاح"),
+        description: tr("تم حذف الموظف بنجاح"),
       });
       
       fetchEmployees();
@@ -132,8 +133,8 @@ export const useEmployees = () => {
     } catch (error) {
       console.error("Error deleting employee:", error);
       toast({
-        title: "خطأ في حذف الموظف",
-        description: "حدث خطأ أثناء محاولة حذف الموظف.",
+        title: tr("خطأ في حذف الموظف"),
+        description: tr("حدث خطأ أثناء محاولة حذف الموظف."),
         variant: "destructive",
       });
       return false;

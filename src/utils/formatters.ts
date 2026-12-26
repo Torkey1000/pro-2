@@ -1,23 +1,24 @@
+import { t as tr, currentLocale } from '../i18n';
 
 export const formatDate = (dateString: string | null | undefined) => {
-  if (!dateString) return "غير محدد";
+  if (!dateString) return tr("غير محدد");
   const date = new Date(dateString);
-  return new Intl.DateTimeFormat('ar-SA').format(date);
+  return new Intl.DateTimeFormat(currentLocale()).format(date);
 };
 
 export const formatSalary = (salary: number | null | undefined) => {
-  if (salary === null || salary === undefined) return "غير محدد";
-  return new Intl.NumberFormat('ar-SA', { style: 'currency', currency: 'SAR' }).format(salary);
+  if (salary === null || salary === undefined) return tr("غير محدد");
+  return new Intl.NumberFormat(currentLocale(), { style: 'currency', currency: 'SAR' }).format(salary);
 };
 
 export const formatNumber = (number: number | null | undefined) => {
-  if (number === null || number === undefined) return "غير محدد";
-  return new Intl.NumberFormat('ar-SA').format(number);
+  if (number === null || number === undefined) return tr("غير محدد");
+  return new Intl.NumberFormat(currentLocale()).format(number);
 };
 
 export const formatPercentage = (value: number | null | undefined) => {
-  if (value === null || value === undefined) return "غير محدد";
-  return new Intl.NumberFormat('ar-SA', { style: 'percent', maximumFractionDigits: 2 }).format(value / 100);
+  if (value === null || value === undefined) return tr("غير محدد");
+  return new Intl.NumberFormat(currentLocale(), { style: 'percent', maximumFractionDigits: 2 }).format(value / 100);
 };
 
 export const getStatusColor = (status: string) => {

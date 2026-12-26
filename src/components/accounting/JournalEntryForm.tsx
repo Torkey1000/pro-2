@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -68,7 +69,7 @@ export default function JournalEntryForm({
     if (errors.length > 0) {
       toast({
         variant: "destructive",
-        title: "بيانات ناقصة",
+        title: tr("بيانات ناقصة"),
         description: errors.join(', '),
       });
       return;
@@ -111,18 +112,18 @@ export default function JournalEntryForm({
 
       if (data && data.length > 0) {
         toast({
-          title: initialData?.id ? "تم التعديل" : "تم الإضافة",
-          description: `تم ${initialData?.id ? "تعديل" : "إضافة"} القيد بنجاح`,
+          title: initialData?.id ? tr("تم التعديل") : tr("تم الإضافة"),
+          description: tr("تم {0} القيد بنجاح", initialData?.id ? "تعديل" : "إضافة"),
         });
         
         onSuccess(data[0] as JournalEntry);
       }
     } catch (error) {
-      console.error("خطأ:", error);
+      console.error(tr("خطأ:"), error);
       toast({
         variant: "destructive",
-        title: "فشل في الحفظ",
-        description: error instanceof Error ? error.message : "حدث خطأ غير معروف",
+        title: tr("فشل في الحفظ"),
+        description: error instanceof Error ? error.message : tr("حدث خطأ غير معروف"),
       });
     } finally {
       setIsSubmitting(false);
@@ -132,38 +133,38 @@ export default function JournalEntryForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="entry_name">اسم القيد</Label>
+        <Label htmlFor="entry_name">{tr("اسم القيد")}</Label>
         <Input
           id="entry_name"
           name="entry_name"
           value={formData.entry_name}
           onChange={handleChange}
-          placeholder="أدخل اسم القيد المحاسبي"
+          placeholder={tr("أدخل اسم القيد المحاسبي")}
           required
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="description">الوصف</Label>
+        <Label htmlFor="description">{tr("الوصف")}</Label>
         <Textarea
           id="description"
           name="description"
           value={formData.description}
           onChange={handleChange}
-          placeholder="أدخل وصف القيد المحاسبي"
+          placeholder={tr("أدخل وصف القيد المحاسبي")}
           required
         />
       </div>
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="amount">المبلغ (بالريال)</Label>
+          <Label htmlFor="amount">{tr("المبلغ (بالريال)")}</Label>
           <Input
             id="amount"
             name="amount"
             type="number"
             value={formData.amount}
             onChange={handleChange}
-            placeholder="أدخل المبلغ"
+            placeholder={tr("أدخل المبلغ")}
             required
             min="0.01"
             step="0.01"
@@ -171,7 +172,7 @@ export default function JournalEntryForm({
         </div>
         
         <div className="space-y-2">
-          <Label htmlFor="entry_date">التاريخ</Label>
+          <Label htmlFor="entry_date">{tr("التاريخ")}</Label>
           <Input
             id="entry_date"
             name="entry_date"
@@ -186,31 +187,31 @@ export default function JournalEntryForm({
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="entry_type">نوع القيد</Label>
+          <Label htmlFor="entry_type">{tr("نوع القيد")}</Label>
           <Select value={formData.entry_type} onValueChange={(value) => handleSelectChange("entry_type", value)}>
             <SelectTrigger id="entry_type">
-              <SelectValue placeholder="اختر نوع القيد" />
+              <SelectValue placeholder={tr("اختر نوع القيد")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="income">إيراد</SelectItem>
-              <SelectItem value="expense">مصروف</SelectItem>
+              <SelectItem value="income">{tr("إيراد")}</SelectItem>
+              <SelectItem value="expense">{tr("مصروف")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
         
         <div className="space-y-2">
-          <Label htmlFor="financial_statement_section">القائمة المالية</Label>
+          <Label htmlFor="financial_statement_section">{tr("القائمة المالية")}</Label>
           <Select 
             value={formData.financial_statement_section} 
             onValueChange={(value) => handleSelectChange("financial_statement_section", value)}
           >
             <SelectTrigger id="financial_statement_section">
-              <SelectValue placeholder="اختر القائمة المالية" />
+              <SelectValue placeholder={tr("اختر القائمة المالية")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="income_statement">قائمة الدخل</SelectItem>
-              <SelectItem value="balance_sheet">الميزانية العمومية</SelectItem>
-              <SelectItem value="cash_flow">قائمة التدفقات النقدية</SelectItem>
+              <SelectItem value="income_statement">{tr("قائمة الدخل")}</SelectItem>
+              <SelectItem value="balance_sheet">{tr("الميزانية العمومية")}</SelectItem>
+              <SelectItem value="cash_flow">{tr("قائمة التدفقات النقدية")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -218,18 +219,16 @@ export default function JournalEntryForm({
       
       <div className="flex justify-end space-x-2 space-x-reverse mt-4">
         <Button type="button" variant="outline" onClick={onClose}>
-          إلغاء
-        </Button>
+          {' '}{tr("إلغاء")}{' '}</Button>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              جاري الحفظ...
-            </>
+              <Loader2 className="ms-2 h-4 w-4 animate-spin" />
+              {' '}{tr("جاري الحفظ...")}{' '}</>
           ) : initialData?.id ? (
-            "تحديث القيد"
+            tr("تحديث القيد")
           ) : (
-            "إضافة القيد"
+            tr("إضافة القيد")
           )}
         </Button>
       </div>

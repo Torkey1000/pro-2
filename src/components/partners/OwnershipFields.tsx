@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from 'react';
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ const OwnershipFields: React.FC<OwnershipFieldsProps> = ({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div className="space-y-2">
-        <Label htmlFor="ownership_percentage">نسبة الملكية (%)</Label>
+        <Label htmlFor="ownership_percentage">{tr("نسبة الملكية (%)")}</Label>
         <Input
           id="ownership_percentage"
           name="ownership_percentage"
@@ -26,14 +27,14 @@ const OwnershipFields: React.FC<OwnershipFieldsProps> = ({
           step="0.01"
           value={partnerData.ownership_percentage}
           onChange={handleChange}
-          placeholder="أدخل نسبة الملكية"
+          placeholder={tr("أدخل نسبة الملكية")}
           required
           dir="ltr"
         />
       </div>
       
       <div className="space-y-2">
-        <Label htmlFor="share_value">قيمة الحصة (ريال)</Label>
+        <Label htmlFor="share_value">{tr("قيمة الحصة (ريال)")}</Label>
         <Input
           id="share_value"
           name="share_value"
@@ -42,7 +43,7 @@ const OwnershipFields: React.FC<OwnershipFieldsProps> = ({
           step="0.01"
           value={partnerData.share_value}
           onChange={handleChange}
-          placeholder="أدخل قيمة الحصة"
+          placeholder={tr("أدخل قيمة الحصة")}
           required
           dir="ltr"
         />

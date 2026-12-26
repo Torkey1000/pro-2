@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../../i18n';
 
 import { Progress } from "@/components/ui/progress";
 import { formatNumber } from "@/lib/utils";
@@ -17,22 +18,22 @@ export function CapitalDetails({ data }: CapitalDetailsProps) {
     <div className="space-y-4">
       <div className="space-y-2">
         <div className="flex justify-between">
-          <span className="text-sm font-medium">رأس المال الكلي</span>
-          <span className="text-sm font-bold">{formatNumber(total_capital)} ريال</span>
+          <span className="text-sm font-medium">{tr("رأس المال الكلي")}</span>
+          <span className="text-sm font-bold">{formatNumber(total_capital)} {' '}{tr("ريال")}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-sm font-medium">رأس المال المتاح</span>
-          <span className="text-sm font-bold">{formatNumber(available_capital)} ريال</span>
+          <span className="text-sm font-medium">{tr("رأس المال المتاح")}</span>
+          <span className="text-sm font-bold">{formatNumber(available_capital)} {' '}{tr("ريال")}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-sm font-medium">رأس المال المحجوز</span>
-          <span className="text-sm font-bold">{formatNumber(reserved_capital)} ريال</span>
+          <span className="text-sm font-medium">{tr("رأس المال المحجوز")}</span>
+          <span className="text-sm font-bold">{formatNumber(reserved_capital)} {' '}{tr("ريال")}</span>
         </div>
       </div>
 
       <div className="space-y-1">
         <div className="flex justify-between text-sm">
-          <span>نسبة استخدام رأس المال</span>
+          <span>{tr("نسبة استخدام رأس المال")}</span>
           <span>{Math.round(capitalUsagePercentage)}%</span>
         </div>
         <Progress value={capitalUsagePercentage} className="h-2" />

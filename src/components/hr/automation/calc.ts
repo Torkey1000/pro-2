@@ -1,3 +1,9 @@
+/** رسالة تحقق بمفاتيح عربية تُترجم في الواجهة، مع تعويض {0}. */
+function msg(source: string, ...vars: unknown[]): string {
+  let text = source;
+  vars.forEach((v, i) => { text = text.split(`{${i}}`).join(String(v ?? "")); });
+  return text;
+}
 // منطق نقي لحساب الإجازات والتنبيهات ومهام التهيئة — قابل للاختبار دون قاعدة بيانات.
 
 export interface LeaveRequestLike {
@@ -104,13 +110,13 @@ export interface OnboardingTaskTemplate {
 /** مهام التهيئة الافتراضية عند تسجيل موظف جديد. */
 export function defaultOnboardingTasks(): OnboardingTaskTemplate[] {
   return [
-    { title: "توثيق العقد في منصة قوى", responsible: "hr", dueInDays: 3 },
-    { title: "تسجيل الموظف في التأمينات الاجتماعية", responsible: "hr", dueInDays: 7 },
-    { title: "استكمال مستندات الملف (هوية/إقامة وشهادات)", responsible: "employee", dueInDays: 7 },
-    { title: "فتح حساب بنكي وتسجيل الآيبان", responsible: "employee", dueInDays: 14 },
-    { title: "تجهيز البريد وأدوات العمل", responsible: "hr", dueInDays: 3 },
-    { title: "التعريف بالوصف الوظيفي والمسؤوليات", responsible: "manager", dueInDays: 7 },
-    { title: "تقييم نهاية فترة التجربة", responsible: "manager", dueInDays: 85 },
+    { title: ("توثيق العقد في منصة قوى"), responsible: "hr", dueInDays: 3 },
+    { title: ("تسجيل الموظف في التأمينات الاجتماعية"), responsible: "hr", dueInDays: 7 },
+    { title: ("استكمال مستندات الملف (هوية/إقامة وشهادات)"), responsible: "employee", dueInDays: 7 },
+    { title: ("فتح حساب بنكي وتسجيل الآيبان"), responsible: "employee", dueInDays: 14 },
+    { title: ("تجهيز البريد وأدوات العمل"), responsible: "hr", dueInDays: 3 },
+    { title: ("التعريف بالوصف الوظيفي والمسؤوليات"), responsible: "manager", dueInDays: 7 },
+    { title: ("تقييم نهاية فترة التجربة"), responsible: "manager", dueInDays: 85 },
   ];
 }
 

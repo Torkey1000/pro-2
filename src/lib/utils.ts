@@ -1,3 +1,4 @@
+import { currentLocale } from "@/i18n";
 
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
@@ -7,7 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat('ar-SA', {
+  return new Intl.NumberFormat(currentLocale(), {
     style: 'decimal',
     minimumFractionDigits: 0,
     maximumFractionDigits: 2

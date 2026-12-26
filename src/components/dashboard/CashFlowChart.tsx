@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingUp, TrendingDown, Calendar, BarChart4 } from "lucide-react";
@@ -100,14 +101,13 @@ export function CashFlowChart() {
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-primary flex items-center gap-2 text-lg">
           <TrendingUp className="h-5 w-5" />
-          التدفق النقدي
-        </CardTitle>
+          {' '}{tr("التدفق النقدي")}{' '}</CardTitle>
         <Tabs defaultValue="monthly" value={timeFrame} onValueChange={setTimeFrame} className="h-8">
           <TabsList className="h-8">
-            <TabsTrigger value="weekly" className="text-xs h-7">أسبوعي</TabsTrigger>
-            <TabsTrigger value="monthly" className="text-xs h-7">شهري</TabsTrigger>
-            <TabsTrigger value="quarterly" className="text-xs h-7">ربع سنوي</TabsTrigger>
-            <TabsTrigger value="yearly" className="text-xs h-7">سنوي</TabsTrigger>
+            <TabsTrigger value="weekly" className="text-xs h-7">{tr("أسبوعي")}</TabsTrigger>
+            <TabsTrigger value="monthly" className="text-xs h-7">{tr("شهري")}</TabsTrigger>
+            <TabsTrigger value="quarterly" className="text-xs h-7">{tr("ربع سنوي")}</TabsTrigger>
+            <TabsTrigger value="yearly" className="text-xs h-7">{tr("سنوي")}</TabsTrigger>
           </TabsList>
         </Tabs>
       </CardHeader>
@@ -123,21 +123,21 @@ export function CashFlowChart() {
                 <div className="text-green-500 flex justify-center mb-1">
                   <TrendingUp className="h-5 w-5" />
                 </div>
-                <p className="text-xs text-muted-foreground">الإيرادات</p>
+                <p className="text-xs text-muted-foreground">{tr("الإيرادات")}</p>
                 <p className="font-bold text-green-600">{formatSalary(summaryStats.totalIncome)}</p>
               </div>
               <div className="bg-red-50 rounded-lg p-3 text-center">
                 <div className="text-red-500 flex justify-center mb-1">
                   <TrendingDown className="h-5 w-5" />
                 </div>
-                <p className="text-xs text-muted-foreground">المصروفات</p>
+                <p className="text-xs text-muted-foreground">{tr("المصروفات")}</p>
                 <p className="font-bold text-red-600">{formatSalary(summaryStats.totalExpense)}</p>
               </div>
               <div className={`${summaryStats.netCashFlow >= 0 ? 'bg-blue-50' : 'bg-amber-50'} rounded-lg p-3 text-center`}>
                 <div className={`${summaryStats.netCashFlow >= 0 ? 'text-blue-500' : 'text-amber-500'} flex justify-center mb-1`}>
                   <BarChart4 className="h-5 w-5" />
                 </div>
-                <p className="text-xs text-muted-foreground">صافي التدفق</p>
+                <p className="text-xs text-muted-foreground">{tr("صافي التدفق")}</p>
                 <p className={`font-bold ${summaryStats.netCashFlow >= 0 ? 'text-blue-600' : 'text-amber-600'}`}>
                   {formatSalary(summaryStats.netCashFlow)}
                 </p>
@@ -167,7 +167,7 @@ export function CashFlowChart() {
                     <CartesianGrid strokeDasharray="3 3" />
                     <Tooltip 
                       formatter={(value: number) => formatSalary(value)}
-                      labelFormatter={(label) => `التاريخ: ${label}`}
+                      labelFormatter={(label) => tr("التاريخ: {0}", label)}
                     />
                     <Legend />
                     <Area 
@@ -176,7 +176,7 @@ export function CashFlowChart() {
                       stroke="#10b981" 
                       fillOpacity={1}
                       fill="url(#colorIncome)"
-                      name="الإيرادات"
+                      name={tr("الإيرادات")}
                     />
                     <Area 
                       type="monotone" 
@@ -184,7 +184,7 @@ export function CashFlowChart() {
                       stroke="#ef4444" 
                       fillOpacity={1}
                       fill="url(#colorExpense)"
-                      name="المصروفات"
+                      name={tr("المصروفات")}
                     />
                     <Area 
                       type="monotone" 
@@ -192,13 +192,13 @@ export function CashFlowChart() {
                       stroke="#3b82f6" 
                       fillOpacity={1}
                       fill="url(#colorNet)"
-                      name="الصافي"
+                      name={tr("الصافي")}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
                 <div className="h-full flex items-center justify-center">
-                  <p className="text-muted-foreground">لا توجد بيانات كافية للعرض</p>
+                  <p className="text-muted-foreground">{tr("لا توجد بيانات كافية للعرض")}</p>
                 </div>
               )}
             </div>

@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from "react";
 import { Button } from "@/components/ui/button";
@@ -27,21 +28,21 @@ const EmployeeExport: React.FC<EmployeeExportProps> = ({ employees, filteredEmpl
       const fileExtension = '.xlsx';
       
       const preparedData = employees.map(emp => ({
-        "الاسم": emp.name,
-        "البريد الإلكتروني": emp.email,
-        "رقم الهاتف": emp.phone,
-        "المنصب": emp.position,
-        "القسم": emp.department,
-        "تاريخ الالتحاق": formatDate(emp.joining_date),
-        "الراتب الأساسي": emp.base_salary,
-        "بدل السكن": emp.housing_allowance,
-        "بدل النقل": emp.transportation_allowance,
-        "إجمالي الراتب": emp.salary
+        [tr("الاسم")]: emp.name,
+        [tr("البريد الإلكتروني")]: emp.email,
+        [tr("رقم الهاتف")]: emp.phone,
+        [tr("المنصب")]: emp.position,
+        [tr("القسم")]: emp.department,
+        [tr("تاريخ الالتحاق")]: formatDate(emp.joining_date),
+        [tr("الراتب الأساسي")]: emp.base_salary,
+        [tr("بدل السكن")]: emp.housing_allowance,
+        [tr("بدل النقل")]: emp.transportation_allowance,
+        [tr("إجمالي الراتب")]: emp.salary
       }));
       
       const worksheet = XLSX.utils.json_to_sheet(preparedData);
       const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, "الموظفين");
+      XLSX.utils.book_append_sheet(workbook, worksheet, tr("الموظفين"));
       
       // Set column widths
       const colWidths = [
@@ -61,17 +62,17 @@ const EmployeeExport: React.FC<EmployeeExportProps> = ({ employees, filteredEmpl
       // Generate Excel file
       const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
       const data = new Blob([excelBuffer], { type: fileType });
-      saveAs(data, `قائمة_الموظفين${fileExtension}`);
+      saveAs(data, tr("قائمة_الموظفين{0}", fileExtension));
       
       toast({
-        title: "تم التصدير بنجاح",
-        description: "تم تصدير بيانات الموظفين إلى ملف إكسل.",
+        title: tr("تم التصدير بنجاح"),
+        description: tr("تم تصدير بيانات الموظفين إلى ملف إكسل."),
       });
     } catch (error) {
       console.error("Error exporting to Excel:", error);
       toast({
-        title: "خطأ في التصدير",
-        description: "حدث خطأ أثناء محاولة تصدير البيانات.",
+        title: tr("خطأ في التصدير"),
+        description: tr("حدث خطأ أثناء محاولة تصدير البيانات."),
         variant: "destructive",
       });
     }
@@ -80,31 +81,31 @@ const EmployeeExport: React.FC<EmployeeExportProps> = ({ employees, filteredEmpl
   const exportToCSV = () => {
     try {
       const preparedData = employees.map(emp => ({
-        "الاسم": emp.name,
-        "البريد الإلكتروني": emp.email,
-        "رقم الهاتف": emp.phone,
-        "المنصب": emp.position,
-        "القسم": emp.department,
-        "تاريخ الالتحاق": emp.joining_date,
-        "الراتب الأساسي": emp.base_salary,
-        "بدل السكن": emp.housing_allowance,
-        "بدل النقل": emp.transportation_allowance,
-        "إجمالي الراتب": emp.salary
+        [tr("الاسم")]: emp.name,
+        [tr("البريد الإلكتروني")]: emp.email,
+        [tr("رقم الهاتف")]: emp.phone,
+        [tr("المنصب")]: emp.position,
+        [tr("القسم")]: emp.department,
+        [tr("تاريخ الالتحاق")]: emp.joining_date,
+        [tr("الراتب الأساسي")]: emp.base_salary,
+        [tr("بدل السكن")]: emp.housing_allowance,
+        [tr("بدل النقل")]: emp.transportation_allowance,
+        [tr("إجمالي الراتب")]: emp.salary
       }));
       
       const csv = Papa.unparse(preparedData);
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      saveAs(blob, 'قائمة_الموظفين.csv');
+      saveAs(blob, tr("قائمة_الموظفين.csv"));
       
       toast({
-        title: "تم التصدير بنجاح",
-        description: "تم تصدير بيانات الموظفين إلى ملف CSV.",
+        title: tr("تم التصدير بنجاح"),
+        description: tr("تم تصدير بيانات الموظفين إلى ملف CSV."),
       });
     } catch (error) {
       console.error("Error exporting to CSV:", error);
       toast({
-        title: "خطأ في التصدير",
-        description: "حدث خطأ أثناء محاولة تصدير البيانات.",
+        title: tr("خطأ في التصدير"),
+        description: tr("حدث خطأ أثناء محاولة تصدير البيانات."),
         variant: "destructive",
       });
     }
@@ -117,14 +118,14 @@ const EmployeeExport: React.FC<EmployeeExportProps> = ({ employees, filteredEmpl
       // Add title
       doc.setFont("helvetica", "bold");
       doc.setFontSize(18);
-      doc.text("قائمة الموظفين", doc.internal.pageSize.width / 2, 20, { align: 'center' });
+      doc.text(tr("قائمة الموظفين"), doc.internal.pageSize.width / 2, 20, { align: 'center' });
       
       // Create table data
-      const tableColumn = ["الراتب", "القسم", "المنصب", "البريد الإلكتروني", "الاسم"];
+      const tableColumn = [tr("الراتب"), tr("القسم"), tr("المنصب"), tr("البريد الإلكتروني"), tr("الاسم")];
       const tableRows = [];
       
       filteredEmployees.forEach(emp => {
-        const salaryStr = formatSalary(emp.salary).toString().replace("ر.س.‏", "");
+        const salaryStr = formatSalary(emp.salary).toString().replace(tr("ر.س.‏"), "");
         const employeeData = [
           salaryStr,
           emp.department,
@@ -156,17 +157,17 @@ const EmployeeExport: React.FC<EmployeeExportProps> = ({ employees, filteredEmpl
       });
       
       // Save PDF
-      doc.save("قائمة_الموظفين.pdf");
+      doc.save(tr("قائمة_الموظفين.pdf"));
       
       toast({
-        title: "تم التصدير بنجاح",
-        description: "تم تصدير بيانات الموظفين إلى ملف PDF.",
+        title: tr("تم التصدير بنجاح"),
+        description: tr("تم تصدير بيانات الموظفين إلى ملف PDF."),
       });
     } catch (error) {
       console.error("Error exporting to PDF:", error);
       toast({
-        title: "خطأ في التصدير",
-        description: "حدث خطأ أثناء محاولة تصدير البيانات.",
+        title: tr("خطأ في التصدير"),
+        description: tr("حدث خطأ أثناء محاولة تصدير البيانات."),
         variant: "destructive",
       });
     }
@@ -181,8 +182,7 @@ const EmployeeExport: React.FC<EmployeeExportProps> = ({ employees, filteredEmpl
         onClick={exportToExcel}
       >
         <FileSpreadsheet className="h-4 w-4" />
-        تصدير إلى Excel
-      </Button>
+        {' '}{tr("تصدير إلى Excel")}{' '}</Button>
       <Button 
         variant="outline" 
         size="sm" 
@@ -190,8 +190,7 @@ const EmployeeExport: React.FC<EmployeeExportProps> = ({ employees, filteredEmpl
         onClick={exportToCSV}
       >
         <Download className="h-4 w-4" />
-        تصدير إلى CSV
-      </Button>
+        {' '}{tr("تصدير إلى CSV")}{' '}</Button>
       <Button 
         variant="outline" 
         size="sm" 
@@ -199,8 +198,7 @@ const EmployeeExport: React.FC<EmployeeExportProps> = ({ employees, filteredEmpl
         onClick={exportToPDF}
       >
         <FileText className="h-4 w-4" />
-        تصدير إلى PDF
-      </Button>
+        {' '}{tr("تصدير إلى PDF")}{' '}</Button>
     </>
   );
 };

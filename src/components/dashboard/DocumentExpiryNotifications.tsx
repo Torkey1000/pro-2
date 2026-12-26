@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -68,12 +69,11 @@ export function DocumentExpiryNotifications() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <AlertCircle className="h-5 w-5" />
-            المستندات التي توشك على الانتهاء
-          </CardTitle>
+            {' '}{tr("المستندات التي توشك على الانتهاء")}{' '}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="h-[100px] flex items-center justify-center">
-            <p className="text-muted-foreground">جاري تحميل البيانات...</p>
+            <p className="text-muted-foreground">{tr("جاري تحميل البيانات...")}</p>
           </div>
         </CardContent>
       </Card>
@@ -86,11 +86,10 @@ export function DocumentExpiryNotifications() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <AlertCircle className="h-5 w-5" />
-            المستندات التي توشك على الانتهاء
-          </CardTitle>
+            {' '}{tr("المستندات التي توشك على الانتهاء")}{' '}</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground">لا توجد مستندات توشك على الانتهاء خلال الـ 30 يوم القادمة.</p>
+          <p className="text-muted-foreground">{tr("لا توجد مستندات توشك على الانتهاء خلال الـ 30 يوم القادمة.")}</p>
         </CardContent>
       </Card>
     );
@@ -101,11 +100,9 @@ export function DocumentExpiryNotifications() {
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-2">
           <AlertCircle className="h-5 w-5" />
-          المستندات التي توشك على الانتهاء
-        </CardTitle>
+          {' '}{tr("المستندات التي توشك على الانتهاء")}{' '}</CardTitle>
         <Button size="sm" variant="outline" onClick={() => navigate("/documents")}>
-          <FileText className="h-4 w-4 mr-2" /> إدارة المستندات
-        </Button>
+          <FileText className="h-4 w-4 ms-2" /> {' '}{tr("إدارة المستندات")}{' '}</Button>
       </CardHeader>
       <CardContent className="space-y-4">
         {expiringDocuments.map((document) => (
@@ -114,26 +111,25 @@ export function DocumentExpiryNotifications() {
             <AlertTitle className="flex items-center justify-between">
               <span>{document.title}</span>
               {document.days_remaining <= 7 && (
-                <span className="text-xs bg-red-100 text-red-800 px-2 py-1 rounded-full">عاجل</span>
+                <span className="text-xs bg-red-100 text-red-800 px-2 py-1 rounded-full">{tr("عاجل")}</span>
               )}
             </AlertTitle>
             <AlertDescription className="mt-2">
               <div className="grid gap-1">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">تاريخ الانتهاء:</span>
+                  <span className="text-muted-foreground">{tr("تاريخ الانتهاء:")}</span>
                   <span className="font-medium">{formatDate(document.expiry_date)}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">المتبقي:</span>
+                  <span className="text-muted-foreground">{tr("المتبقي:")}</span>
                   <span className={`font-semibold ${document.days_remaining <= 7 ? 'text-red-600' : 'text-amber-600'}`}>
-                    {document.days_remaining} {document.days_remaining === 1 ? "يوم" : "أيام"}
+                    {document.days_remaining} {document.days_remaining === 1 ? tr("يوم") : tr("أيام")}
                   </span>
                 </div>
               </div>
               <div className="mt-2 flex justify-end">
                 <Button size="sm" variant="outline" onClick={() => navigate(`/documents/edit/${document.id}`)}>
-                  <Calendar className="h-4 w-4 mr-2" /> تجديد
-                </Button>
+                  <Calendar className="h-4 w-4 ms-2" /> {' '}{tr("تجديد")}{' '}</Button>
               </div>
             </AlertDescription>
           </Alert>

@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useState, useRef } from 'react';
 import { Button } from "@/components/ui/button";
@@ -27,8 +28,8 @@ export default function CompanyLogoUpload({ initialLogoUrl, onLogoChange }: Comp
     if (fileSize > 5) {
       toast({
         variant: "destructive",
-        title: "الملف كبير جداً",
-        description: "حجم الملف يجب أن يكون أقل من 5 ميجابايت"
+        title: tr("الملف كبير جداً"),
+        description: tr("حجم الملف يجب أن يكون أقل من 5 ميجابايت")
       });
       return;
     }
@@ -36,8 +37,8 @@ export default function CompanyLogoUpload({ initialLogoUrl, onLogoChange }: Comp
     if (!file.type.includes('image')) {
       toast({
         variant: "destructive",
-        title: "نوع ملف غير مدعوم",
-        description: "يرجى اختيار ملف صورة صالح (JPG, PNG, GIF)"
+        title: tr("نوع ملف غير مدعوم"),
+        description: tr("يرجى اختيار ملف صورة صالح (JPG, PNG, GIF)")
       });
       return;
     }
@@ -55,8 +56,8 @@ export default function CompanyLogoUpload({ initialLogoUrl, onLogoChange }: Comp
         setUploading(false);
         
         toast({
-          title: "تم تحديث الشعار",
-          description: "تم تحديث شعار الشركة بنجاح"
+          title: tr("تم تحديث الشعار"),
+          description: tr("تم تحديث شعار الشركة بنجاح")
         });
       };
       
@@ -65,16 +66,16 @@ export default function CompanyLogoUpload({ initialLogoUrl, onLogoChange }: Comp
         setUploading(false);
         toast({
           variant: "destructive",
-          title: "خطأ في تحميل الصورة",
-          description: "حدث خطأ أثناء محاولة تحميل الصورة"
+          title: tr("خطأ في تحميل الصورة"),
+          description: tr("حدث خطأ أثناء محاولة تحميل الصورة")
         });
       };
     } catch (error) {
       console.error("Error uploading logo:", error);
       toast({
         variant: "destructive",
-        title: "خطأ في رفع الشعار",
-        description: "حدث خطأ أثناء محاولة رفع شعار الشركة"
+        title: tr("خطأ في رفع الشعار"),
+        description: tr("حدث خطأ أثناء محاولة رفع شعار الشركة")
       });
       setUploading(false);
     }
@@ -88,8 +89,8 @@ export default function CompanyLogoUpload({ initialLogoUrl, onLogoChange }: Comp
     }
     
     toast({
-      title: "تم إزالة الشعار",
-      description: "تم إزالة شعار الشركة بنجاح"
+      title: tr("تم إزالة الشعار"),
+      description: tr("تم إزالة شعار الشركة بنجاح")
     });
   };
 
@@ -102,7 +103,7 @@ export default function CompanyLogoUpload({ initialLogoUrl, onLogoChange }: Comp
           <>
             <img 
               src={logoUrl} 
-              alt="شعار الشركة" 
+              alt={tr("شعار الشركة")} 
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -136,8 +137,8 @@ export default function CompanyLogoUpload({ initialLogoUrl, onLogoChange }: Comp
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
         >
-          {uploading ? "جاري الرفع..." : "تغيير الشعار"}
-          <Upload className="mr-2 h-4 w-4" />
+          {uploading ? tr("جاري الرفع...") : tr("تغيير الشعار")}
+          <Upload className="ms-2 h-4 w-4" />
         </Button>
       </div>
     </div>

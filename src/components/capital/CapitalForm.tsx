@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,14 +39,14 @@ export default function CapitalForm() {
       if (error) throw error;
 
       toast({
-        title: "تم تحديث رأس المال بنجاح",
-        description: "تم حفظ المبلغ في قاعدة البيانات",
+        title: tr("تم تحديث رأس المال بنجاح"),
+        description: tr("تم حفظ المبلغ في قاعدة البيانات"),
       });
     } catch (error) {
       console.error('Error saving capital:', error);
       toast({
-        title: "خطأ في الحفظ",
-        description: "حدث خطأ أثناء حفظ المبلغ",
+        title: tr("خطأ في الحفظ"),
+        description: tr("حدث خطأ أثناء حفظ المبلغ"),
         variant: "destructive",
       });
     } finally {
@@ -56,26 +57,26 @@ export default function CapitalForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>إدارة رأس المال</CardTitle>
+        <CardTitle>{tr("إدارة رأس المال")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="capital">
-            المبلغ الحالي: {currentCapital ? currentCapital.total_capital : 'جاري التحميل...'}
+            {' '}{tr("المبلغ الحالي:")}{' '}{currentCapital ? currentCapital.total_capital : tr("جاري التحميل...")}
           </Label>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="capital">أدخل المبلغ الجديد</Label>
+          <Label htmlFor="capital">{tr("أدخل المبلغ الجديد")}</Label>
           <Input
             type="number"
             id="capital"
-            placeholder="أدخل المبلغ هنا"
+            placeholder={tr("أدخل المبلغ هنا")}
             value={capitalAmount}
             onChange={(e) => setCapitalAmount(Number(e.target.value))}
           />
         </div>
         <Button onClick={handleSubmit} className="w-full" disabled={isSubmitting}>
-          {isSubmitting ? "جاري الحفظ..." : "حفظ المبلغ"}
+          {isSubmitting ? tr("جاري الحفظ...") : tr("حفظ المبلغ")}
         </Button>
       </CardContent>
     </Card>

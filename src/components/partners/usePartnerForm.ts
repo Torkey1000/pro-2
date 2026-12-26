@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState } from 'react';
 import { useToast } from "@/hooks/use-toast";
@@ -72,8 +73,8 @@ export const usePartnerForm = (onSuccess?: () => void) => {
       if (error) throw error;
       
       toast({
-        title: "تم إضافة الشريك بنجاح",
-        description: `تم إضافة ${partnerData.name} إلى قائمة الشركاء بنجاح.`,
+        title: tr("تم إضافة الشريك بنجاح"),
+        description: tr("تم إضافة {0} إلى قائمة الشركاء بنجاح.", partnerData.name),
       });
       
       // Reset form
@@ -87,8 +88,8 @@ export const usePartnerForm = (onSuccess?: () => void) => {
       console.error("Error adding partner:", error);
       toast({
         variant: "destructive",
-        title: "خطأ في إضافة الشريك",
-        description: "حدث خطأ أثناء محاولة إضافة الشريك. يرجى المحاولة مرة أخرى.",
+        title: tr("خطأ في إضافة الشريك"),
+        description: tr("حدث خطأ أثناء محاولة إضافة الشريك. يرجى المحاولة مرة أخرى."),
       });
     } finally {
       setIsLoading(false);

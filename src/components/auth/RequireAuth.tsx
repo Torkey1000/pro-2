@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
@@ -37,9 +38,8 @@ export default function RequireAuth({ children }: { children: ReactNode }) {
 
   if (checking) {
     return (
-      <div dir="rtl" className="flex min-h-screen items-center justify-center">
-        جارٍ التحميل…
-      </div>
+      <div className="flex min-h-screen items-center justify-center">
+        {' '}{tr("جارٍ التحميل…")}{' '}</div>
     );
   }
 

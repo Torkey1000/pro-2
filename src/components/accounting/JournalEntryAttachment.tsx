@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,7 +39,7 @@ export const JournalEntryAttachment: React.FC<JournalEntryAttachmentProps> = ({
       
       // التحقق من حجم الملف (الحد الأقصى 10 ميجابايت)
       if (selectedFile.size > 10 * 1024 * 1024) {
-        setError("حجم الملف يجب أن يكون أقل من 10 ميجابايت");
+        setError(tr("حجم الملف يجب أن يكون أقل من 10 ميجابايت"));
         return;
       }
       
@@ -83,7 +84,7 @@ export const JournalEntryAttachment: React.FC<JournalEntryAttachmentProps> = ({
       return urlData.publicUrl;
     } catch (error) {
       console.error("Error uploading file:", error);
-      setError("حدث خطأ أثناء رفع الملف");
+      setError(tr("حدث خطأ أثناء رفع الملف"));
       return null;
     } finally {
       setIsUploading(false);
@@ -98,14 +99,14 @@ export const JournalEntryAttachment: React.FC<JournalEntryAttachmentProps> = ({
     if (fileUrl && onSuccess) {
       onSuccess(fileUrl);
       toast({
-        title: "تم رفع المرفق",
-        description: "تم رفع المرفق بنجاح",
+        title: tr("تم رفع المرفق"),
+        description: tr("تم رفع المرفق بنجاح"),
       });
     } else if (!fileUrl) {
       toast({
         variant: "destructive",
-        title: "خطأ في رفع المرفق",
-        description: "حدث خطأ أثناء محاولة رفع المرفق",
+        title: tr("خطأ في رفع المرفق"),
+        description: tr("حدث خطأ أثناء محاولة رفع المرفق"),
       });
     }
   };
@@ -133,12 +134,12 @@ export const JournalEntryAttachment: React.FC<JournalEntryAttachmentProps> = ({
       const urlParts = existingUrl.split('/');
       return urlParts[urlParts.length - 1];
     }
-    return "اختر ملفًا";
+    return tr("اختر ملفًا");
   };
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="journal-attachment">المرفقات</Label>
+      <Label htmlFor="journal-attachment">{tr("المرفقات")}</Label>
       <div className="flex items-center gap-2">
         <Input
           id="journal-attachment"
@@ -197,7 +198,7 @@ export const JournalEntryAttachment: React.FC<JournalEntryAttachmentProps> = ({
       
       {file && (
         <p className="text-xs text-muted-foreground">
-          {(file.size / 1024).toFixed(2)} كيلوبايت | {file.type || 'نوع غير معروف'}
+          {(file.size / 1024).toFixed(2)} {' '}{tr("كيلوبايت |")}{' '}{file.type || tr("نوع غير معروف")}
         </p>
       )}
     </div>

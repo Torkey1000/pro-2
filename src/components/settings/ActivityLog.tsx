@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -50,7 +51,7 @@ export function ActivityLog() {
   };
 
   const formatDate = (date: Date) => {
-    return new Intl.DateTimeFormat('ar-SA', {
+    return new Intl.DateTimeFormat(currentLocale(), {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -71,10 +72,10 @@ export function ActivityLog() {
 
   const getLogTypeLabel = (type: string) => {
     switch(type) {
-      case "info": return "معلومات";
-      case "warning": return "تحذير";
-      case "error": return "خطأ";
-      case "success": return "نجاح";
+      case "info": return tr("معلومات");
+      case "warning": return tr("تحذير");
+      case "error": return tr("خطأ");
+      case "success": return tr("نجاح");
       default: return "";
     }
   };
@@ -95,21 +96,21 @@ export function ActivityLog() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="بحث في السجل..."
+            placeholder={tr("بحث في السجل...")}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-9 w-full"
+            className="pe-9 w-full"
           />
         </div>
       </div>
 
       <Tabs value={currentFilter} onValueChange={setCurrentFilter} className="space-y-4">
         <TabsList>
-          <TabsTrigger value="all">الكل</TabsTrigger>
-          <TabsTrigger value="info">معلومات</TabsTrigger>
-          <TabsTrigger value="success">نجاح</TabsTrigger>
-          <TabsTrigger value="warning">تحذير</TabsTrigger>
-          <TabsTrigger value="error">أخطاء</TabsTrigger>
+          <TabsTrigger value="all">{tr("الكل")}</TabsTrigger>
+          <TabsTrigger value="info">{tr("معلومات")}</TabsTrigger>
+          <TabsTrigger value="success">{tr("نجاح")}</TabsTrigger>
+          <TabsTrigger value="warning">{tr("تحذير")}</TabsTrigger>
+          <TabsTrigger value="error">{tr("أخطاء")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="all" className="mt-0">
@@ -150,7 +151,7 @@ function LogList({ logs, formatDate, getLogIcon, getLogTypeLabel, getBadgeVarian
       <Card>
         <CardContent className="flex flex-col items-center justify-center py-12">
           <Info className="h-8 w-8 text-muted-foreground mb-4" />
-          <p className="text-muted-foreground">لا توجد سجلات تطابق البحث</p>
+          <p className="text-muted-foreground">{tr("لا توجد سجلات تطابق البحث")}</p>
         </CardContent>
       </Card>
     );

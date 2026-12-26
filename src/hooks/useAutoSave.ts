@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../i18n';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '@/hooks/use-toast';
@@ -47,10 +48,10 @@ const useAutoSave = <T extends object>({
       
       return true;
     } catch (error) {
-      console.error('خطأ في حفظ بيانات النموذج:', error);
+      console.error(tr("خطأ في حفظ بيانات النموذج:"), error);
       toast({
-        title: 'خطأ في حفظ البيانات',
-        description: 'حدث خطأ أثناء محاولة حفظ البيانات تلقائيًا.',
+        title: tr("خطأ في حفظ البيانات"),
+        description: tr("حدث خطأ أثناء محاولة حفظ البيانات تلقائيًا."),
         variant: 'destructive',
       });
       return false;

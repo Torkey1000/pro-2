@@ -1,3 +1,5 @@
+import { currentLang } from "@/i18n";
+import { t as tr, currentLocale } from '../../i18n';
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,7 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { format } from "date-fns";
-import { ar } from "date-fns/locale";
+import { ar, enGB } from "date-fns/locale";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -59,20 +61,20 @@ const getStatusBadge = (status: string) => {
   switch (status) {
     case "planned":
     case "planning":
-      return { label: "مخطط له", variant: "secondary", icon: <Clock className="h-3 w-3 mr-1" /> };
+      return { label: tr("مخطط له"), variant: "secondary", icon: <Clock className="h-3 w-3 ms-1" /> };
     case "in-progress":
-      return { label: "قيد التنفيذ", variant: "warning", icon: <AlertTriangle className="h-3 w-3 mr-1" /> };
+      return { label: tr("قيد التنفيذ"), variant: "warning", icon: <AlertTriangle className="h-3 w-3 ms-1" /> };
     case "completed":
-      return { label: "مكتمل", variant: "success", icon: <CheckCircle className="h-3 w-3 mr-1" /> };
+      return { label: tr("مكتمل"), variant: "success", icon: <CheckCircle className="h-3 w-3 ms-1" /> };
     case "cancelled":
-      return { label: "ملغي", variant: "destructive", icon: <XCircle className="h-3 w-3 mr-1" /> };
+      return { label: tr("ملغي"), variant: "destructive", icon: <XCircle className="h-3 w-3 ms-1" /> };
     case "on_hold":
     case "on-hold":
-      return { label: "متوقف مؤقتاً", variant: "outline", icon: <Clock className="h-3 w-3 mr-1" /> };
+      return { label: tr("متوقف مؤقتاً"), variant: "outline", icon: <Clock className="h-3 w-3 ms-1" /> };
     case "active":
-      return { label: "نشط", variant: "success", icon: <CheckCircle className="h-3 w-3 mr-1" /> };
+      return { label: tr("نشط"), variant: "success", icon: <CheckCircle className="h-3 w-3 ms-1" /> };
     default:
-      return { label: "حالة أخرى", variant: "outline", icon: null };
+      return { label: tr("حالة أخرى"), variant: "outline", icon: null };
   }
 };
 
@@ -110,8 +112,8 @@ export default function ProjectList() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       toast({
-        title: "تم حذف المشروع بنجاح",
-        description: "تم حذف المشروع من قاعدة البيانات",
+        title: tr("تم حذف المشروع بنجاح"),
+        description: tr("تم حذف المشروع من قاعدة البيانات"),
       });
       setDeleteDialogOpen(false);
       setProjectToDelete(null);
@@ -120,8 +122,8 @@ export default function ProjectList() {
       console.error("Error deleting project:", error);
       toast({
         variant: "destructive",
-        title: "خطأ في حذف المشروع",
-        description: "حدث خطأ أثناء محاولة حذف المشروع"
+        title: tr("خطأ في حذف المشروع"),
+        description: tr("حدث خطأ أثناء محاولة حذف المشروع")
       });
     }
   });
@@ -139,16 +141,16 @@ export default function ProjectList() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       toast({
-        title: "تم تحديث حالة المشروع",
-        description: "تم تحديث حالة المشروع بنجاح",
+        title: tr("تم تحديث حالة المشروع"),
+        description: tr("تم تحديث حالة المشروع بنجاح"),
       });
     },
     onError: (error) => {
       console.error("Error updating project status:", error);
       toast({
         variant: "destructive",
-        title: "خطأ في تحديث حالة المشروع",
-        description: "حدث خطأ أثناء محاولة تحديث حالة المشروع"
+        title: tr("خطأ في تحديث حالة المشروع"),
+        description: tr("حدث خطأ أثناء محاولة تحديث حالة المشروع")
       });
     }
   });
@@ -184,26 +186,25 @@ export default function ProjectList() {
   const visible = (projects ?? []).filter((p) => p.title.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className="space-y-4">
-      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث باسم المشروع…" className="max-w-md bg-card" />
+      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr("بحث باسم المشروع…")} className="max-w-md bg-card" />
       <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>عنوان المشروع</TableHead>
-              <TableHead>تاريخ البداية</TableHead>
-              <TableHead>تاريخ النهاية</TableHead>
-              <TableHead>الحالة</TableHead>
-              <TableHead>الميزانية</TableHead>
-              <TableHead>نسبة الإنجاز</TableHead>
-              <TableHead>الإجراءات</TableHead>
+              <TableHead>{tr("عنوان المشروع")}</TableHead>
+              <TableHead>{tr("تاريخ البداية")}</TableHead>
+              <TableHead>{tr("تاريخ النهاية")}</TableHead>
+              <TableHead>{tr("الحالة")}</TableHead>
+              <TableHead>{tr("الميزانية")}</TableHead>
+              <TableHead>{tr("نسبة الإنجاز")}</TableHead>
+              <TableHead>{tr("الإجراءات")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
-                  لا مشاريع مطابقة. أضف مشروعاً جديداً أو غيّر البحث.
-                </TableCell>
+                  {' '}{tr("لا مشاريع مطابقة. أضف مشروعاً جديداً أو غيّر البحث.")}{' '}</TableCell>
               </TableRow>
             ) : (
               visible.map((project) => {
@@ -214,13 +215,13 @@ export default function ProjectList() {
                     <TableCell className="font-medium">{project.title}</TableCell>
                     <TableCell>
                       {format(new Date(project.start_date), "dd MMMM yyyy", {
-                        locale: ar,
+                        locale: currentLang() === "ar" ? ar : enGB,
                       })}
                     </TableCell>
                     <TableCell>
                       {project.end_date
                         ? format(new Date(project.end_date), "dd MMMM yyyy", {
-                            locale: ar,
+                            locale: currentLang() === "ar" ? ar : enGB,
                           })
                         : "-"}
                     </TableCell>
@@ -233,13 +234,12 @@ export default function ProjectList() {
                         {statusBadge.label}
                       </Badge>
                     </TableCell>
-                    <TableCell dir="ltr" className="text-left">
-                      {project.budget?.toLocaleString("en-US")} ريال
-                    </TableCell>
+                    <TableCell dir="ltr" className="text-end">
+                      {project.budget?.toLocaleString(currentLocale())} {' '}{tr("ريال")}{' '}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Progress value={project.progress} className="h-2 w-full" />
-                        <span className="text-xs w-12 text-left">{project.progress}%</span>
+                        <span className="text-xs w-12 text-end">{project.progress}%</span>
                       </div>
                     </TableCell>
                     <TableCell>
@@ -250,45 +250,40 @@ export default function ProjectList() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuLabel>خيارات المشروع</DropdownMenuLabel>
+                          <DropdownMenuLabel>{tr("خيارات المشروع")}</DropdownMenuLabel>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem 
                             className="gap-2 text-destructive focus:text-destructive"
                             onClick={() => confirmDeleteProject(project)}
                           >
                             <Trash2 className="h-4 w-4" />
-                            حذف المشروع
-                          </DropdownMenuItem>
+                            {' '}{tr("حذف المشروع")}{' '}</DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuLabel>تغيير الحالة</DropdownMenuLabel>
+                          <DropdownMenuLabel>{tr("تغيير الحالة")}</DropdownMenuLabel>
                           <DropdownMenuItem 
                             className="gap-2"
                             onClick={() => changeProjectStatus(project.id, "planned")}
                           >
                             <Clock className="h-4 w-4" />
-                            مخطط له
-                          </DropdownMenuItem>
+                            {' '}{tr("مخطط له")}{' '}</DropdownMenuItem>
                           <DropdownMenuItem 
                             className="gap-2"
                             onClick={() => changeProjectStatus(project.id, "in-progress")}
                           >
                             <AlertTriangle className="h-4 w-4" />
-                            قيد التنفيذ
-                          </DropdownMenuItem>
+                            {' '}{tr("قيد التنفيذ")}{' '}</DropdownMenuItem>
                           <DropdownMenuItem 
                             className="gap-2"
                             onClick={() => changeProjectStatus(project.id, "completed")}
                           >
                             <CheckCircle className="h-4 w-4" />
-                            مكتمل
-                          </DropdownMenuItem>
+                            {' '}{tr("مكتمل")}{' '}</DropdownMenuItem>
                           <DropdownMenuItem 
                             className="gap-2"
                             onClick={() => changeProjectStatus(project.id, "cancelled")}
                           >
                             <XCircle className="h-4 w-4" />
-                            ملغي
-                          </DropdownMenuItem>
+                            {' '}{tr("ملغي")}{' '}</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -304,19 +299,17 @@ export default function ProjectList() {
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>هل أنت متأكد من حذف المشروع؟</AlertDialogTitle>
+            <AlertDialogTitle>{tr("هل أنت متأكد من حذف المشروع؟")}</AlertDialogTitle>
             <AlertDialogDescription>
-              هذا الإجراء لا يمكن التراجع عنه. سيتم حذف المشروع نهائياً من قاعدة البيانات.
-            </AlertDialogDescription>
+              {' '}{tr("هذا الإجراء لا يمكن التراجع عنه. سيتم حذف المشروع نهائياً من قاعدة البيانات.")}{' '}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>إلغاء</AlertDialogCancel>
+            <AlertDialogCancel>{tr("إلغاء")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={executeDeleteProject}
               className="bg-destructive hover:bg-destructive/90"
             >
-              حذف
-            </AlertDialogAction>
+              {' '}{tr("حذف")}{' '}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

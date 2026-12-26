@@ -1,3 +1,4 @@
+import { t as tr, currentLocale } from '../../i18n';
 
 import React from 'react';
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,7 @@ const PartnerForm: React.FC<PartnerFormProps> = ({ onSuccess }) => {
           />
           
           <Button type="submit" className="w-full" disabled={isLoading}>
-            {isLoading ? "جاري الإضافة..." : "إضافة شريك"}
+            {isLoading ? tr("جاري الإضافة...") : tr("إضافة شريك")}
           </Button>
         </form>
       </CardContent>
