@@ -3,6 +3,12 @@
 
 create extension if not exists pgcrypto;
 
+-- جدول الشركاء الحالي مفتاحه الأساسي name ولا معرّف ثابت له؛ نضيف معرّفاً فريداً للربط
+alter table public.company_partners
+  add column if not exists id uuid not null default gen_random_uuid();
+create unique index if not exists company_partners_id_unique_idx
+  on public.company_partners (id);
+
 create table if not exists public.share_classes (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
