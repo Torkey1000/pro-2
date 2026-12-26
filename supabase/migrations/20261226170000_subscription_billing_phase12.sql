@@ -317,31 +317,31 @@ end $$;
 create policy subscription_plans_select on public.subscription_plans
   for select to authenticated
   using (not public.is_investor_user() and is_active);
--- اشتراك وفواتير الشركة: قراءة لأعضائها، وكتابة لمالك/مشرفها فقط.
+-- اشتراك وفواتير الشركة: قراءة وكتابة لأي عضو نشط فيها (عضويات قائمة قد تكون member لا owner).
 create policy company_subscriptions_tenant_select on public.company_subscriptions
   for select to authenticated
   using (not public.is_investor_user()
          and company_id in (select public.my_company_ids()));
-create policy company_subscriptions_admin_insert on public.company_subscriptions
+create policy company_subscriptions_member_insert on public.company_subscriptions
   for insert to authenticated
   with check (not public.is_investor_user()
-              and public.is_company_admin(company_id));
-create policy company_subscriptions_admin_update on public.company_subscriptions
+              and public.is_company_member(company_id));
+create policy company_subscriptions_member_update on public.company_subscriptions
   for update to authenticated
-  using (not public.is_investor_user() and public.is_company_admin(company_id))
+  using (not public.is_investor_user() and public.is_company_member(company_id))
   with check (not public.is_investor_user()
-              and public.is_company_admin(company_id));
+              and public.is_company_member(company_id));
 create policy subscription_invoices_tenant_select on public.subscription_invoices
   for select to authenticated
   using (not public.is_investor_user()
          and company_id in (select public.my_company_ids()));
-create policy subscription_invoices_admin_insert on public.subscription_invoices
+create policy subscription_invoices_member_insert on public.subscription_invoices
   for insert to authenticated
   with check (not public.is_investor_user()
-              and public.is_company_admin(company_id));
-create policy subscription_invoices_admin_update on public.subscription_invoices
+              and public.is_company_member(company_id));
+create policy subscription_invoices_member_update on public.subscription_invoices
   for update to authenticated
-  using (not public.is_investor_user() and public.is_company_admin(company_id))
+  using (not public.is_investor_user() and public.is_company_member(company_id))
   with check (not public.is_investor_user()
-              and public.is_company_admin(company_id));
+              and public.is_company_member(company_id));
 -- لا حذف اشتراك أو فاتورة اشتراك: إلغاء وإبطال موثقان فقط.

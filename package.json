@@ -26,7 +26,8 @@
     "test:assistant": "node --experimental-strip-types scripts/test-assistant.mjs",
     "test:investor": "node --experimental-strip-types scripts/test-investor.mjs",
     "test:tenant": "node --experimental-strip-types scripts/test-tenant.mjs",
-    "test:billing": "node --experimental-strip-types scripts/test-billing.mjs"
+    "test:billing": "node --experimental-strip-types scripts/test-billing.mjs",
+    "test:tables": "node scripts/test-table-names.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

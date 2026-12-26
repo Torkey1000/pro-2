@@ -94,6 +94,7 @@ export default function Finance() {
   const [payAmount, setPayAmount] = useState(0);
   const [payBank, setPayBank] = useState("");
   const [bankName, setBankName] = useState("");
+  const [bankNumber, setBankNumber] = useState("");
   const [bankAccountId, setBankAccountId] = useState("");
   const [txnBank, setTxnBank] = useState("");
   const [txnAmount, setTxnAmount] = useState(0);
@@ -461,7 +462,7 @@ export default function Finance() {
     if (comp) setCompany(comp);
     if (!comp?.id) { toast({ title: tr("تعذر تحديد الشركة الحالية لحفظ الحساب البنكي"), variant: "destructive" }); return; }
     const res = await insertAdaptive("bank_accounts", bankInsertPayload({
-      companyId: str(comp.id), label: bankName.trim(), glAccountId: bankAccountId,
+      companyId: str(comp.id), label: bankName.trim(), glAccountId: bankAccountId, accountNumber: bankNumber,
     }));
     if (res.error || !res.data) {
       toast({ title: tr("فشل حفظ الحساب البنكي"), description: res.error?.message, variant: "destructive" });
@@ -469,7 +470,7 @@ export default function Finance() {
     }
     // يظهر فوراً في القائمة وخيار التحصيل حتى لو تعثرت إعادة التحميل بعدها.
     setBanks((prev) => [...prev.filter((b) => str(b.id) !== str(res.data?.id)), res.data as Row]);
-    setBankName("");
+    setBankName(""); setBankNumber("");
     toast({ title: tr("حُفظ الحساب البنكي") });
     await load();
   }
@@ -697,9 +698,11 @@ export default function Finance() {
               </AlertDescription></Alert>
           )}
           <Card><CardHeader><CardTitle>{tr("حساب بنكي جديد")}</CardTitle></CardHeader>
-            <CardContent className="grid items-end gap-4 md:grid-cols-3">
+            <CardContent className="grid items-end gap-4 md:grid-cols-4">
               <div className="space-y-1"><Label>{tr("اسم الحساب")}</Label>
                 <Input value={bankName} onChange={(e) => setBankName(e.target.value)} /></div>
+              <div className="space-y-1"><Label>{tr("رقم الحساب / IBAN (اختياري)")}</Label>
+                <Input dir="ltr" value={bankNumber} onChange={(e) => setBankNumber(e.target.value)} placeholder="SA…" /></div>
               {accountSelect(bankAccountId, setBankAccountId, "حساب الدفاتر المرتبط")}
               <Button onClick={() => void addBank()}>{tr("إضافة حساب بنكي")}</Button>
             </CardContent></Card>

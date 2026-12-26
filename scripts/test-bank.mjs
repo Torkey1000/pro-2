@@ -12,6 +12,14 @@ assert.equal(payload.account_name, "الراجحي");
 assert.equal(payload.gl_account_id, "acc-1120");
 assert.equal(payload.currency, "SAR");
 assert.equal(payload.current_balance, 0);
+// account_number NOT NULL قائماً: بلا إدخال قيمة مؤقتة لا null، وIBAN السعودي يملأ iban
+assert.ok(payload.account_number && payload.account_number.startsWith("PENDING-"));
+const ibanPayload = bankInsertPayload({ companyId: "co-1", label: "الراجحي", glAccountId: "a", accountNumber: "SA44 8000 0000 6080 1016 7519" });
+assert.equal(ibanPayload.account_number, "SA4480000000608010167519");
+assert.equal(ibanPayload.iban, "SA4480000000608010167519");
+const filledNum = adaptInsertBody({ ...payload, account_number: null },
+  'null value in column "account_number" of relation "bank_accounts" violates not-null constraint');
+assert.ok(filledNum.account_number);
 assert.equal(payload.opening_balance, 0);
 
 // محاكاة قاعدة بلا name/account_id: يُحذفان تباعاً ويبقى الإلزامي

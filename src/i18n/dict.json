@@ -2041,5 +2041,6 @@
   "حقوق الملكية من الدفاتر": "Equity from the books",
   "صافي ربح الفترة من القيود المرحلة": "Period net profit from posted entries",
   "الوعاء الزكوي التقديري": "Estimated zakat base",
-  "تقدير من القيود المرحلة فقط قبل خصومات الأصول الثابتة والتسويات النظامية، ويحتاج مراجعة محاسب قبل الإقرار.": "Estimate from posted entries only, before fixed-asset deductions and statutory adjustments; needs accountant review before filing."
+  "تقدير من القيود المرحلة فقط قبل خصومات الأصول الثابتة والتسويات النظامية، ويحتاج مراجعة محاسب قبل الإقرار.": "Estimate from posted entries only, before fixed-asset deductions and statutory adjustments; needs accountant review before filing.",
+  "رقم الحساب / IBAN (اختياري)": "Account number / IBAN (optional)"
 }

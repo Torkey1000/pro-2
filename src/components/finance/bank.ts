@@ -22,11 +22,18 @@ export interface BankInsertInput {
   companyId: string;
   label: string;
   glAccountId: string;
+  accountNumber?: string;
 }
 
 /** حمولة كاملة للبنيتين معاً؛ ما لا تعرفه القاعدة يحذفه التكييف أدناه لا التخمين. */
-export function bankInsertPayload({ companyId, label, glAccountId }: BankInsertInput): BankRow {
+export function bankInsertPayload({ companyId, label, glAccountId, accountNumber }: BankInsertInput): BankRow {
+  const entered = (accountNumber ?? "").trim().replace(/\s+/g, "");
+  // account_number NOT NULL في البنية القائمة: الحقل اختياري ظاهرياً،
+  // وعند تركه فارغاً تُرسل قيمة مؤقتة مميزة بدل null حتى لا يفشل الحفظ.
+  const number = entered || `PENDING-${Date.now().toString(36).toUpperCase()}`;
   return {
+    account_number: number,
+    iban: /^SA\d{22}$/i.test(entered) ? entered.toUpperCase() : null,
     company_id: companyId,
     bank_name: label,
     account_name: label,
@@ -50,6 +57,8 @@ const NOT_NULL_DEFAULTS: BankRow = {
   current_balance: 0,
   is_active: true,
   account_name: "",
+  account_number: "PENDING",
+  iban: "",
 };
 
 /* قيم account_type المحتملة عند قيد فحص صريح يسمي العمود. */

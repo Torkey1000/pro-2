@@ -76,7 +76,9 @@ for (const needle of [
   "users_companies_subscription_limit",
   "employees_subscription_limit", "invoices_subscription_limit",
   "company_id in (select public.my_company_ids())",
-  "public.is_company_admin(company_id)",
+  "public.is_company_member(company_id)",
+  "company_subscriptions_member_insert",
+  "subscription_invoices_member_insert",
   "not public.is_investor_user()",
   "revoke all on public.company_subscriptions from public, anon",
 ]) assert.ok(sql.includes(needle), needle);
