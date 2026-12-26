@@ -46,18 +46,13 @@ export function DocumentUploadDialog({
     try {
       setIsUploading(true);
       
-      // Upload file to storage
-      const fileName = `${partnerId}/${docType}/${Date.now()}-${file.name}`;
-      const { data: fileData, error: fileError } = await supabase.storage
-        .from('partner-documents')
+      // الرفع إلى حاوية المستندات الخاصة الموجودة، تحت مجلد الشركاء
+      const fileName = `partners/${partnerId}/${docType}/${Date.now()}-${file.name}`;
+      const { error: fileError } = await supabase.storage
+        .from('documents')
         .upload(fileName, file);
-      
+
       if (fileError) throw fileError;
-      
-      // Get the public URL
-      const { data: publicUrlData } = supabase.storage
-        .from('partner-documents')
-        .getPublicUrl(fileName);
             
       // Update partner record with document info
       type PartnerDocumentsClient = {
@@ -118,7 +113,8 @@ export function DocumentUploadDialog({
       const newDocument: DocumentInfo = {
         type: docType,
         filename: file.name,
-        url: publicUrlData.publicUrl,
+        // مسار التخزين داخل الحاوية الخاصة، لا رابط عام
+        url: `documents/${fileName}`,
         size: file.size,
         uploaded_at: new Date().toISOString()
       };
