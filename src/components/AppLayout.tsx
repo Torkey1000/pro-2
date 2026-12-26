@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Wallet, Calculator, Users, Users2, UserSquare2,
-  FolderKanban, FileText, Settings, LogOut, Menu, X, Eye, Building2, ReceiptText, Boxes, ShoppingCart, Banknote, CalendarClock, Landmark, LockKeyhole, Handshake, Bot, PieChart, CreditCard,
+  FolderKanban, FileText, Settings, ShieldCheck, LogOut, Menu, X, Eye, Building2, ReceiptText, Boxes, ShoppingCart, Banknote, CalendarClock, Landmark, LockKeyhole, Handshake, Bot, PieChart, CreditCard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -40,6 +40,7 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: typeo
     { href: "/documents", label: "المستندات والتراخيص", icon: FileText },
     { href: "/investor", label: "بوابة المستثمر", icon: PieChart },
     { href: "/billing", label: "اشتراك الشركة والفوترة", icon: CreditCard },
+    { href: "/governance", label: "الحوكمة والسياسات والصلاحيات", icon: ShieldCheck },
     { href: "/settings", label: "الأدوات والإعدادات", icon: Settings },
   ]},
 ];

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import PurchaseRequests from "./PurchaseRequests";
 import type { Account } from "../accounting/ledger/calc";
 import {
   deriveStatus, invoiceTotals, issueJournalLines, paymentJournalLines,
@@ -585,6 +586,7 @@ export default function Purchasing() {
 
       <Tabs defaultValue="orders">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
+          <TabsTrigger value="requests">{tr("طلبات الشراء والاعتماد")}</TabsTrigger>
           <TabsTrigger value="suppliers">{tr("الموردون")}</TabsTrigger>
           <TabsTrigger value="orders">{tr("أوامر الشراء")}</TabsTrigger>
           <TabsTrigger value="receipts">{tr("الاستلام")}</TabsTrigger>
@@ -592,6 +594,7 @@ export default function Purchasing() {
           <TabsTrigger value="payments">{tr("السداد")}</TabsTrigger>
         </TabsList>
 
+        <TabsContent value="requests" className="space-y-4"><PurchaseRequests /></TabsContent>
         <TabsContent value="suppliers" className="space-y-4">
           <Card><CardHeader><CardTitle>{editSupplier ? tr("تعديل مورد") : tr("مورد جديد")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">

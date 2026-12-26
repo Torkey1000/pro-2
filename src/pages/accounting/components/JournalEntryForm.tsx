@@ -40,7 +40,7 @@ export default function JournalEntryForm({
       <div>
         <label className="block text-sm font-medium">{tr("المبلغ")}</label>
         <input
-          type="number"
+          type="text" inputMode="decimal" dir="ltr" lang="en-GB-u-nu-latn"
           value={amount}
           onChange={(e) => setAmount(Number(e.target.value))}
           className="mt-1 block w-full px-3 py-2 border rounded-md"

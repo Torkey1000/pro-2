@@ -28,6 +28,7 @@ const BillingPage = lazy(() => import("./pages/billing/Index"));
 const ZakatPage = lazy(() => import("./pages/zakat/Index"));
 const DocumentsPage = lazy(() => import("./pages/documents/Index"));
 const SettingsPage = lazy(() => import("./pages/settings/Index"));
+const GovernancePage = lazy(() => import("./pages/governance/Index"));
 const LoginPage = lazy(() => import("./pages/auth/Login"));
 const ResetPasswordPage = lazy(() => import("./pages/auth/ResetPassword"));
 const NotFoundPage = lazy(() => import("./pages/NotFound"));
@@ -98,6 +99,7 @@ function App() {
               <Route path="/zakat" element={<ProtectedPage page={ZakatPage} />} />
               <Route path="/documents" element={<ProtectedPage page={DocumentsPage} />} />
               <Route path="/settings" element={<ProtectedPage page={SettingsPage} />} />
+              <Route path="/governance" element={<ProtectedPage page={GovernancePage} />} />
               <Route path="*" element={<ProtectedPage page={NotFoundPage} />} />
             </Routes>
           </Suspense>

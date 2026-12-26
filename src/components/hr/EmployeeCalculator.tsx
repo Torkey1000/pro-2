@@ -1,195 +1,111 @@
-import { t as tr, currentLocale } from '../../i18n';
-
+import { t as tr } from "../../i18n";
+import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useState, useEffect } from "react";
-import { Calculator } from "lucide-react";
-import { formatNumber } from "@/lib/utils";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { fmt } from "@/lib/ops";
+import { VERIFIED_AT, employeeCost, endOfServiceAward } from "@/components/governance/calc";
 
+/* حاسبة تكلفة موظف سعودية مهنية: نسب GOSI الرسمية المتحقق منها،
+   نهاية خدمة وإجازات، سيناريوهات وحفظ محلي وطباعة. أرقام لاتينية فقط. */
 export function EmployeeCostCalculator() {
-  const [baseSalary, setBaseSalary] = useState(0);
-  const [housingAllowance, setHousingAllowance] = useState(0);
-  const [transportAllowance, setTransportAllowance] = useState(0);
-  const [nationality, setNationality] = useState<'saudi' | 'non-saudi'>('saudi');
-  const [transferCount, setTransferCount] = useState(1);
+  const [f, setF] = useState<Record<string, string>>({
+    nationality: "saudi", gosi_new: "no", leave_days: "21", daily_hours: "8",
+    years: "3", wage_ceiling: "45000",
+  });
+  const [scenarios, setScenarios] = useState<{ name: string; monthly: number; annual: number }[]>([]);
+  const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v }));
+  const num = (k: string) => Number(f[k]) || 0;
 
-  // التأمينات الاجتماعية - حسب النظام السعودي
-  const GOSI_SAUDI_EMPLOYEE_RATE = 0.1;
-  const GOSI_SAUDI_COMPANY_RATE = 0.12;
-  const GOSI_NON_SAUDI_COMPANY_RATE = 0.02;
+  const cost = useMemo(() => employeeCost({
+    isSaudi: f.nationality === "saudi", gosiNewSystem: f.gosi_new === "yes",
+    basic: num("basic"), housing: num("housing"), transport: num("transport"),
+    otherAllowances: num("other"), medicalAnnual: num("medical"),
+    ticketAnnual: num("ticket"), iqamaAnnual: num("iqama"),
+    laborFeesMonthly: num("labor"), transferFeeOnce: num("transfer"),
+    trainingAnnual: num("training"), leaveDays: num("leave_days") || 21,
+    dailyHours: num("daily_hours") || 8, yearsOfService: num("years"),
+    wageCeiling: num("wage_ceiling") || 45000,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [f]);
+  const eosEnd = endOfServiceAward(cost.grossMonthly, num("years"), "end");
+  const eosResign = endOfServiceAward(cost.grossMonthly, num("years"), "resignation");
 
-  // رسوم العمالة الوافدة
-  const LABOR_FEE_PER_MONTH = 800;
-
-  // رسوم نقل الكفالة
-  const transferFees = {
-    1: 2000,
-    2: 4000,
-    3: 6000
-  };
-
-  // التأمين الطبي
-  const MEDICAL_INSURANCE_COST = 2000;
-
-  // رسوم التأشيرة
-  const VISA_FEE = 2000;
-
-  const [totalCost, setTotalCost] = useState(0);
-  const [employeeGosiCost, setEmployeeGosiCost] = useState(0);
-  const [companyGosiCost, setCompanyGosiCost] = useState(0);
-  const [totalSalary, setTotalSalary] = useState(0);
-  const [laborFees, setLaborFees] = useState(0);
-  const [currentTransferFee, setCurrentTransferFee] = useState(0);
-
-  useEffect(() => {
-    const calculateCosts = () => {
-      const totalSalaryAmount = baseSalary + housingAllowance + transportAllowance;
-      setTotalSalary(totalSalaryAmount);
-
-      let employeeGosi = 0;
-      let companyGosi = 0;
-      let laborFeeCost = 0;
-      
-      if (nationality === 'saudi') {
-        employeeGosi = baseSalary * GOSI_SAUDI_EMPLOYEE_RATE;
-        companyGosi = baseSalary * GOSI_SAUDI_COMPANY_RATE;
-      } else {
-        companyGosi = baseSalary * GOSI_NON_SAUDI_COMPANY_RATE;
-        laborFeeCost = LABOR_FEE_PER_MONTH;
-      }
-
-      setEmployeeGosiCost(employeeGosi);
-      setCompanyGosiCost(companyGosi);
-      setLaborFees(laborFeeCost);
-      setCurrentTransferFee(transferFees[transferCount as keyof typeof transferFees] || 0);
-
-      const totalCostAmount = totalSalaryAmount + 
-                            companyGosi + 
-                            MEDICAL_INSURANCE_COST + 
-                            (nationality === 'non-saudi' ? laborFeeCost : 0);
-
-      setTotalCost(totalCostAmount);
-    };
-
-    calculateCosts();
-  }, [baseSalary, housingAllowance, transportAllowance, nationality, transferCount]);
+  const field = (label: string, key: string) => (
+    <div className="ds-field"><Label>{tr(label)}</Label>
+      <Input type="number" value={f[key] ?? ""} onChange={(e) => set(key, e.target.value)} /></div>
+  );
+  const row = (label: string, v: number, bold = false) => (
+    <div className={`flex justify-between border-b py-1.5 text-[13px] ${bold ? "font-bold" : ""}`}>
+      <span>{tr(label)}</span><span dir="ltr" className="tabular-nums">{fmt(v)} {tr("ريال")}</span>
+    </div>
+  );
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-primary">
-          <Calculator className="h-5 w-5" />
-          {' '}{tr("حاسبة تكلفة الموظف")}{' '}</CardTitle>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-[15px]">{tr("حاسبة تكلفة الموظف السعودية")}</CardTitle>
+        <p className="ds-hint">
+          {tr("النسب من GOSI الرسمية، تحقق")} <span dir="ltr">{VERIFIED_AT}</span>:
+          {tr("سعودي باشتراك سابق صاحب عمل 11.75% وموظف 9.75%، سعودي جديد 12.75%/10.75% في 2026، غير سعودي أخطار مهنية 2% صاحب عمل فقط، سقف الأجر الخاضع 45000. كل الافتراضات قابلة للتعديل.")}
+        </p>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label>{tr("الراتب الأساسي")}</Label>
-            <Input
-              type="number"
-              placeholder={tr("أدخل الراتب الأساسي")}
-              value={baseSalary || ""}
-              onChange={(e) => setBaseSalary(Number(e.target.value))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>{tr("بدل السكن")}</Label>
-            <Input
-              type="number"
-              placeholder={tr("أدخل بدل السكن")}
-              value={housingAllowance || ""}
-              onChange={(e) => setHousingAllowance(Number(e.target.value))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>{tr("بدل النقل")}</Label>
-            <Input
-              type="number"
-              placeholder={tr("أدخل بدل النقل")}
-              value={transportAllowance || ""}
-              onChange={(e) => setTransportAllowance(Number(e.target.value))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>{tr("الجنسية")}</Label>
-            <Select value={nationality} onValueChange={(value: 'saudi' | 'non-saudi') => setNationality(value)}>
-              <SelectTrigger>
-                <SelectValue placeholder={tr("اختر الجنسية")} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="saudi">{tr("سعودي")}</SelectItem>
-                <SelectItem value="non-saudi">{tr("غير سعودي")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {nationality === 'non-saudi' && (
-            <div className="space-y-2">
-              <Label>{tr("عدد مرات نقل الكفالة")}</Label>
-              <Select 
-                value={transferCount.toString()} 
-                onValueChange={(value) => setTransferCount(Number(value))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={tr("اختر عدد مرات النقل")} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="1">{tr("المرة الأولى")}</SelectItem>
-                  <SelectItem value="2">{tr("المرة الثانية")}</SelectItem>
-                  <SelectItem value="3">{tr("المرة الثالثة")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          )}
+        <div className="ds-grid">
+          <div className="ds-field"><Label>{tr("الجنسية")}</Label>
+            <select value={f.nationality} onChange={(e) => set("nationality", e.target.value)}>
+              <option value="saudi">{tr("سعودي")}</option><option value="non-saudi">{tr("غير سعودي")}</option>
+            </select></div>
+          <div className="ds-field"><Label>{tr("نظام التأمينات")}</Label>
+            <select value={f.gosi_new} onChange={(e) => set("gosi_new", e.target.value)}>
+              <option value="no">{tr("اشتراك سابق قبل 2024-07-03")}</option>
+              <option value="yes">{tr("مشترك جديد في النظام الجديد")}</option>
+            </select></div>
+          {field("الراتب الأساسي", "basic")}{field("بدل السكن", "housing")}
+          {field("بدل النقل", "transport")}{field("بدلات أخرى", "other")}
+          {field("تأمين طبي سنوي", "medical")}{field("تذاكر سنوية", "ticket")}
+          {field("إقامة ورسوم عمل سنوية", "iqama")}{field("مقابل مالي شهري", "labor")}
+          {field("نقل كفالة مرة واحدة", "transfer")}{field("تدريب سنوي", "training")}
+          {field("أيام الإجازة السنوية", "leave_days")}{field("ساعات اليوم", "daily_hours")}
+          {field("سنوات الخدمة", "years")}{field("سقف الأجر الخاضع", "wage_ceiling")}
         </div>
 
-        <div className="bg-muted p-4 rounded-lg space-y-2">
-          <div className="flex justify-between items-center">
-            <span>{tr("إجمالي الراتب الشهري:")}</span>
-            <span className="font-bold">
-              {formatNumber(totalSalary)} {' '}{tr("ريال")}{' '}</span>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            {row("الإجمالي الشهري للموظف", cost.grossMonthly)}
+            {row("الأجر الخاضع للتأمينات (أساسي + سكن)", cost.gosiWage)}
+            {row("تأمينات صاحب العمل", cost.gosiEmployer)}
+            {row("تأمينات الموظف (تُخصم منه)", cost.gosiEmployee)}
+            {row("صافي الموظف قبل خصومات أخرى", cost.netToEmployee)}
+            {row("استحقاق نهاية الخدمة الشهري", cost.eosAccrualMonthly)}
+            {row("استحقاق الإجازة الشهري", cost.leaveAccrualMonthly)}
+            {row("بنود سنوية موزعة شهرياً", cost.monthlyExtras)}
           </div>
-          <div className="flex justify-between items-center">
-            <span>{tr("مساهمة الموظف في التأمينات:")}</span>
-            <span className="font-bold text-primary">
-              {formatNumber(employeeGosiCost)} {' '}{tr("ريال")}{' '}</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span>{tr("مساهمة الشركة في التأمينات:")}</span>
-            <span className="font-bold text-primary">
-              {formatNumber(companyGosiCost)} {' '}{tr("ريال")}{' '}</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span>{tr("تكلفة التأمين الطبي:")}</span>
-            <span className="font-bold">
-              {formatNumber(MEDICAL_INSURANCE_COST)} {' '}{tr("ريال")}{' '}</span>
-          </div>
-          {nationality === 'non-saudi' && (
-            <>
-              <div className="flex justify-between items-center">
-                <span>{tr("المقابل المالي:")}</span>
-                <span className="font-bold">
-                  {formatNumber(laborFees)} {' '}{tr("ريال")}{' '}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span>{tr("رسوم التأشيرة:")}</span>
-                <span className="font-bold">
-                  {formatNumber(VISA_FEE)} {' '}{tr("ريال")}{' '}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span>{tr("رسوم نقل الكفالة:")}</span>
-                <span className="font-bold">
-                  {formatNumber(currentTransferFee)} {' '}{tr("ريال")}{' '}</span>
-              </div>
-            </>
-          )}
-          <div className="flex justify-between items-center text-lg border-t pt-2 mt-2">
-            <span>{tr("إجمالي التكلفة الشهرية:")}</span>
-            <span className="font-bold text-primary">
-              {formatNumber(totalCost)} {' '}{tr("ريال")}{' '}</span>
+          <div>
+            {row("تكلفة الشركة الشهرية", cost.totalMonthly, true)}
+            {row("تكلفة الشركة السنوية", cost.totalAnnual, true)}
+            {row("تكلفة اليوم", cost.dailyCost)}
+            {row("تكلفة الساعة", cost.hourlyCost)}
+            {row("مكافأة نهاية الخدمة عند الانتهاء", eosEnd)}
+            {row("مكافأة نهاية الخدمة عند الاستقالة", eosResign)}
+            <p className="ds-hint pt-2">{tr("المكافأة على الأجر الأخير: نصف شهر عن كل سنة من الخمس الأولى وشهر بعدها (مادة 84)، والاستقالة ثلث/ثلثان/كاملة (مادة 85). الإجازة 21 يوماً و30 بعد 5 سنوات (مادة 109).")}</p>
           </div>
         </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setScenarios((s) => [...s, {
+            name: `${tr("سيناريو")} ${s.length + 1}`, monthly: cost.totalMonthly, annual: cost.totalAnnual,
+          }])}>{tr("حفظ كسيناريو للمقارنة")}</Button>
+          <Button size="sm" variant="outline" onClick={() => window.print()}>{tr("طباعة")}</Button>
+        </div>
+        {scenarios.length > 0 && (
+          <div className="overflow-x-auto rounded-xl border"><table className="w-full text-[13px]">
+            <thead><tr><th>{tr("السيناريو")}</th><th>{tr("شهرياً")}</th><th>{tr("سنوياً")}</th></tr></thead>
+            <tbody>{scenarios.map((s, i) => <tr key={i}><td>{s.name}</td>
+              <td dir="ltr">{fmt(s.monthly)}</td><td dir="ltr">{fmt(s.annual)}</td></tr>)}</tbody>
+          </table></div>
+        )}
       </CardContent>
     </Card>
   );

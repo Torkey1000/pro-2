@@ -57,6 +57,20 @@ for (const file of walk(src).filter((f) => /\.(tsx?|json|css|html)$/.test(f))) {
   });
 }
 
+// 3ب) لا حقل number خام خارج مكوّن Input الموحد (يعرض أرقام نظام التشغيل).
+for (const file of walk(src).filter((f) => /\.tsx$/.test(f))) {
+  const rel = relative(root, file);
+  if (rel === "src/components/ui/input.tsx") continue;
+  const text = readFileSync(file, "utf8");
+  if (/<input[^>]*type=["']number["']/.test(text)) {
+    problems.push(`${rel}: حقل <input type=number> خام؛ استخدم مكوّن Input`);
+  }
+}
+const inputComp = readFileSync(join(src, "components/ui/input.tsx"), "utf8");
+if (!/isNumeric \? "text"/.test(inputComp) || !/toLatinDigits/.test(inputComp)) {
+  problems.push("src/components/ui/input.tsx: الحقول الرقمية يجب أن تُرسم نصاً مطبّعاً لاتينياً");
+}
+
 // 4) مصدر الحقيقة نفسه.
 const i18n = readFileSync(join(src, "i18n/index.tsx"), "utf8");
 if (!i18n.includes('"ar-SA-u-nu-latn"')) {

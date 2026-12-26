@@ -170,3 +170,40 @@
     line-height: 1.6;
   }
 }
+
+/* نظام تصميم صارم 2026-12-27: نفس الشبكة والمسافات والحالات في كل قسم. */
+@layer components {
+  select:not([class*="h-"]) { height: 2.25rem; }
+  select {
+    border-radius: var(--radius);
+    border: 1px solid hsl(var(--input));
+    background: hsl(var(--background));
+    padding-inline: 0.625rem;
+    font-size: 13px;
+    max-width: 100%;
+  }
+  select:focus-visible, textarea:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px hsl(var(--ring) / 0.4);
+  }
+  .ds-section { @apply rounded-xl border bg-card p-4 space-y-3; }
+  .ds-section-title { @apply text-[15px] font-semibold flex items-center gap-2; }
+  .ds-grid { @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3; }
+  .ds-field { @apply space-y-1; }
+  .ds-field > label { @apply text-xs font-medium text-muted-foreground; }
+  .ds-hint { @apply text-[11px] text-muted-foreground leading-relaxed; }
+  .ds-error { @apply text-[11px] text-destructive; }
+  .ds-empty { @apply rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground; }
+  .ds-kpi { @apply rounded-xl border bg-card p-3; }
+  .ds-kpi-label { @apply text-xs text-muted-foreground; }
+  .ds-kpi-value { @apply text-xl font-bold tabular-nums; }
+  [role="dialog"] { max-height: 92dvh; overflow-y: auto; }
+  @media (max-width: 640px) {
+    th, td { padding: 0.45rem 0.55rem; }
+    thead th { min-width: 4.5rem; }
+  }
+  @media print {
+    body { font-variant-numeric: tabular-nums; }
+    nav, aside, button { display: none !important; }
+  }
+}

@@ -187,6 +187,58 @@ export default function ZakatPage() {
     }
   });
 
+  /* CRUD موثق: المسودة تُعدل وتُحذف حذفاً ناعماً، والمقدم/المدفوع لا يُمحى:
+     تصحيح بنسخة جديدة مرتبطة بالأصل مع سبب إلزامي. */
+  const looseDb = supabase as unknown as { from: (t: string) => {
+    update: (v: Record<string, unknown>) => { eq: (c: string, v: string) => Promise<{ error: { message: string } | null }> };
+    insert: (v: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
+  } };
+  const refreshZakat = () => {
+    queryClient.invalidateQueries({ queryKey: ['zakat_calculations'] });
+    queryClient.invalidateQueries({ queryKey: ['zakat_payments'] });
+  };
+  const editDraft = async (calc: ZakatCalculation) => {
+    if (calc.status === 'paid') { toast({ title: tr("المدفوع لا يُعدل — استخدم تصحيحاً موثقاً"), variant: "destructive" }); return; }
+    const capital = window.prompt(tr("رأس المال"), String(calc.capital_amount));
+    if (capital === null) return;
+    const profits = window.prompt(tr("الأرباح السنوية"), String(calc.annual_profits));
+    if (profits === null) return;
+    const cap = Number(capital) || 0, prof = Number(profits) || 0;
+    const { error } = await looseDb.from('zakat_calculations').update({
+      capital_amount: cap, annual_profits: prof,
+      zakat_amount: Math.round(Math.max(0, cap + prof) * 0.025 * 100) / 100,
+    }).eq('id', calc.id);
+    if (error) { toast({ title: tr("حدث خطأ"), description: error.message, variant: "destructive" }); return; }
+    toast({ title: tr("عُدلت المسودة") }); refreshZakat();
+  };
+  const softDeleteDraft = async (calc: ZakatCalculation) => {
+    if (calc.status === 'paid') { toast({ title: tr("المدفوع لا يُحذف — استخدم تصحيحاً موثقاً"), variant: "destructive" }); return; }
+    if (!window.confirm(tr("حذف ناعم قابل للاستعادة لهذه المسودة؟"))) return;
+    const { error } = await looseDb.from('zakat_calculations')
+      .update({ deleted_at: new Date().toISOString() }).eq('id', calc.id);
+    if (error && /column|schema/i.test(error.message)) {
+      toast({ title: tr("الحذف الناعم بعد تطبيق هجرة الحوكمة"), variant: "destructive" }); return;
+    }
+    if (error) { toast({ title: tr("حدث خطأ"), description: error.message, variant: "destructive" }); return; }
+    toast({ title: tr("حُذفت المسودة حذفاً ناعماً") }); refreshZakat();
+  };
+  const correction = async (calc: ZakatCalculation) => {
+    const reason = window.prompt(tr("سبب التصحيح الموثق (إلزامي)"));
+    if (!reason?.trim()) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    const company = await fetchCurrentCompany();
+    const { error } = await looseDb.from('zakat_calculations').insert({
+      company_id: (company as { id?: string } | null)?.id ?? null,
+      user_id: session?.user.id, year: calc.year,
+      capital_amount: calc.capital_amount, annual_profits: calc.annual_profits,
+      zakat_amount: calc.zakat_amount, tax_amount: calc.tax_amount,
+      status: 'pending', record_status: 'correction',
+      correction_of: calc.id, correction_reason: reason,
+    });
+    if (error) { toast({ title: tr("حدث خطأ"), description: error.message, variant: "destructive" }); return; }
+    toast({ title: tr("أُنشئ تصحيح موثق كنسخة جديدة") }); refreshZakat();
+  };
+
   const handleCalculateZakat = async () => {
     if (!ledgerZakat) {
       toast({ title: tr("بيانات غير مكتملة"), description: ledgerError?.message || tr("تعذر قراءة الدفاتر المرحلة"), variant: "destructive" });
@@ -309,7 +361,7 @@ export default function ZakatPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {zakatHistory?.map((calc) => (
+                    {zakatHistory?.filter((c) => !(c as unknown as { deleted_at?: string }).deleted_at).map((calc) => (
                       <TableRow key={calc.id}>
                         <TableCell>{calc.year}</TableCell>
                         <TableCell>{calc.capital_amount.toLocaleString(currentLocale())}</TableCell>
@@ -336,6 +388,9 @@ export default function ZakatPage() {
                             >
                               <Download className="h-4 w-4" />
                             </Button>
+                            <Button variant="outline" size="sm" onClick={() => editDraft(calc)}>{tr("تعديل مسودة")}</Button>
+                            <Button variant="outline" size="sm" onClick={() => softDeleteDraft(calc)}>{tr("حذف ناعم")}</Button>
+                            <Button variant="outline" size="sm" onClick={() => correction(calc)}>{tr("تصحيح موثق")}</Button>
                             {calc.status !== 'paid' && (
                               <Button 
                                 variant="outline" 
