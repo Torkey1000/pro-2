@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PartnersList } from "@/components/partners/PartnersList";
 import PartnerForm from "@/components/partners/PartnerForm";
 import CapitalInfo from "@/components/partners/capital/CapitalInfo";
+import OwnershipLedger from "@/components/partners/ownership/OwnershipLedger";
 
 export default function PartnersPage() {
   const { toast } = useToast();
@@ -27,13 +28,18 @@ export default function PartnersPage() {
         <CapitalInfo />
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="list">قائمة الشركاء</TabsTrigger>
             <TabsTrigger value="new">شريك جديد</TabsTrigger>
+            <TabsTrigger value="ledger">سجل الحصص</TabsTrigger>
           </TabsList>
 
           <TabsContent value="list">
             <PartnersList />
+          </TabsContent>
+
+          <TabsContent value="ledger">
+            <OwnershipLedger />
           </TabsContent>
 
           <TabsContent value="new">
