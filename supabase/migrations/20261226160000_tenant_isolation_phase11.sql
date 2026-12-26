@@ -23,6 +23,25 @@
 
 create extension if not exists pgcrypto;
 
+-- استكمال دفاعي لجداول سابقة تستعملها السياسات أدناه.
+alter table if exists public.auto_saves
+  add column if not exists user_id uuid;
+alter table if exists public.investor_links
+  add column if not exists company_id uuid,
+  add column if not exists partner_id uuid,
+  add column if not exists user_id uuid,
+  add column if not exists status text;
+alter table if exists public.share_classes
+  add column if not exists company_id uuid;
+alter table if exists public.ownership_events
+  add column if not exists company_id uuid;
+alter table if exists public.ownership_event_lines
+  add column if not exists company_id uuid,
+  add column if not exists event_id uuid,
+  add column if not exists partner_id uuid;
+alter table if exists public.company_partners
+  add column if not exists company_id uuid;
+
 -- جدول العضوية: يُنشأ إن غاب، ويُستكمل إن وُجد من قبل بلا أعمدة الدور.
 create table if not exists public.users_companies (
   id uuid primary key default gen_random_uuid(),
@@ -35,6 +54,19 @@ create table if not exists public.users_companies (
   updated_at timestamptz not null default now(),
   unique (user_id, company_id)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.users_companies
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists user_id uuid,
+  add column if not exists company_id uuid,
+  add column if not exists role text default 'member',
+  add column if not exists status text default 'active',
+  add column if not exists invited_email text,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 alter table public.users_companies
   add column if not exists role text not null default 'member',
   add column if not exists status text not null default 'active',
@@ -199,19 +231,22 @@ end $$;
 do $$
 begin
   if exists (select 1 from information_schema.columns where table_schema = 'public'
-             and table_name = 'ownership_event_lines' and column_name = 'company_id') then
+             and table_name = 'ownership_event_lines' and column_name in ('company_id','event_id')
+             group by table_name having count(*) = 2) then
     update public.ownership_event_lines l set company_id = e.company_id
     from public.ownership_events e
     where l.event_id = e.id and l.company_id is null and e.company_id is not null;
   end if;
   if exists (select 1 from information_schema.columns where table_schema = 'public'
-             and table_name = 'journal_entry_items' and column_name = 'company_id') then
+             and table_name = 'journal_entry_items' and column_name in ('company_id','journal_entry_id')
+             group by table_name having count(*) = 2) then
     update public.journal_entry_items i set company_id = j.company_id
     from public.journal_entries j
     where i.journal_entry_id = j.id and i.company_id is null and j.company_id is not null;
   end if;
   if exists (select 1 from information_schema.columns where table_schema = 'public'
-             and table_name = 'salary_records' and column_name = 'company_id') then
+             and table_name = 'salary_records' and column_name in ('company_id','employee_id')
+             group by table_name having count(*) = 2) then
     update public.salary_records s set company_id = e.company_id
     from public.employees e
     where s.employee_id = e.id and s.company_id is null and e.company_id is not null;

@@ -15,6 +15,38 @@
 
 create extension if not exists pgcrypto;
 
+-- استكمال دفاعي لجداول سابقة تستعملها الفهارس والسياسات ودوال RPC أدناه.
+alter table if exists public.ownership_events
+  add column if not exists status text,
+  add column if not exists effective_date date,
+  add column if not exists event_type text,
+  add column if not exists valuation numeric,
+  add column if not exists created_at timestamptz default now();
+alter table if exists public.ownership_event_lines
+  add column if not exists event_id uuid,
+  add column if not exists partner_id uuid,
+  add column if not exists shares_delta numeric,
+  add column if not exists price_per_share numeric;
+alter table if exists public.company_partners
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists name text,
+  add column if not exists company_id uuid;
+alter table if exists public.companies
+  add column if not exists name text;
+alter table if exists public.invoices
+  add column if not exists company_id uuid,
+  add column if not exists kind text,
+  add column if not exists status text,
+  add column if not exists total numeric;
+alter table if exists public.invoice_payments
+  add column if not exists invoice_id uuid,
+  add column if not exists amount numeric;
+alter table if exists public.crm_opportunities
+  add column if not exists company_id uuid,
+  add column if not exists value numeric,
+  add column if not exists probability numeric,
+  add column if not exists stage text;
+
 -- company_id لسجل الحصص لعزل الشركة (كان بلا عمود شركة).
 alter table public.ownership_events
   add column if not exists company_id uuid references public.companies(id) on delete restrict;
@@ -46,6 +78,21 @@ create table if not exists public.investor_links (
   updated_at timestamptz not null default now(),
   unique (company_id, user_id)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.investor_links
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists partner_id uuid,
+  add column if not exists user_id uuid,
+  add column if not exists role text default 'investor',
+  add column if not exists status text default 'active',
+  add column if not exists invited_email text,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 -- حساب نشط واحد لكل شريك في الشركة؛ الإلغاء يحرر الربط.
 create unique index if not exists investor_links_active_partner_idx
   on public.investor_links (company_id, partner_id) where status = 'active';

@@ -13,6 +13,18 @@
 
 create extension if not exists pgcrypto;
 
+-- استكمال دفاعي لجداول سابقة تستعملها دوال الاستعمال ومشغلات الحدود.
+alter table if exists public.users_companies
+  add column if not exists company_id uuid,
+  add column if not exists user_id uuid,
+  add column if not exists status text;
+alter table if exists public.employees
+  add column if not exists company_id uuid;
+alter table if exists public.invoices
+  add column if not exists company_id uuid,
+  add column if not exists issued_at timestamptz,
+  add column if not exists created_at timestamptz default now();
+
 create table if not exists public.subscription_plans (
   id uuid primary key default gen_random_uuid(),
   code text not null unique check (code in ('starter', 'growth', 'professional')),
@@ -30,6 +42,26 @@ create table if not exists public.subscription_plans (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.subscription_plans
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists code text,
+  add column if not exists name_ar text,
+  add column if not exists name_en text,
+  add column if not exists annual_price numeric,
+  add column if not exists currency text default 'SAR',
+  add column if not exists trial_days integer default 14,
+  add column if not exists max_users integer,
+  add column if not exists max_employees integer,
+  add column if not exists max_invoices_per_period integer,
+  add column if not exists features jsonb default '[]',
+  add column if not exists is_active boolean default true,
+  add column if not exists sort_order integer default 0,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 insert into public.subscription_plans
   (code, name_ar, name_en, annual_price, trial_days,
@@ -62,6 +94,25 @@ create table if not exists public.company_subscriptions (
   check (current_period_end > current_period_start),
   check (status <> 'trial' or trial_ends_at is not null)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.company_subscriptions
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists plan_id uuid,
+  add column if not exists status text default 'trial',
+  add column if not exists trial_ends_at timestamptz,
+  add column if not exists current_period_start date default current_date,
+  add column if not exists current_period_end date,
+  add column if not exists cancel_at_period_end boolean default false,
+  add column if not exists cancelled_at timestamptz,
+  add column if not exists payment_provider text default 'manual_no_gateway',
+  add column if not exists gateway_status text default 'not_connected',
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 -- اشتراك حي واحد لكل شركة؛ المنتهي/الملغى يبقى سجلاً تاريخياً.
 create unique index if not exists company_subscriptions_live_idx
   on public.company_subscriptions (company_id)
@@ -98,6 +149,32 @@ create table if not exists public.subscription_invoices (
   check (period_end > period_start),
   check (status <> 'paid' or paid_at is not null)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.subscription_invoices
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists subscription_id uuid,
+  add column if not exists number text,
+  add column if not exists period_start date,
+  add column if not exists period_end date,
+  add column if not exists subtotal numeric,
+  add column if not exists vat_rate numeric default 15,
+  add column if not exists vat_amount numeric,
+  add column if not exists total numeric,
+  add column if not exists currency text default 'SAR',
+  add column if not exists status text default 'issued',
+  add column if not exists issued_at timestamptz default now(),
+  add column if not exists due_date date,
+  add column if not exists paid_at timestamptz,
+  add column if not exists payment_method text,
+  add column if not exists gateway_status text default 'not_connected',
+  add column if not exists notes text,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 create index if not exists subscription_invoices_company_idx
   on public.subscription_invoices (company_id, status, issued_at desc);
 

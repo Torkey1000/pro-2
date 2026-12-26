@@ -20,6 +20,23 @@ create table if not exists public.work_schedules (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.work_schedules
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists name text,
+  add column if not exists work_days integer[] default array[0,1,2,3,4],
+  add column if not exists start_time time default '08:00',
+  add column if not exists end_time time default '17:00',
+  add column if not exists break_minutes integer default 60,
+  add column if not exists grace_minutes integer default 15,
+  add column if not exists overtime_multiplier numeric default 1.5,
+  add column if not exists is_active boolean default true,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.employee_schedules (
   id uuid primary key default gen_random_uuid(),
@@ -31,6 +48,19 @@ create table if not exists public.employee_schedules (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.employee_schedules
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists employee_id uuid,
+  add column if not exists schedule_id uuid,
+  add column if not exists effective_from date default current_date,
+  add column if not exists is_active boolean default true,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.attendance_records (
   id uuid primary key default gen_random_uuid(),
@@ -53,6 +83,48 @@ create table if not exists public.attendance_records (
   updated_at timestamptz not null default now(),
   unique (employee_id, work_date)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.attendance_records
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists employee_id uuid,
+  add column if not exists schedule_id uuid,
+  add column if not exists work_date date,
+  add column if not exists check_in time,
+  add column if not exists check_out time,
+  add column if not exists source text default 'manual',
+  add column if not exists status text default 'present',
+  add column if not exists worked_minutes integer default 0,
+  add column if not exists late_minutes integer default 0,
+  add column if not exists early_leave_minutes integer default 0,
+  add column if not exists overtime_minutes integer default 0,
+  add column if not exists notes text,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
+
+
+-- attendance_records قائم قديماً ببنية غير مؤكدة: أي عمود قديم إلزامي
+-- خارج أعمدة هذه المرحلة يُرخى حتى لا يمنع إدراج الواجهة، دون حذف بيانات.
+do $$
+declare r record;
+begin
+  for r in
+    select column_name from information_schema.columns
+    where table_schema='public' and table_name='attendance_records'
+      and is_nullable='NO' and column_default is null
+      and column_name not in ('id','company_id','employee_id','schedule_id',
+        'work_date','check_in','check_out','source','status','worked_minutes',
+        'late_minutes','early_leave_minutes','overtime_minutes','notes',
+        'created_by','created_at','updated_at')
+  loop
+    execute format('alter table public.attendance_records alter column %I drop not null',
+                   r.column_name);
+  end loop;
+end $$;
 
 create table if not exists public.attendance_qr_tokens (
   id uuid primary key default gen_random_uuid(),
@@ -68,6 +140,23 @@ create table if not exists public.attendance_qr_tokens (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.attendance_qr_tokens
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists employee_id uuid,
+  add column if not exists token text,
+  add column if not exists valid_from timestamptz default now(),
+  add column if not exists valid_until timestamptz,
+  add column if not exists is_active boolean default true,
+  add column if not exists last_used_at timestamptz,
+  add column if not exists use_count integer default 0,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.attendance_monthly_summaries (
   id uuid primary key default gen_random_uuid(),
@@ -95,6 +184,34 @@ create table if not exists public.attendance_monthly_summaries (
   updated_at timestamptz not null default now(),
   unique (employee_id, period_year, period_month)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.attendance_monthly_summaries
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists employee_id uuid,
+  add column if not exists schedule_id uuid,
+  add column if not exists period_year integer,
+  add column if not exists period_month integer,
+  add column if not exists work_days integer default 0,
+  add column if not exists present_days integer default 0,
+  add column if not exists absent_days numeric default 0,
+  add column if not exists leave_days integer default 0,
+  add column if not exists holiday_days integer default 0,
+  add column if not exists incomplete_days integer default 0,
+  add column if not exists late_minutes integer default 0,
+  add column if not exists overtime_minutes integer default 0,
+  add column if not exists overtime_hours numeric default 0,
+  add column if not exists worked_minutes integer default 0,
+  add column if not exists status text default 'draft',
+  add column if not exists payroll_run_id uuid,
+  add column if not exists generated_by uuid,
+  add column if not exists generated_at timestamptz default now(),
+  add column if not exists locked_at timestamptz,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 -- ربط سطر المسير بملخص الحضور الذي غذّاه (تتبع مصدر الإضافي والخصومات).
 alter table public.payroll_lines

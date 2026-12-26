@@ -24,6 +24,27 @@ create table if not exists public.crm_opportunities (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.crm_opportunities
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists title text,
+  add column if not exists client_id uuid,
+  add column if not exists client_name text default '',
+  add column if not exists stage text default 'lead',
+  add column if not exists value numeric default 0,
+  add column if not exists probability integer default 10,
+  add column if not exists expected_close_date date,
+  add column if not exists source text,
+  add column if not exists lost_reason text,
+  add column if not exists notes text,
+  add column if not exists owner_id uuid,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.crm_quotes (
   id uuid primary key default gen_random_uuid(),
@@ -50,6 +71,32 @@ create table if not exists public.crm_quotes (
   updated_at timestamptz not null default now(),
   unique (company_id, number)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.crm_quotes
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists number text,
+  add column if not exists opportunity_id uuid,
+  add column if not exists client_id uuid,
+  add column if not exists client_name text default '',
+  add column if not exists issue_date date default current_date,
+  add column if not exists valid_until date,
+  add column if not exists status text default 'draft',
+  add column if not exists subtotal numeric default 0,
+  add column if not exists discount numeric default 0,
+  add column if not exists taxable numeric default 0,
+  add column if not exists vat numeric default 0,
+  add column if not exists total numeric default 0,
+  add column if not exists currency text default 'SAR',
+  add column if not exists converted_invoice_id uuid,
+  add column if not exists converted_project_id uuid,
+  add column if not exists notes text,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.crm_quote_lines (
   id uuid primary key default gen_random_uuid(),
@@ -63,6 +110,21 @@ create table if not exists public.crm_quote_lines (
   line_total numeric(14,2) not null default 0,
   created_at timestamptz not null default now()
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.crm_quote_lines
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists quote_id uuid,
+  add column if not exists description text,
+  add column if not exists quantity numeric default 1,
+  add column if not exists unit_price numeric default 0,
+  add column if not exists discount_percent numeric default 0,
+  add column if not exists vat_rate numeric default 15,
+  add column if not exists line_total numeric default 0,
+  add column if not exists created_at timestamptz default now();
+
 
 create table if not exists public.crm_activities (
   id uuid primary key default gen_random_uuid(),
@@ -83,6 +145,27 @@ create table if not exists public.crm_activities (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.crm_activities
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists kind text default 'follow_up',
+  add column if not exists title text,
+  add column if not exists opportunity_id uuid,
+  add column if not exists client_id uuid,
+  add column if not exists client_name text default '',
+  add column if not exists due_date date,
+  add column if not exists due_time time,
+  add column if not exists status text default 'open',
+  add column if not exists priority text default 'medium',
+  add column if not exists notes text,
+  add column if not exists completed_at timestamptz,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create index if not exists crm_opportunities_company_stage_idx
   on public.crm_opportunities (company_id, stage, expected_close_date);

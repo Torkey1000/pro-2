@@ -21,6 +21,24 @@ create table if not exists public.payroll_settings (
   updated_at timestamptz not null default now(),
   unique (company_id)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.payroll_settings
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists saudi_employee_rate numeric default 9.75,
+  add column if not exists saudi_employer_rate numeric default 11.75,
+  add column if not exists non_saudi_employee_rate numeric default 0,
+  add column if not exists non_saudi_employer_rate numeric default 2,
+  add column if not exists gosi_wage_floor numeric default 1500,
+  add column if not exists gosi_wage_ceiling numeric default 45000,
+  add column if not exists overtime_multiplier numeric default 1.5,
+  add column if not exists daily_hours numeric default 8,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
+
 
 create table if not exists public.salary_components (
   id uuid primary key default gen_random_uuid(),
@@ -40,6 +58,66 @@ create table if not exists public.salary_components (
   updated_at timestamptz not null default now(),
   unique (company_id, code)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.salary_components
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists code text,
+  add column if not exists name_ar text,
+  add column if not exists name_en text,
+  add column if not exists kind text,
+  add column if not exists calc_type text default 'fixed',
+  add column if not exists default_amount numeric default 0,
+  add column if not exists default_percent numeric default 0,
+  add column if not exists is_gosi_subject boolean default false,
+  add column if not exists is_active boolean default true,
+  add column if not exists sort_order integer default 0,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
+-- بنية قائمة معروفة (name/name_en/type/calculation_method/default_percentage/
+-- is_taxable/is_insurable/display_order): أعمدة قديمة إلزامية لا ترسلها
+-- الواجهة الجديدة تُرخى، وتُعبأ الأعمدة الجديدة منها حيث يصح المعنى.
+do $$
+declare c text;
+begin
+  foreach c in array array['name','type','calculation_method'] loop
+    if exists (select 1 from information_schema.columns
+               where table_schema='public' and table_name='salary_components'
+                 and column_name=c and is_nullable='NO') then
+      execute format('alter table public.salary_components alter column %I drop not null', c);
+    end if;
+  end loop;
+  if exists (select 1 from information_schema.columns where table_schema='public'
+             and table_name='salary_components' and column_name='name') then
+    update public.salary_components set name_ar = name where name_ar is null and name is not null;
+  end if;
+  if exists (select 1 from information_schema.columns where table_schema='public'
+             and table_name='salary_components' and column_name='type') then
+    update public.salary_components
+       set kind = case when type ilike '%deduct%' or type ilike '%خصم%' then 'deduction' else 'earning' end
+     where kind is null and type is not null;
+  end if;
+  if exists (select 1 from information_schema.columns where table_schema='public'
+             and table_name='salary_components' and column_name='display_order') then
+    update public.salary_components set sort_order = display_order
+     where coalesce(sort_order,0)=0 and display_order is not null;
+  end if;
+  if exists (select 1 from information_schema.columns where table_schema='public'
+             and table_name='salary_components' and column_name='is_insurable') then
+    update public.salary_components set is_gosi_subject = is_insurable
+     where is_gosi_subject is null and is_insurable is not null;
+  end if;
+  if exists (select 1 from information_schema.columns where table_schema='public'
+             and table_name='salary_components' and column_name='default_percentage') then
+    update public.salary_components set default_percent = default_percentage
+     where coalesce(default_percent,0)=0 and default_percentage is not null;
+  end if;
+end $$;
+update public.salary_components set code = 'legacy-' || left(id::text, 8) where code is null;
+
 
 create table if not exists public.employee_salary_structures (
   id uuid primary key default gen_random_uuid(),
@@ -59,6 +137,27 @@ create table if not exists public.employee_salary_structures (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.employee_salary_structures
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists employee_id uuid,
+  add column if not exists effective_from date default current_date,
+  add column if not exists is_saudi boolean default true,
+  add column if not exists basic_salary numeric default 0,
+  add column if not exists housing_allowance numeric default 0,
+  add column if not exists transportation_allowance numeric default 0,
+  add column if not exists other_allowances numeric default 0,
+  add column if not exists iban text,
+  add column if not exists bank_name text,
+  add column if not exists gosi_number text,
+  add column if not exists is_active boolean default true,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.employee_component_assignments (
   id uuid primary key default gen_random_uuid(),
@@ -72,6 +171,20 @@ create table if not exists public.employee_component_assignments (
   updated_at timestamptz not null default now(),
   unique (employee_id, component_id)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.employee_component_assignments
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists employee_id uuid,
+  add column if not exists component_id uuid,
+  add column if not exists amount numeric,
+  add column if not exists percent numeric,
+  add column if not exists is_active boolean default true,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.payroll_runs (
   id uuid primary key default gen_random_uuid(),
@@ -107,6 +220,41 @@ create table if not exists public.payroll_runs (
   updated_at timestamptz not null default now(),
   unique (company_id, number)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.payroll_runs
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists number text,
+  add column if not exists period_year integer,
+  add column if not exists period_month integer,
+  add column if not exists status text default 'draft',
+  add column if not exists total_gross numeric default 0,
+  add column if not exists total_deductions numeric default 0,
+  add column if not exists total_gosi_employee numeric default 0,
+  add column if not exists total_gosi_employer numeric default 0,
+  add column if not exists total_net numeric default 0,
+  add column if not exists employee_count integer default 0,
+  add column if not exists expense_account_id uuid,
+  add column if not exists payable_account_id uuid,
+  add column if not exists gosi_payable_account_id uuid,
+  add column if not exists deductions_payable_account_id uuid,
+  add column if not exists bank_account_id uuid,
+  add column if not exists accrual_journal_entry_id uuid,
+  add column if not exists payment_journal_entry_id uuid,
+  add column if not exists gosi_payment_journal_entry_id uuid,
+  add column if not exists submitted_by uuid,
+  add column if not exists approved_by uuid,
+  add column if not exists approved_at timestamptz,
+  add column if not exists rejection_reason text,
+  add column if not exists paid_at timestamptz,
+  add column if not exists gosi_paid_at timestamptz,
+  add column if not exists notes text,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 -- مسير واحد غير ملغى لكل فترة وشركة.
 create unique index if not exists payroll_runs_period_unique
   on public.payroll_runs (company_id, period_year, period_month)
@@ -144,6 +292,40 @@ create table if not exists public.payroll_lines (
   updated_at timestamptz not null default now(),
   unique (payroll_run_id, employee_id)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.payroll_lines
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists payroll_run_id uuid,
+  add column if not exists employee_id uuid,
+  add column if not exists employee_name text,
+  add column if not exists identity_number text,
+  add column if not exists is_saudi boolean default true,
+  add column if not exists iban text,
+  add column if not exists bank_name text,
+  add column if not exists basic_salary numeric default 0,
+  add column if not exists housing_allowance numeric default 0,
+  add column if not exists transportation_allowance numeric default 0,
+  add column if not exists other_allowances numeric default 0,
+  add column if not exists allowances_total numeric default 0,
+  add column if not exists overtime_hours numeric default 0,
+  add column if not exists overtime_amount numeric default 0,
+  add column if not exists gross numeric default 0,
+  add column if not exists gosi_wage numeric default 0,
+  add column if not exists gosi_employee numeric default 0,
+  add column if not exists gosi_employer numeric default 0,
+  add column if not exists absence_days numeric default 0,
+  add column if not exists absence_deduction numeric default 0,
+  add column if not exists late_minutes integer default 0,
+  add column if not exists late_deduction numeric default 0,
+  add column if not exists other_deductions numeric default 0,
+  add column if not exists deductions_total numeric default 0,
+  add column if not exists net numeric default 0,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.payroll_line_components (
   id uuid primary key default gen_random_uuid(),
@@ -155,6 +337,19 @@ create table if not exists public.payroll_line_components (
   amount numeric(14,2) not null default 0,
   created_at timestamptz not null default now()
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.payroll_line_components
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists payroll_line_id uuid,
+  add column if not exists component_id uuid,
+  add column if not exists name text,
+  add column if not exists kind text,
+  add column if not exists amount numeric default 0,
+  add column if not exists created_at timestamptz default now();
+
 
 create table if not exists public.end_of_service_calculations (
   id uuid primary key default gen_random_uuid(),
@@ -183,6 +378,34 @@ create table if not exists public.end_of_service_calculations (
   updated_at timestamptz not null default now(),
   check (end_date >= joining_date)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.end_of_service_calculations
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists employee_id uuid,
+  add column if not exists employee_name text,
+  add column if not exists joining_date date,
+  add column if not exists end_date date,
+  add column if not exists reason text,
+  add column if not exists last_monthly_wage numeric,
+  add column if not exists service_years numeric default 0,
+  add column if not exists full_award numeric default 0,
+  add column if not exists factor numeric default 1,
+  add column if not exists payable numeric default 0,
+  add column if not exists status text default 'draft',
+  add column if not exists accrual_journal_entry_id uuid,
+  add column if not exists payment_journal_entry_id uuid,
+  add column if not exists bank_account_id uuid,
+  add column if not exists approved_by uuid,
+  add column if not exists approved_at timestamptz,
+  add column if not exists paid_at timestamptz,
+  add column if not exists notes text,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.wps_exports (
   id uuid primary key default gen_random_uuid(),
@@ -200,6 +423,23 @@ create table if not exists public.wps_exports (
   exported_at timestamptz not null default now(),
   notes text
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.wps_exports
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists payroll_run_id uuid,
+  add column if not exists format text,
+  add column if not exists file_name text,
+  add column if not exists employee_count integer default 0,
+  add column if not exists total_net numeric default 0,
+  add column if not exists status text default 'exported_not_submitted',
+  add column if not exists submission_reference text,
+  add column if not exists exported_by uuid,
+  add column if not exists exported_at timestamptz default now(),
+  add column if not exists notes text;
+
 
 create index if not exists salary_components_company_idx on public.salary_components (company_id, is_active);
 create index if not exists employee_salary_structures_emp_idx

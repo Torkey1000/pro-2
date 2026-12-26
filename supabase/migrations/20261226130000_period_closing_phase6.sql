@@ -25,6 +25,26 @@ create table if not exists public.accounting_periods (
   check (end_date >= start_date),
   unique (company_id, start_date, end_date)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.accounting_periods
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists name text,
+  add column if not exists start_date date,
+  add column if not exists end_date date,
+  add column if not exists status text default 'open',
+  add column if not exists locked_by uuid,
+  add column if not exists locked_at timestamptz,
+  add column if not exists reopened_by uuid,
+  add column if not exists reopened_at timestamptz,
+  add column if not exists reopen_reason text,
+  add column if not exists notes text,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.period_closings (
   id uuid primary key default gen_random_uuid(),
@@ -43,6 +63,25 @@ create table if not exists public.period_closings (
   created_at timestamptz not null default now(),
   unique (company_id, closing_type, fiscal_year)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.period_closings
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists closing_type text default 'annual',
+  add column if not exists fiscal_year integer,
+  add column if not exists period_id uuid,
+  add column if not exists revenue_total numeric default 0,
+  add column if not exists expense_total numeric default 0,
+  add column if not exists net_profit numeric default 0,
+  add column if not exists retained_earnings_account_id uuid,
+  add column if not exists journal_entry_id uuid,
+  add column if not exists closed_by uuid,
+  add column if not exists closed_at timestamptz default now(),
+  add column if not exists notes text,
+  add column if not exists created_at timestamptz default now();
+
 
 create index if not exists accounting_periods_company_dates_idx
   on public.accounting_periods (company_id, start_date, end_date, status);

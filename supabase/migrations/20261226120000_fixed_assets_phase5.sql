@@ -40,6 +40,37 @@ create table if not exists public.fixed_assets (
   check (salvage_value < cost),
   check (accumulated_depreciation <= cost)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.fixed_assets
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists asset_code text,
+  add column if not exists name text,
+  add column if not exists category text default '',
+  add column if not exists location text,
+  add column if not exists supplier_name text,
+  add column if not exists acquisition_date date default current_date,
+  add column if not exists in_service_date date,
+  add column if not exists cost numeric,
+  add column if not exists vat_amount numeric default 0,
+  add column if not exists salvage_value numeric default 0,
+  add column if not exists useful_life_years numeric,
+  add column if not exists depreciation_method text default 'straight_line',
+  add column if not exists declining_rate_percent numeric,
+  add column if not exists accumulated_depreciation numeric default 0,
+  add column if not exists status text default 'active',
+  add column if not exists asset_account_id uuid,
+  add column if not exists accumulated_account_id uuid,
+  add column if not exists expense_account_id uuid,
+  add column if not exists payable_account_id uuid,
+  add column if not exists purchase_journal_entry_id uuid,
+  add column if not exists notes text,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
 
 create table if not exists public.depreciation_entries (
   id uuid primary key default gen_random_uuid(),
@@ -55,6 +86,22 @@ create table if not exists public.depreciation_entries (
   created_at timestamptz not null default now(),
   unique (asset_id, period_year, period_month)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.depreciation_entries
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists asset_id uuid,
+  add column if not exists period_year integer,
+  add column if not exists period_month integer,
+  add column if not exists amount numeric,
+  add column if not exists accumulated_after numeric default 0,
+  add column if not exists book_value_after numeric default 0,
+  add column if not exists journal_entry_id uuid,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now();
+
 
 create table if not exists public.asset_disposals (
   id uuid primary key default gen_random_uuid(),
@@ -76,6 +123,28 @@ create table if not exists public.asset_disposals (
   created_at timestamptz not null default now(),
   check (disposal_type = 'sale' or proceeds = 0)
 );
+-- استكمال دفاعي: إن وُجد الجدول من قبل ببنية أقدم، تُضاف الأعمدة
+-- الناقصة قبل أي فهرس/سياسة/استعمال في الواجهة (بلا not null/check
+-- على صفوف قائمة؛ القيود الكاملة في إنشاء الجدول الجديد فقط).
+alter table public.asset_disposals
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists company_id uuid,
+  add column if not exists asset_id uuid,
+  add column if not exists disposal_type text,
+  add column if not exists disposal_date date default current_date,
+  add column if not exists proceeds numeric default 0,
+  add column if not exists accumulated_at_disposal numeric default 0,
+  add column if not exists book_value numeric default 0,
+  add column if not exists gain_loss numeric default 0,
+  add column if not exists buyer_name text,
+  add column if not exists reason text,
+  add column if not exists cash_account_id uuid,
+  add column if not exists gain_account_id uuid,
+  add column if not exists loss_account_id uuid,
+  add column if not exists journal_entry_id uuid,
+  add column if not exists created_by uuid,
+  add column if not exists created_at timestamptz default now();
+
 
 create index if not exists fixed_assets_company_status_idx
   on public.fixed_assets (company_id, status, category);
