@@ -1,9 +1,9 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import AppLayout from "@/components/AppLayout";
 import { useToast } from "@/components/ui/use-toast";
 import { FileText, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import PageHeader from "@/components/PageHeader";
 
 export default function FinancialPage() {
   const { toast } = useToast();
@@ -16,8 +16,9 @@ export default function FinancialPage() {
   };
 
   return (
-    <AppLayout>
-      <div className="max-w-6xl mx-auto space-y-6">
+    <>
+      <div className="space-y-6">
+        <PageHeader title="التقارير المالية" description="تقارير مالية من الدفاتر المحاسبية" />
         <Card>
           <CardHeader>
             <CardTitle className="text-primary flex items-center gap-2">
@@ -38,6 +39,6 @@ export default function FinancialPage() {
           </CardContent>
         </Card>
       </div>
-    </AppLayout>
+    </>
   );
 }

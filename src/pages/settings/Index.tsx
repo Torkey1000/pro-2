@@ -7,18 +7,14 @@ import { TaskScheduler } from "@/components/settings/TaskScheduler";
 import { LoanCalculator } from "@/components/settings/LoanCalculator";
 import { BusinessPlanner } from "@/components/settings/BusinessPlanner";
 import { ActivityLog } from "@/components/settings/ActivityLog";
+import PageHeader from "@/components/PageHeader";
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("task-scheduler");
 
   return (
-    <div className="container mx-auto py-6">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold flex items-center">
-          <Settings className="mr-2 h-6 w-6" />
-          الأدوات والإعدادات
-        </h1>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="الأدوات والإعدادات" description="أدوات مساعدة وسجل أنشطة النظام" />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="grid grid-cols-2 lg:grid-cols-4 h-auto">

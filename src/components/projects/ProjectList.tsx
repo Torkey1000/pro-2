@@ -12,6 +12,7 @@ import {
 import { format } from "date-fns";
 import { ar } from "date-fns/locale";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -58,6 +59,7 @@ type Project = {
 const getStatusBadge = (status: string) => {
   switch (status) {
     case "planned":
+    case "planning":
       return { label: "مخطط له", variant: "secondary", icon: <Clock className="h-3 w-3 mr-1" /> };
     case "in-progress":
       return { label: "قيد التنفيذ", variant: "warning", icon: <AlertTriangle className="h-3 w-3 mr-1" /> };
@@ -65,8 +67,13 @@ const getStatusBadge = (status: string) => {
       return { label: "مكتمل", variant: "success", icon: <CheckCircle className="h-3 w-3 mr-1" /> };
     case "cancelled":
       return { label: "ملغي", variant: "destructive", icon: <XCircle className="h-3 w-3 mr-1" /> };
+    case "on_hold":
+    case "on-hold":
+      return { label: "متوقف مؤقتاً", variant: "outline", icon: <Clock className="h-3 w-3 mr-1" /> };
+    case "active":
+      return { label: "نشط", variant: "success", icon: <CheckCircle className="h-3 w-3 mr-1" /> };
     default:
-      return { label: status, variant: "outline", icon: null };
+      return { label: "حالة أخرى", variant: "outline", icon: null };
   }
 };
 
@@ -75,6 +82,7 @@ export default function ProjectList() {
   const queryClient = useQueryClient();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
+  const [search, setSearch] = useState("");
 
   // استعلام لجلب المشاريع
   const { data: projects, isLoading } = useQuery({
@@ -174,9 +182,11 @@ export default function ProjectList() {
     );
   }
 
+  const visible = (projects ?? []).filter((p) => p.title.toLowerCase().includes(search.trim().toLowerCase()));
   return (
-    <>
-      <div className="rounded-md border">
+    <div className="space-y-4">
+      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث باسم المشروع…" className="max-w-md bg-card" />
+      <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -190,14 +200,14 @@ export default function ProjectList() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {projects?.length === 0 ? (
+            {visible.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
-                  لا توجد مشاريع متاحة. قم بإضافة مشروع جديد للبدء.
+                  لا مشاريع مطابقة. أضف مشروعاً جديداً أو غيّر البحث.
                 </TableCell>
               </TableRow>
             ) : (
-              projects?.map((project) => {
+              visible.map((project) => {
                 const statusBadge = getStatusBadge(project.status);
                 
                 return (
@@ -315,6 +325,6 @@ export default function ProjectList() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   );
 }

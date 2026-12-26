@@ -1,7 +1,6 @@
 
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import AppLayout from "@/components/AppLayout";
 import { Calculator, FileText, Download, FileCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -229,8 +228,8 @@ export default function ZakatPage() {
   };
 
   return (
-    <AppLayout>
-      <div className="max-w-6xl mx-auto space-y-6 p-6">
+    <>
+      <div className="space-y-6">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
           <div>
             <h1 className="text-2xl font-bold">الزكاة والضرائب</h1>
@@ -453,6 +452,6 @@ export default function ZakatPage() {
           </TabsContent>
         </Tabs>
       </div>
-    </AppLayout>
+    </>
   );
 }

@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 
 type Client = {
   id: string;
@@ -50,6 +51,7 @@ export default function ClientList() {
   const queryClient = useQueryClient();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
+  const [search, setSearch] = useState("");
 
   // استعلام لجلب العملاء
   const { data: clients, isLoading } = useQuery({
@@ -117,9 +119,12 @@ export default function ClientList() {
     );
   }
 
+  const visible = (clients ?? []).filter((c) =>
+    [c.name, c.email, c.phone, c.contact_person].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   return (
-    <>
-      <div className="rounded-md border">
+    <div className="space-y-4">
+      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث بالاسم أو البريد أو الهاتف…" className="max-w-md bg-card" />
+      <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -134,14 +139,14 @@ export default function ClientList() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {clients?.length === 0 ? (
+            {visible.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="text-center py-6 text-muted-foreground">
-                  لا يوجد عملاء متاحين. قم بإضافة عميل جديد للبدء.
+                  لا عملاء مطابقين. أضف عميلاً جديداً أو غيّر البحث.
                 </TableCell>
               </TableRow>
             ) : (
-              clients?.map((client) => (
+              visible.map((client) => (
                 <TableRow key={client.id}>
                   <TableCell className="font-medium">{client.name}</TableCell>
                   <TableCell>
@@ -220,6 +225,6 @@ export default function ClientList() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   );
 }

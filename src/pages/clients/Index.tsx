@@ -1,6 +1,5 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import AppLayout from "@/components/AppLayout";
 import { useToast } from "@/hooks/use-toast";
 import { UserSquare2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,27 +7,24 @@ import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ClientList from "@/components/clients/ClientList";
 import ClientForm from "@/components/clients/ClientForm";
+import PageHeader from "@/components/PageHeader";
 
 export default function ClientsPage() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("list");
 
   return (
-    <AppLayout>
-      <div className="max-w-6xl mx-auto space-y-6">
-        <div className="flex justify-between items-center">
-          <h1 className="text-2xl font-bold">إدارة العملاء</h1>
-          <Button onClick={() => setActiveTab("new")} className="gap-2">
+    <>
+      <div className="space-y-6">
+        <PageHeader title="العملاء" description="قائمة العملاء وبيانات التواصل والفوترة" action={<Button onClick={() => setActiveTab("new")} className="gap-2">
             <Plus className="h-4 w-4" />
             عميل جديد
-          </Button>
-        </div>
+          </Button>} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-1">
             <TabsTrigger value="list">قائمة العملاء</TabsTrigger>
-            <TabsTrigger value="new">عميل جديد</TabsTrigger>
-          </TabsList>
+                      </TabsList>
           <TabsContent value="list">
             <ClientList />
           </TabsContent>
@@ -37,6 +33,6 @@ export default function ClientsPage() {
           </TabsContent>
         </Tabs>
       </div>
-    </AppLayout>
+    </>
   );
 }

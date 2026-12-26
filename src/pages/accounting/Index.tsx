@@ -3,13 +3,13 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import AppLayout from "@/components/AppLayout";
 import JournalEntryTable from "./components/JournalEntryTable";
 import JournalEntryDialog from "./components/JournalEntryDialog";
 import JournalEntryImportExport from "./components/JournalEntryImportExport";
 import { useJournalEntries } from "./hooks/useJournalEntries";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Ledger from "@/components/accounting/ledger/Ledger";
+import PageHeader from "@/components/PageHeader";
 import type { JournalEntry } from "@/types/database";
 
 export default function AccountingPage() {
@@ -33,7 +33,9 @@ export default function AccountingPage() {
   };
 
   return (
-    <AppLayout>
+    <>
+      <div className="space-y-6">
+      <PageHeader title="المحاسبة" description="الدفاتر المزدوجة وشجرة الحسابات وميزان المراجعة" />
       <Tabs defaultValue="ledger" dir="rtl">
         <TabsList className="mb-4">
           <TabsTrigger value="ledger">الدفاتر</TabsTrigger>
@@ -75,6 +77,7 @@ export default function AccountingPage() {
       </Card>
         </TabsContent>
       </Tabs>
-    </AppLayout>
+    </div>
+    </>
   );
 }

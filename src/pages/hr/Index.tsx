@@ -1,5 +1,4 @@
 
-import AppLayout from "@/components/AppLayout";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { HRPageHeader } from "./components/HRPageHeader";
 import { HRDashboardCards } from "./components/HRDashboardCards";
@@ -22,8 +21,8 @@ export default function HRPage() {
   } = useEmployeeData();
 
   return (
-    <AppLayout>
-      <div className="max-w-7xl mx-auto space-y-6 p-4 sm:p-6">
+    <>
+      <div className="space-y-6">
         <HRPageHeader
           isDialogOpen={isDialogOpen}
           setIsDialogOpen={setIsDialogOpen}
@@ -42,6 +41,6 @@ export default function HRPage() {
           setActiveTab={setActiveTab}
         />
       </div>
-    </AppLayout>
+    </>
   );
 }

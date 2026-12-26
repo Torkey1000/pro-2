@@ -43,7 +43,7 @@ type LooseClient = {
 };
 const db = supabase as unknown as LooseClient;
 
-const fmt = (n: number) => n.toLocaleString("ar-SA", { maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const docCount = (docs: unknown) => (Array.isArray(docs) ? docs.length : 0);
 
 export default function OwnershipLedger() {

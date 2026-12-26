@@ -3,7 +3,7 @@
 
 export interface Account {
   id: string;
-  code: string;
+  account_number: string;
   name_ar: string;
   account_type: "asset" | "liability" | "equity" | "revenue" | "expense";
   parent_id: string | null;
@@ -120,7 +120,7 @@ export function accountBalances(
         balance: round2(debitNature ? debit - credit : credit - debit),
       };
     })
-    .sort((a, b) => a.account.code.localeCompare(b.account.code));
+    .sort((a, b) => a.account.account_number.localeCompare(b.account.account_number));
 }
 
 export interface TrialBalance {

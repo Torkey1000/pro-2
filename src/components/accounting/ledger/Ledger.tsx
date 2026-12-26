@@ -44,7 +44,7 @@ type LooseClient = {
   auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> };
 };
 const db = supabase as unknown as LooseClient;
-const fmt = (n: number) => n.toLocaleString("ar-SA", { maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 interface DraftLine extends JournalLineInput { key: number }
 let lineKey = 0;
@@ -57,6 +57,7 @@ export default function Ledger() {
   const [lines, setLines] = useState<JournalLine[]>([]);
   const [loading, setLoading] = useState(true);
   const [tablesMissing, setTablesMissing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -68,14 +69,19 @@ export default function Ledger() {
   const load = useCallback(async () => {
     setLoading(true);
     const [acc, ent, lin] = await Promise.all([
-      db.from("chart_of_accounts").select("*").order("code", { ascending: true }),
+      db.from("chart_of_accounts").select("*").order("account_number", { ascending: true }),
       db.from("journal_entries_v2").select("*").order("entry_no", { ascending: false }),
       db.from("journal_lines").select("*").order("created_at", { ascending: true }),
     ]);
-    if (acc.error || ent.error || lin.error) {
-      setTablesMissing(true);
+    const firstError = acc.error || ent.error || lin.error;
+    if (firstError) {
+      const msg = firstError.message || "";
+      const missing = /does not exist|not find the table|schema cache|42P01|PGRST205/i.test(msg);
+      setTablesMissing(missing);
+      setLoadError(missing ? null : msg);
     } else {
       setTablesMissing(false);
+      setLoadError(null);
       setAccounts((acc.data as Account[]) ?? []);
       setEntries((ent.data as JournalEntry[]) ?? []);
       setLines((lin.data as JournalLine[]) ?? []);
@@ -99,7 +105,7 @@ export default function Ledger() {
   const accountName = useCallback(
     (id: string) => {
       const a = accounts.find((x) => x.id === id);
-      return a ? `${a.code} — ${a.name_ar}` : id;
+      return a ? `${a.account_number} — ${a.name_ar}` : id;
     },
     [accounts],
   );
@@ -228,6 +234,18 @@ export default function Ledger() {
 
   if (loading) return <p className="py-8 text-center text-muted-foreground">جارٍ التحميل…</p>;
 
+  if (loadError) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>تعذر تحميل الدفاتر</AlertTitle>
+        <AlertDescription>
+          حدث خطأ أثناء جلب بيانات المحاسبة: {loadError}
+          <Button variant="outline" size="sm" className="mt-3 block" onClick={() => void load()}>إعادة المحاولة</Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
   if (tablesMissing) {
     return (
       <Alert>
@@ -287,7 +305,7 @@ export default function Ledger() {
                     value={l.account_id} onChange={(e) => setLine(l.key, { account_id: e.target.value })}>
                     <option value="">اختر الحساب…</option>
                     {postable.map((a) => (
-                      <option key={a.id} value={a.id}>{a.code} — {a.name_ar}</option>
+                      <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>
                     ))}
                   </select>
                 </div>
@@ -392,7 +410,7 @@ export default function Ledger() {
                 <tbody>
                   {tb.rows.map((r) => (
                     <tr key={r.account.id} className="border-b">
-                      <td className="py-2">{r.account.code} — {r.account.name_ar}</td>
+                      <td className="py-2">{r.account.account_number} — {r.account.name_ar}</td>
                       <td>{fmt(r.debit)}</td><td>{fmt(r.credit)}</td><td>{fmt(r.balance)}</td>
                     </tr>
                   ))}
@@ -413,7 +431,7 @@ export default function Ledger() {
             <ul className="space-y-1 text-sm">
               {accounts.map((a) => (
                 <li key={a.id} className={a.is_postable ? "" : "font-bold"}>
-                  <span dir="ltr">{a.code}</span> — {a.name_ar}
+                  <span dir="ltr">{a.account_number}</span> — {a.name_ar}
                   <span className="text-muted-foreground"> ({TYPE_LABEL[a.account_type]})</span>
                   {!a.is_active && <Badge variant="secondary" className="mr-2">غير نشط</Badge>}
                 </li>

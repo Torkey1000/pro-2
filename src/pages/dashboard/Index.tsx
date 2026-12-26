@@ -4,6 +4,7 @@ import { DashboardStats } from "@/components/dashboard/DashboardStats";
 import { DashboardTabs } from "@/components/dashboard/DashboardTabs";
 import { supabase } from "@/integrations/supabase/client";
 import { Users, FileText, FolderKanban, UserSquare2 } from "lucide-react";
+import PageHeader from "@/components/PageHeader";
 
 /** عدّ حقيقي لصفوف جدول، دون جلب البيانات نفسها. */
 async function countRows(table: "employees" | "projects" | "clients" | "company_documents") {
@@ -33,30 +34,30 @@ export default function DashboardPage() {
     {
       title: "عدد الموظفين",
       value: value(counts?.employees),
-      change: "من قاعدة البيانات",
+      change: "إجمالي مسجل",
       changeType: "neutral",
-      icon: <Users className="text-green-500" />,
+      icon: <Users className="text-primary" />,
     },
     {
       title: "المشاريع",
       value: value(counts?.projects),
-      change: "من قاعدة البيانات",
+      change: "إجمالي مسجل",
       changeType: "neutral",
-      icon: <FolderKanban className="text-blue-500" />,
+      icon: <FolderKanban className="text-primary" />,
     },
     {
       title: "العملاء",
       value: value(counts?.clients),
-      change: "من قاعدة البيانات",
+      change: "إجمالي مسجل",
       changeType: "neutral",
-      icon: <UserSquare2 className="text-purple-500" />,
+      icon: <UserSquare2 className="text-primary" />,
     },
     {
       title: "المستندات",
       value: value(counts?.documents),
-      change: "من قاعدة البيانات",
+      change: "إجمالي مسجل",
       changeType: "neutral",
-      icon: <FileText className="text-amber-500" />,
+      icon: <FileText className="text-primary" />,
     },
   ];
 
@@ -79,7 +80,8 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 md:p-8">
+    <div className="space-y-6">
+      <PageHeader title="لوحة المعلومات" description="نظرة شاملة على الشركة ومؤشراتها" />
       <DashboardStats stats={stats} />
 
       <div className="grid gap-4 md:grid-cols-12">

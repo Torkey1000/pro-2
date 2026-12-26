@@ -52,7 +52,7 @@ type LooseClient = {
   auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> };
 };
 const db = supabase as unknown as LooseClient;
-const fmt = (n: number) => n.toLocaleString("ar-SA", { maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 export default function HRAutomation() {
   const { toast } = useToast();

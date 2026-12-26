@@ -95,3 +95,17 @@
     line-height: 1.5;
   }
 }
+
+@layer base {
+  :root {
+    --background: 210 33% 98%;
+    --primary: 174 72% 26%;
+    --primary-foreground: 0 0% 100%;
+    --accent: 174 45% 93%;
+    --accent-foreground: 174 72% 20%;
+    --ring: 174 72% 26%;
+    --radius: 0.75rem;
+  }
+  body { font-variant-numeric: tabular-nums; }
+  table { font-variant-numeric: tabular-nums; }
+}
