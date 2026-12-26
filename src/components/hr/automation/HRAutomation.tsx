@@ -107,7 +107,7 @@ export default function HRAutomation() {
     () => leaves.filter((l) => l.status === "approved" && l.end_date >= today),
     [leaves, today],
   );
-  const alerts = useMemo(() => expiryAlerts(docs, 30), [docs]);
+  const alerts = useMemo(() => expiryAlerts(docs, 90), [docs]);
   const openTasks = useMemo(() => tasks.filter((t) => t.status === "open"), [tasks]);
   const selectedEmployee = employees.find((e) => e.id === employeeId);
   const selectedBalance = selectedEmployee
@@ -211,7 +211,7 @@ export default function HRAutomation() {
         {[
           { label: tr("عدد الموظفين"), value: fmt(employees.length) },
           { label: tr("إجازات معتمدة قادمة"), value: fmt(upcomingLeaves.length) },
-          { label: tr("مستندات تنتهي خلال 30 يوماً"), value: fmt(alerts.length) },
+          { label: tr("مستندات تنتهي خلال 90 يوماً"), value: fmt(alerts.length) },
           { label: tr("مهام تهيئة مفتوحة"), value: fmt(openTasks.length) },
         ].map((kpi) => (
           <Card key={kpi.label}>
@@ -285,6 +285,17 @@ export default function HRAutomation() {
                 <Badge variant={l.status === "approved" ? "default" : l.status === "rejected" ? "destructive" : "secondary"}>
                   {STATUS_LABEL[l.status] ?? l.status}
                 </Badge>
+                {l.status === "pending" && l.leave_type === "annual" && (() => {
+                  const emp = employees.find((e) => e.id === l.employee_id);
+                  if (!emp) return null;
+                  const bal = leaveBalance(emp.joining_date, leaves, emp.id);
+                  return (
+                    <span className="text-[12px] text-muted-foreground">
+                      {tr("الرصيد")}: {tr("قبل")} <bdi className="bidi-num">{fmt(bal.remaining)}</bdi>
+                      {" ← "}{tr("بعد")} <bdi className="bidi-num">{fmt(bal.remaining - l.days)}</bdi> {tr("يوم")}
+                    </span>
+                  );
+                })()}
                 {l.status === "pending" && (
                   <>
                     <Button size="sm" onClick={() => decideLeave(l, "approved")}>{tr("اعتماد")}</Button>
@@ -301,12 +312,12 @@ export default function HRAutomation() {
         <Card>
           <CardHeader><CardTitle>{tr("تنبيهات انتهاء المستندات")}</CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {alerts.length === 0 && <p className="text-sm text-muted-foreground">{tr("لا مستندات تنتهي خلال 30 يوماً.")}</p>}
+            {alerts.length === 0 && <p className="text-sm text-muted-foreground">{tr("لا مستندات تنتهي خلال 90 يوماً.")}</p>}
             {alerts.map((a) => (
               <div key={a.item.id} className="flex items-center justify-between rounded-md border p-3 text-sm">
                 <span>{empName(a.item.employee_id)} — {a.item.title}</span>
                 <Badge variant={a.level === "soon" ? "secondary" : "destructive"}>
-                  {a.daysLeft < 0 ? tr("منتهٍ منذ {0} يوم", fmt(-a.daysLeft)) : tr("متبقٍ {0} يوم", fmt(a.daysLeft))}
+                  {a.daysLeft < 0 ? tr("منتهٍ منذ {0} يوم", fmt(-a.daysLeft)) : `${tr(a.daysLeft <= 30 ? "خلال 30 يوماً" : a.daysLeft <= 60 ? "خلال 60 يوماً" : "خلال 90 يوماً")} — ${tr("متبقٍ {0} يوم", fmt(a.daysLeft))}`}
                 </Badge>
               </div>
             ))}

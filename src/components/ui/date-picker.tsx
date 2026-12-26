@@ -48,7 +48,7 @@ export function DatePicker({
         <Button
           variant="outline"
           className={cn(
-            "w-full justify-start text-right font-normal",
+            "w-full justify-start font-normal tabular-nums",
             !date && "text-muted-foreground",
             className
           )}
@@ -58,13 +58,13 @@ export function DatePicker({
           {date ? format(date, "yyyy-MM-dd") : placeholder}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent className="w-auto p-0" align="start"><div dir="ltr" lang="en-GB-u-nu-latn" className="tabular-nums">
         <Calendar
           mode="single"
           selected={date}
           onSelect={handleSelect}
           initialFocus
-        />
+        /></div>
       </PopoverContent>
     </Popover>
   );

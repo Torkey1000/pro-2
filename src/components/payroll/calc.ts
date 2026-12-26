@@ -290,3 +290,101 @@ export function wpsProblems(rows: WpsRow[]): string[] {
   });
   return problems;
 }
+
+/* ===== جزاء غياب معتمد → بند خصم موثق في أول مسيّر =====
+   مكوّن راتب ثابت بكود حتمي مشتق من حالة الغياب: إعادة الاعتماد تجد
+   المكوّن/الإسناد نفسه فلا ازدواج، والإسناد يُعطَّل بعد دخوله مسيّراً
+   فلا يتكرر شهرياً، واسمه يحمل المرجع القانوني وتاريخ الغياب. */
+export const ABSENCE_PENALTY_PREFIX = "ABS-PEN-";
+export function absencePenaltyCode(absenceCaseId: string): string {
+  return ABSENCE_PENALTY_PREFIX + String(absenceCaseId).replace(/-/g, "").slice(0, 12).toUpperCase();
+}
+export interface AbsencePenaltyCase {
+  id: string; absence_date: string; deduction_amount: number;
+  deduction_days?: number; reference_code?: string | null; penalty_note?: string | null;
+}
+export function absencePenaltyComponent(c: AbsencePenaltyCase) {
+  const ref = c.reference_code?.trim() || "لائحة الجزاءات المعتمدة";
+  return {
+    code: absencePenaltyCode(c.id),
+    name_ar: `خصم جزاء غياب ${c.absence_date} (${c.deduction_days ?? ""} يوم أجر — ${ref})`,
+    name_en: `Absence penalty deduction ${c.absence_date} (${ref})`,
+    kind: "deduction" as const, calc_type: "fixed" as const,
+    default_amount: round2(c.deduction_amount), default_percent: 0,
+    is_gosi_subject: false, is_active: true,
+  };
+}
+export const isAbsencePenaltyCode = (code: string) => String(code).startsWith(ABSENCE_PENALTY_PREFIX);
+
+/* ===== فحص رواتب قبل الاعتماد (نمط SAP مبسطاً بمحتوى سعودي) =====
+   تنبيهات قابلة للمراجعة قبل اعتماد المسيّر: آيبان، إقامة منتهية/قريبة،
+   تغير راتب عن المسيّر السابق بعتبة 5%، خصم غياب وخطر ازدواج حسم الأجر،
+   حالات غياب غير معتمدة، وصافٍ غير موجب. لا تكامل خارجي يُدّعى. */
+export interface PreCheckLine {
+  employee_id: string; employee_name: string; iban?: string | null;
+  basic_salary: number; gross: number; deductions_total: number; net: number;
+  absence_deduction?: number;
+}
+export interface PreCheckWarning {
+  level: "error" | "warning" | "info";
+  code: "iban" | "iqama_expired" | "iqama_soon" | "salary_change"
+    | "absence_deduction" | "absence_double" | "absence_unapproved" | "net_nonpositive";
+  employeeName: string; detail: string;
+}
+export function payrollPreChecks(input: {
+  lines: PreCheckLine[];
+  employees: { id: string; iqama_expiry?: string | null }[];
+  lineComponentNames: Record<string, string[]>; // employee_id -> أسماء مكونات السطر
+  previousLines?: { employee_id: string; basic_salary: number }[];
+  unapprovedAbsenceEmployeeIds?: string[];
+  periodEnd: string; // YYYY-MM-DD
+  salaryChangeThresholdPct?: number;
+}): PreCheckWarning[] {
+  const out: PreCheckWarning[] = [];
+  const threshold = input.salaryChangeThresholdPct ?? 5;
+  const soon = new Date(input.periodEnd); soon.setDate(soon.getDate() + 30);
+  const soonStr = soon.toISOString().slice(0, 10);
+  for (const l of input.lines) {
+    const name = l.employee_name;
+    if (!isValidSaudiIban(l.iban ?? "")) {
+      out.push({ level: "error", code: "iban", employeeName: name, detail: "" });
+    }
+    const emp = input.employees.find((e) => e.id === l.employee_id);
+    if (emp?.iqama_expiry) {
+      if (emp.iqama_expiry < input.periodEnd) {
+        out.push({ level: "error", code: "iqama_expired", employeeName: name, detail: emp.iqama_expiry });
+      } else if (emp.iqama_expiry <= soonStr) {
+        out.push({ level: "warning", code: "iqama_soon", employeeName: name, detail: emp.iqama_expiry });
+      }
+    }
+    const prev = input.previousLines?.find((p) => p.employee_id === l.employee_id);
+    if (prev && prev.basic_salary > 0) {
+      const pct = Math.abs(l.basic_salary - prev.basic_salary) / prev.basic_salary * 100;
+      if (pct > threshold) {
+        out.push({ level: "warning", code: "salary_change", employeeName: name,
+          detail: `أساسي ${prev.basic_salary} ← ${l.basic_salary} (${round2(pct)}%)` });
+      }
+    }
+    const comps = input.lineComponentNames[l.employee_id] ?? [];
+    const hasPenalty = comps.some((n) => n.includes("خصم جزاء غياب"));
+    if (hasPenalty) {
+      out.push({ level: "info", code: "absence_deduction", employeeName: name,
+        detail: comps.filter((n) => n.includes("خصم جزاء غياب")).join("، ") });
+      if ((l.absence_deduction ?? 0) > 0) {
+        out.push({ level: "warning", code: "absence_double", employeeName: name,
+          detail: "" });
+      }
+    } else if ((l.absence_deduction ?? 0) > 0) {
+      out.push({ level: "info", code: "absence_deduction", employeeName: name,
+        detail: String(round2(l.absence_deduction ?? 0)) });
+    }
+    if (input.unapprovedAbsenceEmployeeIds?.includes(l.employee_id)) {
+      out.push({ level: "warning", code: "absence_unapproved", employeeName: name,
+        detail: "" });
+    }
+    if (!(l.net > 0)) {
+      out.push({ level: "error", code: "net_nonpositive", employeeName: name, detail: String(round2(l.net)) });
+    }
+  }
+  return out;
+}

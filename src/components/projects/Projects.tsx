@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { projectKpis, tasksProgress } from "./calc";
+import { statusLabel, percentText } from "@/lib/display";
+import { logAudit } from "@/lib/audit";
 
 const STATUS: Record<string, string> = {
   planned: "مخطط له", "in-progress": "قيد التنفيذ", completed: "مكتمل",
@@ -85,6 +87,7 @@ export default function Projects() {
       if (!res.error) toast({ title: tr("حُفظ الأساسي — التفاصيل الموسعة بعد تطبيق الهجرة") });
     }
     if (res.error) { toast({ title: tr("فشل إنشاء المشروع"), description: res.error.message, variant: "destructive" }); return; }
+    await logAudit("المشاريع", "projects", "إنشاء مشروع", f.title);
     toast({ title: tr("تم إنشاء المشروع بنجاح") });
     setF({ status: "planned", priority: "medium", currency: "SAR", risk_level: "medium" });
     await load();
@@ -100,13 +103,16 @@ export default function Projects() {
     const { id: _id, created_at: _c, ...rest } = p;
     const res = await db.from("projects").insert({ ...rest, title: `${str(p.title)} — ${tr("نسخة")}`, status: "planned", progress: 0 }).select("id").single();
     if (res.error) { toast({ title: tr("فشل النسخ"), description: res.error.message, variant: "destructive" }); return; }
+    await logAudit("المشاريع", "projects", "نسخ مشروع", str(p.title));
     toast({ title: tr("نُسخ المشروع") }); await load();
   }
 
   async function addTask() {
     if (!selected || !task.title?.trim()) return;
+    const { data: auth } = await db.auth.getUser();
     const res = await db.from("project_tasks").insert({
       company_id: company?.id ?? null, project_id: selected.id,
+      created_by: auth.user?.id ?? null,
       phase: task.phase || null, title: task.title, assignee: task.assignee || null,
       start_date: task.start_date || null, due_date: task.due_date || null,
       status: task.status, progress: Number(task.progress) || 0,
@@ -151,21 +157,22 @@ export default function Projects() {
           {visible.length === 0 ? <div className="ds-empty">{tr("لا مشاريع بعد — أنشئ أول مشروع من تبويب مشروع جديد")}</div> : (
             <div className="overflow-x-auto rounded-xl border bg-card"><table className="w-full text-[13px]">
               <thead><tr><th>{tr("المشروع")}</th><th>{tr("العميل")}</th><th>{tr("الحالة")}</th><th>{tr("التقدم")}</th>
-                <th>{tr("قيمة العقد")}</th><th>{tr("التكلفة الفعلية")}</th><th>{tr("الربحية")}</th><th>{tr("تنبيهات")}</th><th>{tr("إجراءات")}</th></tr></thead>
+                <th>{tr("قيمة العقد")}</th><th>{tr("التكلفة الفعلية")}</th><th>{tr("ربح عقد متوقع")}</th><th>{tr("ربح مفوتر")}</th><th>{tr("تنبيهات")}</th><th>{tr("إجراءات")}</th></tr></thead>
               <tbody>{visible.map((p) => {
                 const k = projectKpis(p as never);
                 const pt = tasks.filter((t) => str(t.project_id) === str(p.id));
                 const prog = pt.length ? tasksProgress(pt as never) : num(p.progress);
                 return (
                   <tr key={str(p.id)}>
-                    <td className="font-medium">{str(p.title)}{p.is_template ? <Badge variant="outline" className="ms-1">{tr("قالب")}</Badge> : null}
+                    <td className="min-w-40 break-words font-medium">{str(p.title)}{p.is_template ? <Badge variant="outline" className="ms-1">{tr("قالب")}</Badge> : null}
                       {p.archived_at ? <Badge variant="secondary" className="ms-1">{tr("مؤرشف")}</Badge> : null}</td>
                     <td>{str(p.client_name) || "—"}</td>
                     <td><Badge variant="outline">{tr(STATUS[str(p.status)] ?? "حالة أخرى")}</Badge></td>
-                    <td dir="ltr" className="tabular-nums">{prog}%</td>
+                    <td><span className="bidi-num">{percentText(prog)}</span></td>
                     <td dir="ltr" className="tabular-nums">{fmt(k.value)}</td>
                     <td dir="ltr" className="tabular-nums">{fmt(k.actual)}</td>
-                    <td dir="ltr" className="tabular-nums">{fmt(k.profit)} ({k.marginPct}%)</td>
+<td title={tr("قيمة العقد − التكلفة المخططة (أو الفعلية إن لم تُخطط)")}><span className="bidi-num">{fmt(k.expectedContractProfit)} ({percentText(k.expectedMarginPct)})</span></td>
+                    <td title={tr("المفوتر − التكلفة الفعلية")}><span className="bidi-num">{fmt(k.invoicedProfit)}</span></td>
                     <td>{k.overdue ? <Badge variant="destructive">{tr("متأخر")}</Badge> : null}
                       {k.costOverrun ? <Badge variant="destructive" className="ms-1">{tr("تجاوز تكلفة")}</Badge> : null}</td>
                     <td><div className="flex flex-wrap gap-1">
@@ -228,12 +235,15 @@ export default function Projects() {
             return (<>
               <div className="ds-grid">
                 {[[tr("قيمة العقد"), k.value], [tr("الميزانية المخططة"), k.planned],
-                  [tr("التكلفة الفعلية"), k.actual], [tr("الربحية"), k.profit],
-                  [tr("المفوتر"), k.invoiced], [tr("المحصّل"), k.collected],
+                  [tr("التكلفة الفعلية"), k.actual],
+                  [tr("ربح عقد متوقع"), k.expectedContractProfit],
+                  [tr("المفوتر"), k.invoiced], [tr("ربح مفوتر"), k.invoicedProfit],
+                  [tr("المحصّل"), k.collected], [tr("ربح محصّل"), k.collectedProfit],
                   [tr("المستحق على العميل"), k.receivable],
-                  [tr("تقدم المهام"), tasksProgress(selTasks as never)]].map(([l, v], i) => (
+                  [tr("غير مفوتر بعد"), k.uninvoiced],
+                  [tr("تقدم المهام"), tasksProgress(selTasks as never)]].map(([l, v], i, arr) => (
                   <div key={i} className="ds-kpi"><div className="ds-kpi-label">{l}</div>
-                    <div className="ds-kpi-value" dir="ltr">{fmt(Number(v))}{i === 7 ? "%" : ""}</div></div>
+                    <div className="ds-kpi-value" dir="ltr">{fmt(Number(v))}{i === arr.length - 1 ? "%" : ""}</div></div>
                 ))}
               </div>
               <Card><CardHeader className="pb-2"><CardTitle className="text-[15px]">{str(selected.title)} — {tr("المراحل والمهام")}</CardTitle></CardHeader>
@@ -255,7 +265,7 @@ export default function Projects() {
                       <tbody>{selTasks.map((t) => <tr key={str(t.id)}><td>{str(t.phase)}</td>
                         <td>{str(t.title)}{t.is_milestone ? <Badge className="ms-1">{tr("معلم")}</Badge> : null}</td>
                         <td>{str(t.assignee)}</td><td dir="ltr">{str(t.due_date)}</td>
-                        <td>{str(t.status)}</td><td dir="ltr">{num(t.progress)}%</td></tr>)}</tbody>
+                        <td>{tr(statusLabel(t.status))}</td><td><span className="bidi-num">{percentText(num(t.progress))}</span></td></tr>)}</tbody>
                     </table></div>)}
                 </CardContent></Card>
               <Card><CardHeader className="pb-2"><CardTitle className="text-[15px]">{tr("المخاطر والمشكلات والقرارات وأوامر التغيير ومراحل الدفع")}</CardTitle></CardHeader>
@@ -277,7 +287,7 @@ export default function Projects() {
                       <thead><tr><th>{tr("النوع")}</th><th>{tr("العنوان")}</th><th>{tr("المسؤول")}</th><th>{tr("المبلغ")}</th><th>{tr("الحالة")}</th></tr></thead>
                       <tbody>{selRecords.map((r) => <tr key={str(r.id)}>
                         <td>{tr(RECORD_KINDS[str(r.kind)] ?? "ملاحظة")}</td><td>{str(r.title)}</td>
-                        <td>{str(r.owner)}</td><td dir="ltr">{fmt(num(r.amount))}</td><td>{str(r.status)}</td></tr>)}</tbody>
+                        <td>{str(r.owner)}</td><td><span className="bidi-num">{fmt(num(r.amount))}</span></td><td>{tr(statusLabel(r.status))}</td></tr>)}</tbody>
                     </table></div>)}
                 </CardContent></Card>
             </>);

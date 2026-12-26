@@ -14,6 +14,11 @@ import { documentStatus, renewalGuide, type UnifiedDocument } from "@/components
 import DocumentDetailDialog, { DocumentStatusBadge } from "@/components/documents/DocumentDetailDialog";
 import { daysLeftText } from "@/components/documents/shared";
 import { buildEmployee360, type Employee360Sources } from "./calc";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { logAudit } from "@/lib/audit";
+import { expiryBucket, EXPIRY_BUCKET_LABEL } from "@/lib/display";
 
 const SOURCES: { key: keyof Employee360Sources; table: string }[] = [
   { key: "employeeDocuments", table: "employee_documents" },
@@ -97,6 +102,78 @@ function RowLine({ label: l, value, ltr = false }: { label: ReactNode; value: Re
 }
 
 const notRecorded = <span className="font-normal text-muted-foreground">{tr("غير مسجل في البيانات")}</span>;
+
+
+const EDIT_FIELDS: { key: string; label: string; type: string }[] = [
+  { key: "email", label: "البريد الإلكتروني", type: "email" },
+  { key: "phone", label: "الجوال", type: "tel" },
+  { key: "iqama_expiry", label: "انتهاء الإقامة", type: "date" },
+  { key: "passport_expiry", label: "انتهاء الجواز", type: "date" },
+  { key: "contract_end_date", label: "نهاية العقد", type: "date" },
+];
+
+/** بطاقة ملف موظف قابلة للتحرير منفردة (نمط SAP): معاينة قبل/بعد ثم حفظ وتدقيق. */
+function EditableCard({ employee, today }: { employee: Row; today: string }) {
+  const { toast } = useToast();
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const initial = () => Object.fromEntries(EDIT_FIELDS.map((f) => [f.key, str(employee[f.key]).slice(0, f.type === "date" ? 10 : undefined)]));
+  const [vals, setVals] = useState<Record<string, string>>(initial);
+  const changes = EDIT_FIELDS.filter((f) => (vals[f.key] ?? "") !== (initial()[f.key] ?? ""));
+  async function save() {
+    if (!changes.length) { setEditing(false); return; }
+    setSaving(true);
+    const body: Row = {};
+    changes.forEach((f) => { body[f.key] = vals[f.key] || null; });
+    const res = await db.from("employees").update(body).eq("id", str(employee.id));
+    setSaving(false);
+    if (res.error) { toast({ title: tr("فشل حفظ البطاقة"), description: res.error.message, variant: "destructive" }); return; }
+    await logAudit("الموارد البشرية", "employees", "تعديل بطاقة موظف",
+      `${str(employee.name)}: ${changes.map((f) => `${f.label} ${initial()[f.key] || "—"} ← ${vals[f.key] || "—"}`).join("؛ ")}`);
+    toast({ title: tr("حُفظت البطاقة وسُجلت في التدقيق") });
+    setEditing(false);
+  }
+  return (
+    <Block title="التواصل والانتهاءات" icon={CalendarDays}>
+      <div className="mb-2 flex justify-end">
+        {!editing
+          ? <Button size="sm" variant="outline" onClick={() => { setVals(initial()); setEditing(true); }}>{tr("تعديل البطاقة")}</Button>
+          : <div className="flex gap-1.5">
+              <Button size="sm" variant="outline" onClick={() => setEditing(false)}>{tr("إلغاء")}</Button>
+              <Button size="sm" disabled={saving || !changes.length} onClick={() => void save()}>{tr("حفظ البطاقة")}</Button>
+            </div>}
+      </div>
+      {EDIT_FIELDS.map((f) => {
+        const b = f.type === "date" ? expiryBucket(vals[f.key], today) : null;
+        return editing ? (
+          <div key={f.key} className="ds-field py-1">
+            <Label>{tr(f.label)}</Label>
+            <Input type={f.type} value={vals[f.key] ?? ""} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
+          </div>
+        ) : (
+          <RowLine key={f.key} label={f.label} ltr={f.type !== "date"}
+            value={<span className="inline-flex flex-wrap items-center gap-1.5">
+              {vals[f.key] ? (f.type === "date" ? <DateText value={vals[f.key]} /> : toLatinDigits(vals[f.key])) : notRecorded}
+              {b && b.bucket !== "ok" && b.bucket !== "none" && (
+                <Badge variant={b.bucket === "expired" || b.bucket === "d30" ? "destructive" : "secondary"}>
+                  {tr(EXPIRY_BUCKET_LABEL[b.bucket])}
+                </Badge>)}
+            </span>} />
+        );
+      })}
+      {editing && (
+        <div className="mt-2 rounded-md border border-dashed p-2.5 text-[12px]">
+          <p className="font-semibold">{tr("معاينة قبل الحفظ")}</p>
+          {changes.length === 0 ? <p className="text-muted-foreground">{tr("لا تغييرات")}</p>
+            : changes.map((f) => (
+              <p key={f.key}>{tr(f.label)}: {tr("قبل")} <bdi className="bidi-num">{initial()[f.key] || "—"}</bdi>
+                {" ← "}{tr("بعد")} <bdi className="bidi-num">{vals[f.key] || "—"}</bdi></p>
+            ))}
+        </div>
+      )}
+    </Block>
+  );
+}
 
 /** ملف موظف شامل 360 من قائمة الموظفين: كل قسم من مصدره الحقيقي،
     والفشل خطأ صريح في قسمه، والفراغ حالة مصممة بلا بيانات مخترعة. */
@@ -198,6 +275,7 @@ export default function Employee360Dialog({ employee, onClose }: {
                 <RowLine label="البريد الإلكتروني" value={str(employee.email) ? toLatinDigits(str(employee.email)) : notRecorded} ltr />
                 <RowLine label="الجوال" value={str(employee.phone) ? toLatinDigits(str(employee.phone)) : notRecorded} ltr />
               </Block>
+              <EditableCard employee={employee} today={today} />
               <Block title="البيانات الوظيفية" icon={Briefcase}>
                 <RowLine label="المنصب" value={str(employee.position) ? toLatinDigits(str(employee.position)) : notRecorded} />
                 <RowLine label="القسم" value={str(employee.department) ? toLatinDigits(str(employee.department)) : notRecorded} />

@@ -62,13 +62,16 @@ for (const file of walk(src).filter((f) => /\.tsx$/.test(f))) {
   const rel = relative(root, file);
   if (rel === "src/components/ui/input.tsx") continue;
   const text = readFileSync(file, "utf8");
-  if (/<input[^>]*type=["']number["']/.test(text)) {
-    problems.push(`${rel}: حقل <input type=number> خام؛ استخدم مكوّن Input`);
+  if (/<input[^>]*type=["'](?:number|date|time|datetime-local|month)["']/.test(text)) {
+    problems.push(`${rel}: حقل <input> خام رقمي/تاريخي يعرض أرقام نظام التشغيل؛ استخدم مكوّن Input`);
   }
 }
 const inputComp = readFileSync(join(src, "components/ui/input.tsx"), "utf8");
-if (!/isNumeric \? "text"/.test(inputComp) || !/toLatinDigits/.test(inputComp)) {
-  problems.push("src/components/ui/input.tsx: الحقول الرقمية يجب أن تُرسم نصاً مطبّعاً لاتينياً");
+if (!/isNumeric \|\| isDate \|\| isTimeLike \? "text"/.test(inputComp) || !/toLatinDigits/.test(inputComp)) {
+  problems.push("src/components/ui/input.tsx: الحقول الرقمية والتاريخية يجب أن تُرسم نصاً مطبّعاً لاتينياً لا منتقي نظام تشغيل");
+}
+if (!/maskDateTyping/.test(inputComp) || !/en-GB-u-nu-latn/.test(inputComp)) {
+  problems.push("src/components/ui/input.tsx: حقل التاريخ بلا قناع ISO لاتيني");
 }
 
 // 4) مصدر الحقيقة نفسه.

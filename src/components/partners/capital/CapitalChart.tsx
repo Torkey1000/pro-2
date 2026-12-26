@@ -10,6 +10,7 @@ import {
   Tooltip
 } from "recharts";
 import { formatNumber } from "@/utils/formatters";
+import { percentText } from "@/lib/display";
 
 interface ChartDataItem {
   name: string;
@@ -33,15 +34,15 @@ export function CapitalChart({ chartData }: CapitalChartProps) {
   }
 
   return (
-    <div className="h-[300px] w-full">
+    <div dir="ltr" className="h-[300px] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
             data={chartData}
             cx="50%"
             cy="50%"
-            labelLine={true}
-            label={({ name, percentage }) => `${name} (${percentage}%)`}
+            labelLine={false}
+            label={false}
             outerRadius={100}
             fill="#8884d8"
             dataKey="value"
@@ -54,7 +55,10 @@ export function CapitalChart({ chartData }: CapitalChartProps) {
             formatter={(value: number) => [tr("{0} ريال", formatNumber(value)), tr("القيمة")]}
             contentStyle={{ textAlign: 'right', direction: 'rtl' }}
           />
-          <Legend formatter={(value) => <span>{value}</span>} />
+          <Legend formatter={(value, entry) => {
+            const item = chartData.find((c) => c.name === value);
+            return <span dir="auto">{value} <bdi className="bidi-num">({percentText(item?.percentage ?? 0, 1)})</bdi></span>;
+          }} />
         </PieChart>
       </ResponsiveContainer>
     </div>

@@ -5,6 +5,7 @@ import {
   accrualJournalLines, computePayslip, DEFAULT_GOSI, eosAward, gosiContribution,
   gosiWage, isValidSaudiIban, payrollPaymentJournalLines, runTotals,
   serviceYears, wpsCsv, wpsProblems, wpsSif,
+  absencePenaltyCode, absencePenaltyComponent, isAbsencePenaltyCode, payrollPreChecks,
 } from "../src/components/payroll/calc.ts";
 import { isBalanced } from "../src/components/accounting/ledger/calc.ts";
 
@@ -102,3 +103,43 @@ assert.deepEqual(wpsProblems(rows), []);
 assert.equal(wpsProblems([{ ...rows[0], iban: "", net: 0, identityNumber: "" }]).length, 3);
 
 console.log("test-payroll: كل الاختبارات ناجحة");
+
+// جزاء غياب معتمد 675 (1.5 يوم): بند خصم موثق بكود حتمي بلا ازدواج
+const penCase = { id: "12345678-1234-1234-1234-123456789abc", absence_date: "2026-12-26",
+  deduction_amount: 675, deduction_days: 1.5, reference_code: "مادة 80/لائحة الجزاءات" };
+const pen = absencePenaltyComponent(penCase);
+assert.equal(pen.kind, "deduction"); assert.equal(pen.calc_type, "fixed");
+assert.equal(pen.default_amount, 675);
+assert.equal(pen.code, absencePenaltyCode(penCase.id)); // حتمي: إعادة الاعتماد تجد البند نفسه
+assert.ok(isAbsencePenaltyCode(pen.code));
+assert.ok(pen.name_ar.includes("2026-12-26") && pen.name_ar.includes("مادة 80"));
+// يدخل القسيمة خصماً مرة واحدة فينقص الصافي بمبلغه
+const withPen = computePayslip({ isSaudi: false, basic: 9000, housing: 3000, transport: 1500,
+  components: [{ name: pen.name_ar, kind: "deduction", calc_type: "fixed", amount: pen.default_amount }] });
+const withoutPen = computePayslip({ isSaudi: false, basic: 9000, housing: 3000, transport: 1500 });
+assert.equal(withoutPen.net - withPen.net, 675);
+assert.equal(withPen.deductionsList[0].amount, 675);
+
+// فحص قبل الاعتماد: آيبان/إقامة/تغير راتب/خصم غياب/ازدواج/غياب غير معتمد
+const checks = payrollPreChecks({
+  lines: [
+    { employee_id: "e1", employee_name: "جديد", iban: null, basic_salary: 9000,
+      gross: 13500, deductions_total: 675, net: 12825, absence_deduction: 450 },
+    { employee_id: "e2", employee_name: "قديم", iban: "SA0380000000608010167519",
+      basic_salary: 7000, gross: 9000, deductions_total: 0, net: 9000 },
+  ],
+  employees: [{ id: "e1", iqama_expiry: "2026-12-01" }, { id: "e2", iqama_expiry: "2027-01-15" }],
+  lineComponentNames: { e1: [pen.name_ar], e2: [] },
+  previousLines: [{ employee_id: "e2", basic_salary: 6000 }],
+  unapprovedAbsenceEmployeeIds: ["e2"],
+  periodEnd: "2026-12-28",
+});
+const codes = checks.map((w) => `${w.employeeName}:${w.code}:${w.level}`);
+assert.ok(codes.includes("جديد:iban:error"));
+assert.ok(codes.includes("جديد:iqama_expired:error"));
+assert.ok(codes.includes("جديد:absence_deduction:info"));
+assert.ok(codes.includes("جديد:absence_double:warning")); // حسم حضور + بند جزاء
+assert.ok(codes.includes("قديم:iqama_soon:warning"));
+assert.ok(codes.includes("قديم:salary_change:warning")); // 6000←7000 فوق 5%
+assert.ok(codes.includes("قديم:absence_unapproved:warning"));
+assert.ok(!codes.some((c) => c.startsWith("قديم:iban")));

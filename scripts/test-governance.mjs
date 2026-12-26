@@ -49,6 +49,18 @@ assert.ok(c.totalMonthly > c.grossMonthly && c.totalAnnual === Math.round(c.tota
 const k = projectKpis({ contract_value: 100000, planned_budget: 70000, actual_cost: 80000,
   invoiced_amount: 50000, collected_amount: 30000, end_date: "2026-01-01", status: "in-progress" }, "2026-12-27");
 assert.equal(k.profit, 20000); assert.equal(k.costOverrun, true);
+// تعريفات ربح صريحة: متوقع على المخططة، مفوتر/محصّل على الفعلية
+assert.equal(k.expectedContractProfit, 30000); // 100000-70000 مخططة
+assert.equal(k.invoicedProfit, -30000);        // 50000-80000 فعلية
+assert.equal(k.collectedProfit, -50000);       // 30000-80000
+assert.equal(k.uninvoiced, 50000);
+// مثال الإثبات الحي: قيمة 100000 ومفوتر 40000 وتكلفة فعلية 30000 بلا مخططة
+const live = projectKpis({ contract_value: 100000, invoiced_amount: 40000,
+  collected_amount: 0, actual_cost: 30000 });
+assert.equal(live.expectedContractProfit, 70000); // متوقع فقط، لا محقق
+assert.equal(live.invoicedProfit, 10000);         // 40000-30000
+assert.equal(live.collectedProfit, -30000);
+assert.equal(live.expectedMarginPct, 70); assert.equal(live.invoicedMarginPct, 25);
 assert.equal(k.receivable, 20000); assert.equal(k.overdue, true);
 assert.equal(tasksProgress([{ progress: 100, status: "done" }, { progress: 50 }]), 75);
 

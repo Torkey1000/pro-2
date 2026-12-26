@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { subscriptionLimitError } from "@/lib/subscriptionGuard";
 import { employeeCost } from "@/components/governance/calc";
 import { fmt } from "@/lib/ops";
+import { logAudit } from "@/lib/audit";
 
 /* نموذج موظف مرحلي مرتب: هوية ← عقد ووظيفة ← راتب وبدلات ← بنك وتأمينات
    ← مستندات وطوارئ. تحقق فوري، أرقام لاتينية، وملخص تكلفة قبل الحفظ. */
@@ -105,6 +106,7 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
         if (!res.error) toast({ title: tr("حُفظ الأساسي — الحقول الموسعة بعد تطبيق الهجرة") });
       }
       if (res.error) throw new Error(res.error.message);
+      await logAudit("الموارد البشرية", "employees", "إنشاء موظف", f.name);
       toast({ title: tr("تم إضافة الموظف بنجاح") });
       queryClient.invalidateQueries({ queryKey: ["employees"] });
       onSuccess();

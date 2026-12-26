@@ -14,6 +14,8 @@ import {
   ACTIONS, MODULES, POLICY_REFERENCES, ROLE_LABEL, VERIFIED_AT,
   absenceMessage, absenceProposal, defaultPermission, type Role,
 } from "./calc";
+import { absencePenaltyCode, absencePenaltyComponent } from "../payroll/calc";
+import { formatRiyadhDateTime, statusLabel } from "@/lib/display";
 
 const ROLES = Object.keys(ROLE_LABEL) as Role[];
 
@@ -44,7 +46,7 @@ export default function Governance() {
       db.from("policy_references").select("*"),
       db.from("absence_cases").select("*"),
       db.from("notification_outbox").select("*"),
-      db.from("audit_log").select("*"),
+      db.from("audit_log").select("*").order("created_at", { ascending: false }),
       db.from("employees").select("*"),
       db.from("communication_settings").select("*"),
     ]);
@@ -61,12 +63,14 @@ export default function Governance() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  async function logAudit(module: string, entity: string, action: string, reason?: string) {
+  async function logAudit(module: string, entity: string, action: string, reason?: string, entityId?: string) {
     const { data: auth } = await db.auth.getUser();
-    await db.from("audit_log").insert({
+    const res = await db.from("audit_log").insert({
       company_id: company?.id ?? null, actor_id: auth.user?.id ?? null,
-      module, entity, action, reason: reason ?? null, source: "web",
-    });
+      module, entity, entity_id: entityId ?? null, action,
+      reason: reason ?? null, source: "web",
+    }).select("id").single();
+    if (res.error) toast({ title: tr("تعذر كتابة سجل التدقيق"), description: res.error.message, variant: "destructive" });
   }
 
   async function seedPolicies() {
@@ -124,14 +128,122 @@ export default function Governance() {
     await load();
   }
 
+  /* اعتماد الجزاء يربطه بالرواتب فعلياً: هيكل راتب للموظف إن غاب، وبند
+     خصم موثق بكود حتمي من حالة الغياب مسند للموظف فيظهر في أول مسيّر
+     يولَّد له ثم يُعطَّل الإسناد. إعادة الاعتماد لا تكرر البند، والعذر
+     المقبول قبل دخوله مسيّراً يعطّل الإسناد المعلق. */
+  async function linkPenaltyToPayroll(c: Row): Promise<string | null> {
+    const employeeId = str(c.employee_id);
+    const emp = employees.find((e) => str(e.id) === employeeId);
+    if (!employeeId || !emp) return tr("لا موظف مربوطاً بحالة الغياب");
+    if (!(num(c.deduction_amount) > 0)) return tr("مبلغ الخصم صفر؛ لا بند يُنشأ");
+    // هيكل راتب نشط أو إنشاؤه من بيانات الموظف حتى يدخل المسيّر أصلاً
+    const structures = await db.from("employee_salary_structures").select("*");
+    if (structures.error) return structures.error.message;
+    const hasStructure = (structures.data ?? []).some(
+      (x) => str(x.employee_id) === employeeId && x.is_active !== false);
+    if (!hasStructure) {
+      const st = await db.from("employee_salary_structures").insert({
+        company_id: company?.id ?? null, employee_id: employeeId,
+        effective_from: str(c.absence_date) || new Date().toISOString().slice(0, 10),
+        is_saudi: str(emp.nationality).includes("سعود"),
+        basic_salary: num(emp.base_salary) || num(emp.salary),
+        housing_allowance: num(emp.housing_allowance),
+        transportation_allowance: num(emp.transportation_allowance),
+        other_allowances: 0, iban: str(emp.iban) || null,
+        bank_name: str(emp.bank_name) || null, is_active: true,
+      }).select("id").single();
+      if (st.error) return st.error.message;
+      await logAudit("الرواتب", "employee_salary_structures",
+        "إنشاء هيكل راتب لربط جزاء غياب", str(c.employee_name), str(st.data?.id));
+    }
+    // مكوّن الخصم بكود حتمي: موجود يعني سبق إنشاؤه
+    const code = absencePenaltyCode(str(c.id));
+    const comps = await db.from("salary_components").select("*");
+    if (comps.error) return comps.error.message;
+    let comp = (comps.data ?? []).find((x) => str(x.code) === code);
+    if (!comp) {
+      const body = absencePenaltyComponent({
+        id: str(c.id), absence_date: str(c.absence_date),
+        deduction_amount: num(c.deduction_amount), deduction_days: num(c.deduction_days),
+        reference_code: str(c.reference_code) || null,
+      });
+      const ins = await db.from("salary_components")
+        .insert({ company_id: company?.id ?? null, ...body }).select("id").single();
+      if (ins.error) return ins.error.message;
+      comp = { id: ins.data?.id, code };
+    }
+    const assigns = await db.from("employee_component_assignments").select("*");
+    if (assigns.error) return assigns.error.message;
+    const existing = (assigns.data ?? []).find(
+      (a) => str(a.employee_id) === employeeId && str(a.component_id) === str(comp?.id));
+    if (existing && existing.is_active !== false) return null; // معلق بالفعل، لا ازدواج
+    if (existing) {
+      // معطّل: إن ظهر اسمه في بنود مسيّر فقد طُبق ولا يُعاد؛ وإلا كان
+      // تعطيل عذر مقبول فيُعاد تفعيله عند اعتماد جديد دون بند ثانٍ.
+      const lineComps = await db.from("payroll_line_components").select("*");
+      const applied = (lineComps.data ?? []).some((x) => str(x.name) === str(comp?.name_ar));
+      if (applied) return tr("بند الخصم دخل مسيّراً سابقاً؛ لا يُعاد تفعيله حتى لا يتكرر");
+      const re = await db.from("employee_component_assignments")
+        .update({ is_active: true, amount: num(c.deduction_amount), updated_at: new Date().toISOString() })
+        .eq("id", str(existing.id)).select("id");
+      if (re.error) return re.error.message;
+      if (!re.data?.length) return tr("لم يتأثر أي سجل؛ قد يكون لشركة أخرى أو خارج صلاحيتك");
+      await logAudit("الرواتب", "employee_component_assignments",
+        `إعادة تفعيل بند خصم جزاء غياب ${code}`, str(c.employee_name), str(existing.id));
+      return null;
+    }
+    const asg = await db.from("employee_component_assignments").insert({
+      company_id: company?.id ?? null, employee_id: employeeId,
+      component_id: str(comp.id), amount: num(c.deduction_amount), is_active: true,
+    }).select("id").single();
+    if (asg.error) return asg.error.message;
+    await logAudit("الرواتب", "employee_component_assignments",
+      `بند خصم جزاء غياب ${code} بمبلغ ${num(c.deduction_amount)}`,
+      str(c.penalty_note) || str(c.reference_code), str(asg.data?.id));
+    return null;
+  }
+
+  async function unlinkPendingPenalty(c: Row) {
+    const code = absencePenaltyCode(str(c.id));
+    const comps = await db.from("salary_components").select("*");
+    const comp = (comps.data ?? []).find((x) => str(x.code) === code);
+    if (!comp) return;
+    const assigns = await db.from("employee_component_assignments").select("*");
+    const existing = (assigns.data ?? []).find(
+      (a) => str(a.employee_id) === str(c.employee_id) && str(a.component_id) === str(comp.id));
+    if (existing && existing.is_active !== false) {
+      await db.from("employee_component_assignments")
+        .update({ is_active: false, updated_at: new Date().toISOString() }).eq("id", str(existing.id));
+      await logAudit("الرواتب", "employee_component_assignments",
+        `تعطيل بند خصم جزاء غياب ${code} قبل دخوله مسيّراً`, str(c.employee_name), str(existing.id));
+    } else if (existing) {
+      toast({ title: tr("بند الخصم دخل مسيّراً بالفعل؛ عكسه يكون بتصحيح موثق في الرواتب لا تلقائياً"), variant: "destructive" });
+    }
+  }
+
   async function decideCase(c: Row, status: string) {
+    if (status === "penalty_approved") {
+      const err = await linkPenaltyToPayroll(c);
+      if (err) {
+        toast({ title: tr("تعذر ربط الجزاء بالرواتب — لم يُعتمد"), description: err, variant: "destructive" });
+        return;
+      }
+    }
+    if (status === "excused") await unlinkPendingPenalty(c);
     const res = await db.from("absence_cases").update({
       status, excuse_text: excuse || str(c.excuse_text) || null,
       updated_at: new Date().toISOString(),
-    }).eq("id", str(c.id));
+    }).eq("id", str(c.id)).select("id");
     if (res.error) { toast({ title: tr("فشل القرار"), description: res.error.message, variant: "destructive" }); return; }
-    await logAudit("الحضور", "absence_cases", `قرار غياب: ${status}`, str(c.employee_name));
-    toast({ title: tr("حُفظ القرار في سجل الموظف") });
+    if (!res.data?.length) {
+      toast({ title: tr("لم يتأثر أي سجل؛ قد يكون لشركة أخرى أو خارج صلاحيتك"), variant: "destructive" });
+      return;
+    }
+    await logAudit("الحضور", "absence_cases", `قرار غياب: ${status}`, str(c.employee_name), str(c.id));
+    toast({ title: status === "penalty_approved"
+      ? tr("اعتُمد الجزاء وأُنشئ بند خصم موثق يظهر في أول مسيّر للموظف")
+      : tr("حُفظ القرار في سجل الموظف") });
     await load();
   }
 
@@ -193,7 +305,7 @@ export default function Governance() {
                 {MODULES.map((m) => (
                   <tr key={m}><td className="font-medium">{m}</td>
                     {ROLES.map((r) => (
-                      <td key={r} className="text-xs">
+                      <td key={r} className="min-w-28 break-words text-xs leading-relaxed">
                         {ACTIONS.filter((a) => defaultPermission(r, m, a)).join("، ") || "—"}
                       </td>
                     ))}
@@ -252,7 +364,7 @@ export default function Governance() {
                   <tbody>{cases.map((c) => (
                     <tr key={str(c.id)}><td>{str(c.employee_name)}</td>
                       <td dir="ltr" className="tabular-nums">{str(c.absence_date)}</td>
-                      <td><Badge variant="outline">{str(c.status)}</Badge></td>
+                      <td><Badge variant="outline">{tr(statusLabel(c.status))}</Badge></td>
                       <td dir="ltr" className="tabular-nums">{fmt(num(c.deduction_amount))}</td>
                       <td><div className="flex gap-1">
                         <Button size="sm" variant="outline" onClick={() => decideCase(c, "excused")}>{tr("عذر مقبول")}</Button>
@@ -266,8 +378,8 @@ export default function Governance() {
                 <div className="overflow-x-auto rounded-xl border"><table className="w-full text-[13px]">
                   <thead><tr><th>{tr("القناة")}</th><th>{tr("إلى")}</th><th>{tr("الحالة")}</th><th>{tr("النص")}</th></tr></thead>
                   <tbody>{outbox.map((o) => (
-                    <tr key={str(o.id)}><td>{str(o.channel)}</td><td>{str(o.recipient_label)}</td>
-                      <td><Badge variant="outline">{str(o.status)}</Badge></td>
+                    <tr key={str(o.id)}><td>{tr(statusLabel(o.channel))}</td><td>{str(o.recipient_label)}</td>
+                      <td><Badge variant="outline">{tr(statusLabel(o.status))}</Badge></td>
                       <td className="max-w-md">{str(o.body)}</td></tr>
                   ))}</tbody></table></div>
               )}
@@ -288,9 +400,9 @@ export default function Governance() {
             </CardContent></Card>
           {audit.length === 0 ? <div className="ds-empty">{tr("سجل التدقيق فارغ بعد — يمتلئ مع أول إجراء موثق")}</div> : (
             <div className="overflow-x-auto rounded-xl border bg-card"><table className="w-full text-[13px]">
-              <thead><tr><th>{tr("متى")}</th><th>{tr("القسم")}</th><th>{tr("الكيان")}</th><th>{tr("الإجراء")}</th><th>{tr("السبب")}</th></tr></thead>
+              <thead><tr><th>{tr("متى")} ({tr("بتوقيت الرياض")})</th><th>{tr("القسم")}</th><th>{tr("الكيان")}</th><th>{tr("الإجراء")}</th><th>{tr("السبب")}</th></tr></thead>
               <tbody>{audit.slice(0, 50).map((a) => (
-                <tr key={str(a.id)}><td dir="ltr" className="tabular-nums">{str(a.created_at).slice(0, 19).replace("T", " ")}</td>
+                <tr key={str(a.id)}><td><span className="bidi-num">{formatRiyadhDateTime(str(a.created_at))}</span></td>
                   <td>{str(a.module)}</td><td>{str(a.entity)}</td><td>{str(a.action)}</td><td>{str(a.reason)}</td></tr>
               ))}</tbody></table></div>
           )}

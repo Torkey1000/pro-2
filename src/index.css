@@ -207,3 +207,31 @@
     nav, aside, button { display: none !important; }
   }
 }
+
+/* إصلاحات إثبات حي 2026-12-27: فيض جداول/قص أعمدة/انعكاس bidi. */
+@layer components {
+  /* الجدول بعرض محتواه الحقيقي داخل حاوية تمرير، لا يُضغط حتى تُقص أعمدته
+     (HR/زكاة/رواتب/مصفوفة صلاحيات) ولا يفيض الصفحة. */
+  :where(div):has(> table) > table {
+    width: max-content;
+    min-width: 100%;
+  }
+  :where(div):has(> table) {
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+  th, td { overflow-wrap: break-word; }
+  td { min-width: 4.5rem; }
+  td:first-child { min-width: 7rem; }
+  /* أرقام/نسب/بريد/تواريخ داخل نص عربي: معزولة الاتجاه فلا تنعكس ((%)60). */
+  :where(td, b, span, p, a)[dir="ltr"] { unicode-bidi: isolate; }
+  .bidi-num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+  .bidi-email { direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; word-break: break-all; }
+  /* تسميات النماذج والعناوين تلتف ولا تُقص (نموذج مشروع/لوحة معلومات). */
+  .ds-field > label { display: block; overflow-wrap: anywhere; line-height: 1.4; }
+  .ds-kpi-label, .ds-section-title { overflow-wrap: anywhere; }
+  /* شريط جانبي فوق أي عنصر عائم خارجي (امتداد متصفح مثل Apollo):
+     لا مصدر له في الكود؛ z-index ومساحة آمنة سفلية تحمي التنقل. */
+  aside[data-app-sidebar] { position: relative; z-index: 60; }
+  aside[data-app-sidebar] nav { padding-bottom: 4.5rem; }
+}

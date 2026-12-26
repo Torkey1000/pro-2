@@ -1,4 +1,10 @@
-/* حسابات مشاريع نقية: تقدم من المهام، ربحية، تأخير وتجاوز تكلفة. */
+/* حسابات مشاريع نقية: تقدم من المهام، ربحية بتعريفات صريحة، تأخير وتجاوز تكلفة.
+   الربح لا يُعرض رقماً واحداً مضللاً:
+   - ربح عقد متوقع = قيمة العقد − التكلفة المخططة (أو الفعلية إن لم تُخطط تكلفة).
+   - ربح مفوتر = المفوتر − التكلفة الفعلية (ما تحقق فوترةً حتى الآن).
+   - ربح محصّل = المحصّل − التكلفة الفعلية (ما دخل نقداً حتى الآن).
+   - ربح عقد على التكلفة الفعلية = قيمة العقد − التكلفة الفعلية، ولا يتحقق
+     إلا باكتمال الفوترة والتحصيل، فلا يُسمى ربحاً محققاً قبل ذلك. */
 import { round2 } from "../finance/calc.ts";
 export interface ProjectLike {
   contract_value?: number; budget?: number; planned_budget?: number;
@@ -12,13 +18,27 @@ export function projectKpis(p: ProjectLike, today = new Date().toISOString().sli
   const invoiced = Number(p.invoiced_amount) || 0;
   const collected = Number(p.collected_amount) || 0;
   const overdue = !!p.end_date && p.end_date < today && p.status !== "completed";
+  const expectedCost = planned > 0 ? planned : actual;
+  const expectedContractProfit = round2(value - expectedCost);
+  const contractProfitOnActual = round2(value - actual);
+  const invoicedProfit = round2(invoiced - actual);
+  const collectedProfit = round2(collected - actual);
+  const pct = (n: number, d: number) => (d ? round2(n / d * 100) : 0);
   return {
     value, planned, actual, invoiced, collected,
-    profit: round2(value - actual),
-    marginPct: value ? round2((value - actual) / value * 100) : 0,
+    expectedCost, expectedContractProfit,
+    expectedMarginPct: pct(expectedContractProfit, value),
+    contractProfitOnActual,
+    invoicedProfit, invoicedMarginPct: pct(invoicedProfit, invoiced),
+    collectedProfit, collectedMarginPct: pct(collectedProfit, collected),
+    /* توافق خلفي فقط: profit = قيمة العقد − التكلفة الفعلية، وليس ربحاً محققاً.
+       الواجهات تعرض التعريفات الصريحة أعلاه لا هذا الحقل. */
+    profit: contractProfitOnActual,
+    marginPct: pct(contractProfitOnActual, value),
     costVariance: round2(planned - actual),
     costOverrun: planned > 0 && actual > planned,
     receivable: round2(invoiced - collected),
+    uninvoiced: round2(value - invoiced),
     overdue,
   };
 }

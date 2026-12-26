@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Account } from "../accounting/ledger/calc";
 import { adaptInsertBody, bankLabel, bankLedgerAccountId } from "../finance/bank";
 import {
-  accrualJournalLines, computePayslip, DEFAULT_GOSI, eosAward,
+  accrualJournalLines, computePayslip, DEFAULT_GOSI, eosAward, isAbsencePenaltyCode, payrollPreChecks,
   payrollPaymentJournalLines, runTotals, serviceYears, wpsCsv, wpsProblems, wpsSif,
   type ComponentCalc, type ComponentKind, type EosReason, type GosiRates,
   type Payslip, type SalaryComponentInput, type WpsRow,
@@ -52,6 +52,8 @@ export default function Payroll() {
   const [eosRows, setEosRows] = useState<Row[]>([]);
   const [exportsRows, setExportsRows] = useState<Row[]>([]);
   const [attendanceSummaries, setAttendanceSummaries] = useState<Row[]>([]);
+  const [absenceCases, setAbsenceCases] = useState<Row[]>([]);
+  const [preCheckReviewed, setPreCheckReviewed] = useState<Record<string, boolean>>({});
   const [banks, setBanks] = useState<Row[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [company, setCompany] = useState<Row | null>(null);
@@ -96,7 +98,7 @@ export default function Payroll() {
   const load = useCallback(async () => {
     setLoading(true);
     const q = (t: string, c = "created_at") => db.from(t).select("*").order(c, { ascending: true });
-    const [emp, st, comp, asg, rn, ln, lc, eos, exp, bk, acc, set, compRow, attSum] = await Promise.all([
+    const [emp, st, comp, asg, rn, ln, lc, eos, exp, bk, acc, set, compRow, attSum, absCases] = await Promise.all([
       db.from("employees").select("*").order("name", { ascending: true }),
       q("employee_salary_structures", "effective_from"), q("salary_components", "sort_order"),
       q("employee_component_assignments"), q("payroll_runs", "period_year"),
@@ -105,6 +107,7 @@ export default function Payroll() {
       db.from("chart_of_accounts").select("*").order("account_number", { ascending: true }),
       db.from("payroll_settings").select("*"), fetchCurrentCompany(),
       db.from("attendance_monthly_summaries").select("*"),
+      db.from("absence_cases").select("*"),
     ]);
     const firstError = st.error || comp.error || rn.error || ln.error;
     if (firstError) {
@@ -133,6 +136,7 @@ export default function Payroll() {
     setCompany(compRow);
     // ملخص الحضور اختياري: غياب هجرة الحضور لا يعطل الرواتب.
     if (!attSum.error) setAttendanceSummaries(attSum.data ?? []);
+    if (!absCases.error) setAbsenceCases(absCases.data ?? []);
     setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -376,6 +380,22 @@ export default function Payroll() {
         })));
       }
     }
+    // بند جزاء الغياب مرة واحدة: يُعطَّل إسناده بعد دخوله هذا المسيّر
+    for (const { emp } of slips) {
+      for (const a of assignments.filter((x) => str(x.employee_id) === str(emp.id) && x.is_active !== false)) {
+        const compRow2 = components.find((x) => str(x.id) === str(a.component_id));
+        if (compRow2 && isAbsencePenaltyCode(str(compRow2.code))) {
+          await db.from("employee_component_assignments")
+            .update({ is_active: false, updated_at: new Date().toISOString() }).eq("id", str(a.id));
+          await db.from("audit_log").insert({
+            company_id: company?.id ?? null, actor_id: auth.user?.id ?? null,
+            module: "الرواتب", entity: "employee_component_assignments",
+            entity_id: str(a.id), action: `طُبق بند خصم جزاء غياب ${str(compRow2.code)} في مسيّر ${number} وعُطّل إسناده`,
+            reason: str(emp.name), source: "web",
+          }).select("id").single();
+        }
+      }
+    }
     for (const { summary } of slips) {
       if (summary) {
         await db.from("attendance_monthly_summaries")
@@ -448,12 +468,51 @@ export default function Payroll() {
     await load();
   }
 
+  /** فحص رواتب قبل الاعتماد على نمط SAP: آيبان/إقامة/تغير راتب/غياب. */
+  const preChecksFor = useCallback((run: Row) => {
+    const runLines = linesOfRun(str(run.id));
+    const prevRun = [...runs]
+      .filter((r) => str(r.id) !== str(run.id) && r.status !== "cancelled"
+        && (num(r.period_year) < num(run.period_year)
+          || (num(r.period_year) === num(run.period_year) && num(r.period_month) < num(run.period_month))))
+      .sort((a, b) => (num(b.period_year) * 12 + num(b.period_month))
+        - (num(a.period_year) * 12 + num(a.period_month)))[0];
+    const names: Record<string, string[]> = {};
+    for (const l of runLines) {
+      names[str(l.employee_id)] = lineComponents
+        .filter((c) => str(c.payroll_line_id) === str(l.id)).map((c) => str(c.name));
+    }
+    return payrollPreChecks({
+      lines: runLines.map((l) => ({
+        employee_id: str(l.employee_id), employee_name: str(l.employee_name),
+        iban: str(l.iban) || null, basic_salary: num(l.basic_salary),
+        gross: num(l.gross), deductions_total: num(l.deductions_total),
+        net: num(l.net), absence_deduction: num(l.absence_deduction),
+      })),
+      employees: employees.map((e) => ({ id: str(e.id), iqama_expiry: str(e.iqama_expiry) || null })),
+      lineComponentNames: names,
+      previousLines: prevRun ? linesOfRun(str(prevRun.id)).map((l) => ({
+        employee_id: str(l.employee_id), basic_salary: num(l.basic_salary),
+      })) : undefined,
+      unapprovedAbsenceEmployeeIds: absenceCases
+        .filter((c) => ["detected", "notified", "excuse_submitted", "unexcused"].includes(str(c.status)))
+        .map((c) => str(c.employee_id)),
+      periodEnd: `${num(run.period_year)}-${String(num(run.period_month)).padStart(2, "0")}-28`,
+    });
+  }, [runs, linesOfRun, lineComponents, employees, absenceCases]);
+
   async function transitionRun(run: Row, status: string) {
     const { data: auth } = await db.auth.getUser();
     const body: Row = { status, updated_at: new Date().toISOString() };
     if (status === "pending_approval") body.submitted_by = auth.user?.id ?? null;
     if (status === "rejected") body.rejection_reason = rejectReason.trim() || null;
     if (status === "approved") {
+      const warnings = preChecksFor(run).filter((w) => w.level !== "info");
+      if (warnings.length && !preCheckReviewed[str(run.id)]) {
+        toast({ title: tr("راجع تنبيهات فحص الرواتب قبل الاعتماد وعلّم تأكيد المراجعة في تفاصيل المسيّر"), variant: "destructive" });
+        setOpenRun(str(run.id));
+        return;
+      }
       if (!expenseAcc || !payableAcc || !gosiAcc) {
         toast({ title: tr("اختر حسابات مصروف الرواتب والرواتب المستحقة والتأمينات قبل الاعتماد"), variant: "destructive" });
         return;
@@ -925,6 +984,40 @@ export default function Payroll() {
                       <p className="text-muted-foreground">{tr("سبب الرفض")}: {str(run.rejection_reason)}</p>)}
                     {openRun === str(run.id) && (
                       <div className="space-y-2 rounded-md border p-3">
+                        {(() => {
+                          const checks = preChecksFor(run);
+                          return (
+                            <div className="space-y-1 rounded-md bg-muted/50 p-2">
+                              <p className="font-semibold">{tr("فحص الرواتب قبل الاعتماد")}</p>
+                              {checks.length === 0
+                                ? <p className="text-muted-foreground">{tr("لا تنبيهات: آيبان وإقامة وتغير راتب وغياب ضمن الحدود.")}</p>
+                                : checks.map((w, i) => (
+                                  <p key={i} className={w.level === "error" ? "text-destructive" : ""}>
+                                    <Badge variant={w.level === "error" ? "destructive" : w.level === "warning" ? "secondary" : "outline"}>
+                                      {w.level === "error" ? tr("خطأ") : w.level === "warning" ? tr("تنبيه") : tr("معلومة")}
+                                    </Badge>{" "}
+                                    {w.employeeName}: {tr({
+                                      iban: "آيبان مفقود أو غير صالح",
+                                      iqama_expired: "إقامة منتهية",
+                                      iqama_soon: "إقامة تنتهي خلال 30 يوماً",
+                                      salary_change: "تغير الأساسي عن المسيّر السابق فوق 5%",
+                                      absence_deduction: "خصم غياب في هذا المسيّر",
+                                      absence_double: "حسم أجر غياب من الحضور وبند جزاء معاً — تحقق ألا يُحسم الأجر مرتين",
+                                      absence_unapproved: "حالة غياب بلا قرار/اعتماد جزاء بعد",
+                                      net_nonpositive: "صافٍ غير موجب",
+                                    }[w.code])}{w.detail ? ` — ${w.detail}` : ""}
+                                  </p>
+                                ))}
+                              {checks.some((w) => w.level !== "info") && status === "pending_approval" && (
+                                <label className="flex items-center gap-2 pt-1">
+                                  <input type="checkbox" checked={!!preCheckReviewed[str(run.id)]}
+                                    onChange={(e) => setPreCheckReviewed((p) => ({ ...p, [str(run.id)]: e.target.checked }))} />
+                                  {tr("راجعت تنبيهات فحص الرواتب وأتحمل اعتماد المسيّر رغمها")}
+                                </label>
+                              )}
+                            </div>
+                          );
+                        })()}
                         {runLines.map((l) => {
                           const a = adjust[str(l.id)] ?? {
                             ot: num(l.overtime_hours), abs: num(l.absence_days),

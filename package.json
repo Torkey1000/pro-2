@@ -33,7 +33,10 @@
     "test:documents": "node --experimental-strip-types scripts/test-documents.mjs",
     "test:employee360": "node --experimental-strip-types scripts/test-employee360.mjs",
     "test:visual": "node scripts/test-visual.mjs",
-    "test:governance": "node --experimental-strip-types scripts/test-governance.mjs"
+    "test:display": "node --experimental-strip-types scripts/test-display.mjs",
+    "test:governance": "node --experimental-strip-types scripts/test-governance.mjs",
+    "test:activation": "node scripts/test-activation-migration.mjs",
+    "test:zakat": "node --experimental-strip-types scripts/test-zakat.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

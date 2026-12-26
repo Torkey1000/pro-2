@@ -140,7 +140,7 @@ function Section({ title, icon: Icon, route, children, className = "" }: {
   return (
     <Card className={`min-w-0 ${className}`}>
       <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-        <CardTitle className="flex items-center gap-2 text-[14px]">
+        <CardTitle className="flex min-w-0 items-center gap-2 break-words text-[14px] leading-snug">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
             <Icon className="h-4 w-4" />
           </span>
@@ -161,7 +161,7 @@ function Section({ title, icon: Icon, route, children, className = "" }: {
 function RowLine({ label, value, tone = "" }: { label: React.ReactNode; value: React.ReactNode; tone?: string }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-border/60 py-1.5 last:border-0">
-      <span className="min-w-0 truncate text-muted-foreground">{label}</span>
+      <span className="min-w-0 break-words leading-snug text-muted-foreground">{label}</span>
       <span className={`shrink-0 font-semibold tabular-nums ${tone}`}>{value}</span>
     </div>
   );
@@ -309,20 +309,28 @@ export default function DashboardPage() {
               <Link key={k.label} to={k.route}
                 className="group min-w-0 rounded-lg border bg-card p-3 shadow-[0_1px_2px_hsl(var(--foreground)/0.04)] transition-colors hover:border-primary/50">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[12px] font-medium text-muted-foreground">{k.label}</span>
+                  <span className="break-words text-[12px] font-medium leading-snug text-muted-foreground">{k.label}</span>
                   <k.icon className="h-4 w-4 shrink-0 text-primary" />
                 </div>
-                <p className={`mt-1 truncate text-[19px] font-bold leading-snug tabular-nums ${k.tone ?? ""} ${k.failed ? "text-destructive" : ""}`}>
+                <p className={`mt-1 break-words text-[19px] font-bold leading-snug tabular-nums ${k.tone ?? ""} ${k.failed ? "text-destructive" : ""}`}>
                   {k.value}
                 </p>
-                <p className="truncate text-[11px] text-muted-foreground">{k.sub}</p>
+                <p className="break-words text-[11px] leading-snug text-muted-foreground">{k.sub}</p>
               </Link>
             ))}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-12">
             {/* يحتاج قرارك */}
-            <Section title="يحتاج قرارك" icon={ClipboardList} className="lg:col-span-4">
+            <Section title="يحتاج انتباهك" icon={ClipboardList} className="lg:col-span-4">
+              <div className="flex flex-wrap gap-1.5" aria-label={tr("يحتاج انتباهك")}>
+                <Badge variant={m.decisions.some((d) => d.severity === "high") ? "destructive" : "secondary"}>
+                  {tr("عاجل")}: <bdi className="bidi-num">{count(m.decisions.filter((d) => d.severity === "high").reduce((a, d) => a + d.count, 0))}</bdi>
+                </Badge>
+                <Badge variant="secondary">
+                  {tr("يحتاج قرارك")}: <bdi className="bidi-num">{count(m.decisions.reduce((a, d) => a + d.count, 0))}</bdi>
+                </Badge>
+              </div>
               {m.decisions.length === 0 ? (
                 <EmptyState icon={CheckCircle2}
                   text={tr("لا شيء عاجلاً الآن: لا متأخرات ولا تنبيهات مفتوحة في البيانات المحملة.")} />
@@ -334,7 +342,7 @@ export default function DashboardPage() {
                         className="flex items-center gap-2.5 py-2 transition-colors hover:text-primary">
                         <span className={`h-2 w-2 shrink-0 rounded-full ${d.severity === "high" ? "bg-destructive" : "bg-amber-500"}`} />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{tr(d.labelKey)}</span>
+                          <span className="block break-words font-medium leading-snug">{tr(d.labelKey)}</span>
                           {d.amount != null && d.amount > 0 && (
                             <span className="block text-[11px] tabular-nums text-muted-foreground">{money(d.amount)}</span>
                           )}
@@ -652,7 +660,7 @@ export default function DashboardPage() {
                           <span className="min-w-0 truncate font-medium">{toLatinDigits(r.name)}</span>
                           <span className="shrink-0 tabular-nums">
                             {r.shares > 0 && <span className="me-2 text-muted-foreground">{tr("{0} حصة", count(r.shares))}</span>}
-                            <b>{pct(r.percentage)}</b>
+                            <b><bdi className="bidi-num">{pct(r.percentage)}</bdi></b>
                           </span>
                         </div>
                         <Progress value={Math.min(100, r.percentage)} className="h-1.5" />

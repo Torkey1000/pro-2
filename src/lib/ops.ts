@@ -14,7 +14,8 @@ export type Loose = {
       & { order: (c: string, o: { ascending: boolean }) => Promise<{ data: Row[] | null; error: DbError }> };
     insert: (v: Row | Row[]) => { select: (c: string) => { single: () => Promise<{ data: Row | null; error: DbError }> } }
       & Promise<{ error: DbError }>;
-    update: (v: Row) => { eq: (c: string, v: string) => Promise<{ error: DbError }> };
+    update: (v: Row) => { eq: (c: string, v: string) => Promise<{ error: DbError }>
+      & { select: (c: string) => Promise<{ data: Row[] | null; error: DbError }> } };
   };
   auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> };
 };
