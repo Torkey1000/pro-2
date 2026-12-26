@@ -39,7 +39,7 @@ export default function ZakatPage() {
     queryKey: ['company_info'],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from('company_Info')
+        .from('companies' as never)
         .select('*')
         .limit(1)
         .maybeSingle();
@@ -48,6 +48,26 @@ export default function ZakatPage() {
         return null;
       }
       return data;
+    }
+  });
+
+  // ضريبة القيمة المضافة من الدفاتر المرحَّلة (لا من حاسبة ضريبة الدخل اليدوية):
+  // صافي دائن حسابات ضريبة القيمة المضافة في القيود posted/reversed.
+  const { data: vatFromLedger } = useQuery({
+    queryKey: ['vat_from_ledger'],
+    queryFn: async () => {
+      const loose = supabase as unknown as { from: (t: string) => { select: (c: string) => Promise<{ data: Record<string, unknown>[] | null; error: { message: string } | null }> } };
+      const [acc, ent, lin] = await Promise.all([
+        loose.from('chart_of_accounts').select('id,account_name,name_ar'),
+        loose.from('journal_entries_v2').select('id,status'),
+        loose.from('journal_lines').select('entry_id,account_id,debit,credit'),
+      ]);
+      if (acc.error || ent.error || lin.error) return null;
+      const vatIds = new Set((acc.data ?? []).filter(a =>
+        /ضريبة القيمة المضافة|value added|\bvat\b/i.test(`${a.account_name ?? ''} ${a.name_ar ?? ''}`)).map(a => a.id));
+      const posted = new Set((ent.data ?? []).filter(e => e.status === 'posted' || e.status === 'reversed').map(e => e.id));
+      return (lin.data ?? []).filter(l => posted.has(l.entry_id as string) && vatIds.has(l.account_id as string))
+        .reduce((s, l) => s + (Number(l.credit) || 0) - (Number(l.debit) || 0), 0);
     }
   });
 
@@ -187,7 +207,7 @@ export default function ZakatPage() {
 
   // تنزيل تقرير الزكاة كملف نصي
   const handleDownloadReport = (item: ZakatCalculation) => {
-    const reportContent = tr("\nتقرير حساب الزكاة والضريبة\n===============================\nالتاريخ: {0}\nالسنة المالية: {1}\n\nمعلومات الشركة:\n--------------\nاسم الشركة: {2}\nالرقم الضريبي: {3}\nالسجل التجاري: {4}\n\nتفاصيل الحساب:\n------------\nرأس المال: {5} ريال\nالأرباح السنوية: {6} ريال\nإجمالي الوعاء الزكوي: {7} ريال\n\nالمستحقات:\n---------\nمبلغ الزكاة (2.5%): {8} ريال\nضريبة الدخل (15% من الأرباح): {9} ريال\nالإجمالي المستحق: {10} ريال\n\nالحالة: {11}\nتاريخ الدفع: {12}\n    ", new Date().toLocaleDateString(currentLocale()), item.year, companyInfo?.company_name || tr("غير متوفر"), companyInfo?.tax_number || tr("غير متوفر"), companyInfo?.commercial_registration || tr("غير متوفر"), item.capital_amount.toLocaleString(currentLocale()), item.annual_profits.toLocaleString(currentLocale()), (item.capital_amount + item.annual_profits).toLocaleString(currentLocale()), item.zakat_amount.toLocaleString(currentLocale()), item.tax_amount.toLocaleString(currentLocale()), (item.zakat_amount + item.tax_amount).toLocaleString(currentLocale()), item.status === 'paid' ? tr('مدفوع') : item.status === 'overdue' ? tr('متأخر') : tr('معلق'), item.payment_date ? new Date(item.payment_date).toLocaleDateString(currentLocale()) : tr('لم يتم الدفع بعد'));
+    const reportContent = tr("\nتقرير حساب الزكاة والضريبة\n===============================\nالتاريخ: {0}\nالسنة المالية: {1}\n\nمعلومات الشركة:\n--------------\nاسم الشركة: {2}\nالرقم الضريبي: {3}\nالسجل التجاري: {4}\n\nتفاصيل الحساب:\n------------\nرأس المال: {5} ريال\nالأرباح السنوية: {6} ريال\nإجمالي الوعاء الزكوي: {7} ريال\n\nالمستحقات:\n---------\nمبلغ الزكاة (2.5%): {8} ريال\nضريبة الدخل (15% من الأرباح): {9} ريال\nالإجمالي المستحق: {10} ريال\n\nالحالة: {11}\nتاريخ الدفع: {12}\n    ", new Date().toLocaleDateString(currentLocale()), item.year, (companyInfo as unknown as {name?:string}|null)?.name || tr("غير متوفر"), (companyInfo as unknown as {tax_number?:string}|null)?.tax_number || tr("غير متوفر"), (companyInfo as unknown as {cr_number?:string}|null)?.cr_number || tr("غير متوفر"), item.capital_amount.toLocaleString(currentLocale()), item.annual_profits.toLocaleString(currentLocale()), (item.capital_amount + item.annual_profits).toLocaleString(currentLocale()), item.zakat_amount.toLocaleString(currentLocale()), item.tax_amount.toLocaleString(currentLocale()), (item.zakat_amount + item.tax_amount).toLocaleString(currentLocale()), item.status === 'paid' ? tr('مدفوع') : item.status === 'overdue' ? tr('متأخر') : tr('معلق'), item.payment_date ? new Date(item.payment_date).toLocaleDateString(currentLocale()) : tr('لم يتم الدفع بعد'));
 
     const element = document.createElement('a');
     const file = new Blob([reportContent], { type: 'text/plain;charset=utf-8' });
@@ -209,7 +229,7 @@ export default function ZakatPage() {
 <PageHeader title={tr("الزكاة والضرائب")} description={tr("حساب وإدارة مستحقات الزكاة وضريبة الدخل")} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="calculator">
               <Calculator className="h-4 w-4 ms-2" />
               {' '}{tr("حاسبة الزكاة")}{' '}</TabsTrigger>
@@ -222,6 +242,15 @@ export default function ZakatPage() {
           </TabsList>
 
           <TabsContent value="calculator">
+            <Card className="mb-4">
+              <CardContent className="pt-6">
+                <p className="text-sm text-muted-foreground">{tr("ضريبة القيمة المضافة من الدفاتر المرحَّلة")}</p>
+                <p className="text-2xl font-bold">
+                  {vatFromLedger == null ? tr("غير متاحة") : `${vatFromLedger.toLocaleString(currentLocale())} ${tr("ريال")}`}
+                </p>
+                <p className="text-xs text-muted-foreground">{tr("صافي حساب ضريبة القيمة المضافة في القيود المرحَّلة فقط، وتختلف عن تقدير ضريبة الدخل اليدوي أدناه.")}</p>
+              </CardContent>
+            </Card>
             {/* حاسبة الزكاة */}
             <Card>
               <CardHeader>

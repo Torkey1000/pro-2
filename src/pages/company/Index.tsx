@@ -15,7 +15,7 @@ export default function CompanyPage() {
         <PageHeader title={tr("بيانات الشركة")} description={tr("إدارة معلومات وبيانات الشركة الأساسية")} />
 
         <Tabs defaultValue="info" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="info">
               <Building className="h-4 w-4 ms-2" />
               {' '}{tr("معلومات الشركة")}{' '}</TabsTrigger>

@@ -58,15 +58,19 @@ export const usePartnerForm = (onSuccess?: () => void) => {
       // Insert into company_partners table
       const { data, error } = await supabase
         .from('company_partners')
+        // company_partners لا يحتوي nationality/identity_number/position؛
+        // إرسالها كان يفشل الإدراج كله، فتُحفظ داخل contact_info (jsonb).
         .insert([{
           name: partnerData.name,
-          nationality: partnerData.nationality,
-          identity_number: partnerData.identity_number,
           partner_type: partnerData.partner_type,
           ownership_percentage: partnerData.ownership_percentage,
           share_value: partnerData.share_value,
-          position: partnerData.position,
-          contact_info: partnerData.contact_info,
+          contact_info: {
+            ...partnerData.contact_info,
+            nationality: partnerData.nationality || null,
+            identity_number: partnerData.identity_number || null,
+            position: partnerData.position || null,
+          },
           documents: []
         }]).select();
       
@@ -89,7 +93,7 @@ export const usePartnerForm = (onSuccess?: () => void) => {
       toast({
         variant: "destructive",
         title: tr("خطأ في إضافة الشريك"),
-        description: tr("حدث خطأ أثناء محاولة إضافة الشريك. يرجى المحاولة مرة أخرى."),
+        description: error instanceof Error ? error.message : tr("حدث خطأ أثناء محاولة إضافة الشريك. يرجى المحاولة مرة أخرى."),
       });
     } finally {
       setIsLoading(false);

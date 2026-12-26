@@ -103,7 +103,7 @@ export function CashFlowChart() {
           <TrendingUp className="h-5 w-5" />
           {' '}{tr("التدفق النقدي")}{' '}</CardTitle>
         <Tabs defaultValue="monthly" value={timeFrame} onValueChange={setTimeFrame} className="h-8">
-          <TabsList className="h-8">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="weekly" className="text-xs h-7">{tr("أسبوعي")}</TabsTrigger>
             <TabsTrigger value="monthly" className="text-xs h-7">{tr("شهري")}</TabsTrigger>
             <TabsTrigger value="quarterly" className="text-xs h-7">{tr("ربع سنوي")}</TabsTrigger>

@@ -111,7 +111,7 @@ export function BusinessPlanner() {
   return (
     <div className="space-y-6">
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid grid-cols-3 h-auto">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
           <TabsTrigger value="goals" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
             <Target className="h-4 w-4 me-2" />
             {' '}{tr("الأهداف")}{' '}</TabsTrigger>

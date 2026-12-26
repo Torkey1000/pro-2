@@ -22,7 +22,7 @@ interface DashboardTabsProps {
 export function DashboardTabs({ financialData, salarySummary }: DashboardTabsProps) {
   return (
     <Tabs defaultValue="financial" className="w-full">
-      <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start">
+      <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
         <TabsTrigger value="financial" className="flex items-center space-x-2 space-x-reverse">
           <BarChart4 className="h-4 w-4 me-2" />
           <span>{tr("الملخص المالي")}</span>

@@ -114,6 +114,21 @@ export default function Ledger() {
   const setLine = (key: number, patch: Partial<DraftLine>) =>
     setDraftLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
+  // رقم قيد جديد صريح: التسلسل في القاعدة غير متزامن مع الصفوف بعد المسح
+  // فكان العكسي يصطدم بـ duplicate entry_no. نبدأ من أعلى رقم موجود +1
+  // ونعيد المحاولة برقم أعلى عند أي تعارض.
+  async function insertEntry(values: Record<string, unknown>) {
+    let nextNo = entries.reduce((m, e) => Math.max(m, Number(e.entry_no) || 0), 0) + 1;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const res = await db.from("journal_entries_v2")
+        .insert({ ...values, entry_no: nextNo }).select("id").single();
+      if (!res.error) return res;
+      if (!/duplicate|unique/i.test(res.error.message)) return res;
+      nextNo += 1;
+    }
+    return db.from("journal_entries_v2").insert({ ...values, entry_no: nextNo }).select("id").single();
+  }
+
   async function createEntry(post: boolean) {
     const clean: JournalLineInput[] = draftLines.map((l) => ({
       account_id: l.account_id,
@@ -129,17 +144,13 @@ export default function Ledger() {
     }
     setSaving(true);
     const { data: userData } = await db.auth.getUser();
-    const { data: entry, error } = await db
-      .from("journal_entries_v2")
-      .insert({
+    const { data: entry, error } = await insertEntry({
         entry_date: entryDate,
         description: description.trim(),
         document_ref: documentRef.trim() || null,
         status: "draft",
         created_by: userData.user?.id ?? null,
-      })
-      .select("id")
-      .single();
+      });
     if (error || !entry) {
       setSaving(false);
       toast({ title: tr("فشل إنشاء القيد"), description: error?.message, variant: "destructive" });
@@ -192,18 +203,14 @@ export default function Ledger() {
 
   async function reverseEntry(entry: JournalEntry) {
     const { data: userData } = await db.auth.getUser();
-    const { data: reversal, error } = await db
-      .from("journal_entries_v2")
-      .insert({
+    const { data: reversal, error } = await insertEntry({
         entry_date: today,
         description: tr("قيد عكسي للقيد رقم {0}: {1}", entry.entry_no, entry.description),
         document_ref: entry.document_ref,
         status: "draft",
         reversal_of: entry.id,
         created_by: userData.user?.id ?? null,
-      })
-      .select("id")
-      .single();
+      });
     if (error || !reversal) {
       toast({ title: tr("فشل إنشاء القيد العكسي"), description: error?.message, variant: "destructive" });
       return;

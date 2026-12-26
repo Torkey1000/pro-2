@@ -22,7 +22,7 @@ export default function ClientsPage() {
             {' '}{tr("عميل جديد")}{' '}</Button>} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-1">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="list">{tr("قائمة العملاء")}</TabsTrigger>
                       </TabsList>
           <TabsContent value="list">

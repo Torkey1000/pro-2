@@ -1,6 +1,7 @@
 import { t as tr, currentLocale } from '../i18n';
 
-import { useState, useEffect } from "react";
+import { useState, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import type { Database } from "@/integrations/supabase/types";
@@ -10,54 +11,29 @@ type EmployeeInsert = Database["public"]["Tables"]["employees"]["Insert"];
 type EmployeeUpdate = Database["public"]["Tables"]["employees"]["Update"];
 
 export const useEmployees = () => {
-  const [employees, setEmployees] = useState<EmployeeRow[]>([]);
-  const [filteredEmployees, setFilteredEmployees] = useState<EmployeeRow[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const { toast } = useToast();
-
-  useEffect(() => {
-    fetchEmployees();
-  }, []);
-
-  useEffect(() => {
-    if (searchTerm) {
-      const filtered = employees.filter(emp => 
-        emp.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.position?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.department?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.identity_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.nationality?.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-      setFilteredEmployees(filtered);
-    } else {
-      setFilteredEmployees(employees);
-    }
-  }, [searchTerm, employees]);
-
-  const fetchEmployees = async () => {
-    try {
-      setIsLoading(true);
-      const { data, error } = await supabase
-        .from("employees")
-        .select("*");
-      
+  const queryClient = useQueryClient();
+  // نفس مفتاح ["employees"] الذي يبطله نموذج الإضافة وبطاقة العدد،
+  // فلا يبقى الجدول فارغاً بينما العدد 1 (كان جلباً محلياً لمرة واحدة).
+  const { data, isLoading } = useQuery({
+    queryKey: ["employees"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("employees").select("*");
       if (error) throw error;
-      
-      setEmployees(data || []);
-      setFilteredEmployees(data || []);
-    } catch (error) {
-      console.error("Error fetching employees:", error);
-      toast({
-        title: tr("خطأ في جلب البيانات"),
-        description: tr("حدث خطأ أثناء محاولة جلب بيانات الموظفين."),
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
+      return (data ?? []) as EmployeeRow[];
+    },
+  });
+  const employees = useMemo(() => data ?? [], [data]);
+  const filteredEmployees = useMemo(() => {
+    if (!searchTerm) return employees;
+    const q = searchTerm.toLowerCase();
+    return employees.filter(emp =>
+      emp.name?.toLowerCase().includes(q) || emp.email?.toLowerCase().includes(q) ||
+      emp.position?.toLowerCase().includes(q) || emp.department?.toLowerCase().includes(q) ||
+      emp.identity_number?.toLowerCase().includes(q) || emp.nationality?.toLowerCase().includes(q));
+  }, [employees, searchTerm]);
+  const fetchEmployees = async () => { await queryClient.invalidateQueries({ queryKey: ["employees"] }); };
 
   const addEmployee = async (employeeData: EmployeeInsert) => {
     try {
@@ -73,7 +49,7 @@ export const useEmployees = () => {
         description: tr("تمت إضافة الموظف بنجاح"),
       });
       
-      fetchEmployees();
+      await fetchEmployees();
       return data;
     } catch (error) {
       console.error("Error adding employee:", error);
@@ -101,7 +77,7 @@ export const useEmployees = () => {
         description: tr("تم تحديث بيانات الموظف بنجاح"),
       });
       
-      fetchEmployees();
+      await fetchEmployees();
       return data;
     } catch (error) {
       console.error("Error updating employee:", error);
@@ -128,7 +104,7 @@ export const useEmployees = () => {
         description: tr("تم حذف الموظف بنجاح"),
       });
       
-      fetchEmployees();
+      await fetchEmployees();
       return true;
     } catch (error) {
       console.error("Error deleting employee:", error);

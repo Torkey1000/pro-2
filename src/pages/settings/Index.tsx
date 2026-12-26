@@ -19,7 +19,7 @@ export default function SettingsPage() {
       <PageHeader title={tr("الأدوات والإعدادات")} description={tr("أدوات مساعدة وسجل أنشطة النظام")} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid grid-cols-2 lg:grid-cols-5 h-auto">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
           <TabsTrigger value="task-scheduler" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
             <CalendarClock className="h-4 w-4 me-2" />
             {' '}{tr("جدولة المهام")}{' '}</TabsTrigger>

@@ -1018,5 +1018,16 @@
  "يوم.\n              الطلب الحالي": "days.\n              Current request",
  "يوم،\n              المستخدم": "day,\n              user",
  "يومي": "Daily",
- "✓ مكتمل": "✓ Completed"
+ "✓ مكتمل": "✓ Completed",
+ "يرجى إدخال اسم العميل": "Please enter the client name",
+ "خطأ في حفظ العميل": "Error saving client",
+ "تم حفظ العميل بنجاح": "Client saved successfully",
+ "حفظ العميل": "Save Client",
+ "سجل الدخول أولاً": "Sign in first",
+ "مهام التهيئة موجودة بالفعل": "Onboarding tasks already exist",
+ "لن تُكرَّر المهام لهذا الموظف.": "Tasks will not be duplicated for this employee.",
+ "ضريبة القيمة المضافة من الدفاتر المرحَّلة": "VAT from posted ledger",
+ "صافي حساب ضريبة القيمة المضافة في القيود المرحَّلة فقط، وتختلف عن تقدير ضريبة الدخل اليدوي أدناه.": "Net VAT account balance from posted entries only; different from the manual income-tax estimate below.",
+ "غير متاحة": "Unavailable",
+ "الهاتف": "Phone"
 }

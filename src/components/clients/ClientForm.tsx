@@ -6,6 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import useAutoSave from "@/hooks/useAutoSave";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
 
 // Define the Client type here since it's not defined in @/types/database
 interface Client {
@@ -24,6 +27,8 @@ type ClientFormProps = {
 };
 
 const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSubmit, onSuccess }) => {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
 const { formData, setFormData, isLoading } = useAutoSave<Partial<Client>>({
   formType: "client_form",
@@ -38,14 +43,30 @@ const { formData, setFormData, isLoading } = useAutoSave<Partial<Client>>({
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // الحفظ الفعلي في clients (type مطلوب)؛ سابقاً لم يكن أي إدراج، فقط autosave يفشل.
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (onSubmit && formData) {
-      onSubmit(formData as Client);
-      if (onSuccess) {
-        onSuccess();
-      }
+    if (!formData?.name?.trim()) {
+      toast({ variant: "destructive", title: tr("خطأ في البيانات"), description: tr("يرجى إدخال اسم العميل") });
+      return;
     }
+    const row = {
+      name: formData.name.trim(),
+      email: formData.email || null,
+      phone: formData.phone || null,
+      type: "company",
+    };
+    const { error } = initialData?.id
+      ? await supabase.from("clients").update(row).eq("id", initialData.id)
+      : await supabase.from("clients").insert(row);
+    if (error) {
+      toast({ variant: "destructive", title: tr("خطأ في حفظ العميل"), description: error.message });
+      return;
+    }
+    toast({ title: tr("تم حفظ العميل بنجاح") });
+    await queryClient.invalidateQueries({ queryKey: ["clients"] });
+    onSubmit?.(formData as Client);
+    onSuccess?.();
   };
 
   return (
@@ -84,7 +105,7 @@ const { formData, setFormData, isLoading } = useAutoSave<Partial<Client>>({
             />
           </div>
           <Button type="submit" disabled={isLoading}>
-            {isLoading ? "Saving..." : "Save Client"}
+            {isLoading ? tr("جاري الحفظ...") : tr("حفظ العميل")}
           </Button>
         </form>
       </CardContent>

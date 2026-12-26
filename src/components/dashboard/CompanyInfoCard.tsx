@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CompanyInfoRecord, Address } from "@/types/database";
 
 /**
- * بطاقة معلومات الشركة: تجلب أول سجل فعلي من company_Info.
+ * بطاقة معلومات الشركة: تجلب صف companies الوحيد (مصدر الحقيقة). company_Info القديم فارغ بعد المسح فكانت البطاقة تقول لا توجد بيانات.
  * (كان الاستعلام يبحث عن id='1' بينما العمود UUID فيفشل دائماً بـ400.)
  * غياب السجل حالة فارغة نظيفة، لا خطأ.
  */
@@ -21,7 +21,7 @@ const CompanyInfoCard: React.FC = () => {
         setLoading(true);
         
         const { data, error } = await supabase
-          .from('company_Info')
+          .from('companies' as never)
           .select('*')
           .limit(1)
           .maybeSingle();
@@ -32,33 +32,24 @@ const CompanyInfoCard: React.FC = () => {
         }
 
         if (data) {
-          let formattedAddress: string | Address = "";
-          if (data.address) {
-            if (typeof data.address === 'object') {
-              formattedAddress = data.address as Address;
-            } else {
-              formattedAddress = String(data.address);
-            }
-          }
-
+          const row = data as unknown as Record<string, unknown>;
+          const addr = (row.address && typeof row.address === 'object' ? row.address : {}) as Record<string, string>;
+          const contact = (row.contact && typeof row.contact === 'object' ? row.contact : {}) as Record<string, string>;
           const formattedData: CompanyInfoRecord = {
-            id: data.id,
-            company_name: data.company_name,
-            company_type: data.company_type,
-            establishment_date: data.establishment_date,
-            commercial_registration: data.commercial_registration,
-            unified_national_number: String(data["Unified National Number"] || ""),
-            social_insurance_number: data.social_insurance_number,
-            hrsd_number: data.hrsd_number,
-            bank_name: data.bank_name,
-            bank_iban: data.bank_iban,
-            nitaqat_activity: data.nitaqat_activity,
-            economic_activity: data.economic_activity,
-            tax_number: data.tax_number,
-            address: formattedAddress,
-            metadata: data.metadata && typeof data.metadata === 'object' && !Array.isArray(data.metadata) ? data.metadata : {},
-            license_expiry_date: data.license_expiry_date || "",
-            created_at: data.created_at
+            id: String(row.id ?? ""),
+            company_name: String(row.name ?? ""),
+            company_type: [addr.city, addr.district].filter(Boolean).join(" — "),
+            establishment_date: "",
+            commercial_registration: String(row.cr_number ?? "—"),
+            unified_national_number: contact.email ?? "—",
+            social_insurance_number: contact.phone ?? "—",
+            hrsd_number: "",
+            bank_name: "", bank_iban: "", nitaqat_activity: "", economic_activity: "",
+            tax_number: String(row.tax_number ?? "—"),
+            address: addr as Address,
+            metadata: {},
+            license_expiry_date: "",
+            created_at: String(row.created_at ?? ""),
           };
           setCompany(formattedData);
         }
@@ -138,17 +129,17 @@ const CompanyInfoCard: React.FC = () => {
             <span className="text-sm font-medium">{company.commercial_registration}</span>
           </div>
           <div className="flex justify-between py-1 border-b">
-            <span className="text-sm text-muted-foreground">{tr("الرقم الموحد")}</span>
+            <span className="text-sm text-muted-foreground">{tr("البريد الإلكتروني")}</span>
             <span className="text-sm font-medium">{company.unified_national_number}</span>
           </div>
           <div className="flex justify-between py-1 border-b">
-            <span className="text-sm text-muted-foreground">{tr("رقم التأمينات")}</span>
+            <span className="text-sm text-muted-foreground">{tr("الهاتف")}</span>
             <span className="text-sm font-medium">{company.social_insurance_number}</span>
           </div>
           <div className="flex justify-between py-1">
-            <span className="text-sm text-muted-foreground">{tr("تاريخ التأسيس")}</span>
+            <span className="text-sm text-muted-foreground">{tr("الرقم الضريبي")}</span>
             <span className="text-sm font-medium">
-              {company.establishment_date}
+              {company.tax_number}
             </span>
           </div>
         </div>

@@ -65,7 +65,9 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
     setIsSubmitting(true);
 
     try {
-      // إنشاء كائن البيانات بما في ذلك معرف المنشئ
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error(tr("سجل الدخول أولاً"));
+      // created_by عمود UUID؛ القيمة النصية "system" كانت تُرفض من قاعدة البيانات.
       const projectToSave = {
         title: projectData.title,
         description: projectData.description,
@@ -75,7 +77,7 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
         status: projectData.status,
         priority: projectData.priority,
         progress: parseInt(projectData.progress.toString()),
-        created_by: "system" // Adding a default value for required field
+        created_by: auth.user.id
       };
       
       const { error } = await supabase
@@ -112,7 +114,7 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
       toast({
         variant: "destructive",
         title: tr("خطأ في إنشاء المشروع"),
-        description: tr("حدث خطأ أثناء محاولة إنشاء المشروع")
+        description: error instanceof Error ? error.message : tr("حدث خطأ أثناء محاولة إنشاء المشروع")
       });
     } finally {
       setIsSubmitting(false);

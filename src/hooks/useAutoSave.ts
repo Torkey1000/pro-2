@@ -25,8 +25,10 @@ const useAutoSave = <T extends object>({
     try {
       setIsLoading(true);
       
-      // في تطبيق حقيقي، سنستخدم معرف المستخدم المصادق عليه
-      const userId = 'demo-user-id'; 
+      // user_id عمود UUID مرتبط بالمستخدم؛ القيمة الوهمية القديمة كانت تُرفض دائماً.
+      const { data: auth } = await supabase.auth.getUser();
+      const userId = auth.user?.id;
+      if (!userId) return false;
       
       const { error } = await supabase
         .from('auto_saves')

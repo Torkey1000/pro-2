@@ -25,7 +25,7 @@ export const useCompanyForm = () => {
         setLoading(true);
         
         const { data, error } = await supabase
-          .from('company_Info')
+          .from('companies' as never)
           .select('*')
           .limit(1)
           .maybeSingle();
@@ -35,27 +35,22 @@ export const useCompanyForm = () => {
         }
         
         if (data) {
-          // تحويل البيانات إلى الشكل المطلوب
+          const row = data as unknown as Record<string, unknown>;
+          const addr = (row.address && typeof row.address === 'object' ? row.address : {}) as Record<string, string>;
+          const contact = (row.contact && typeof row.contact === 'object' ? row.contact : {}) as Record<string, string>;
           const formattedData: CompanyInfo = {
-            id: data.id,
-            company_name: data.company_name || '',
-            company_type: data.company_type || '',
-            establishment_date: data.establishment_date || '',
-            commercial_registration: data.commercial_registration || '',
-            unified_national_number: data["Unified National Number"]?.toString() || '',
-            social_insurance_number: data.social_insurance_number || '',
-            hrsd_number: data.hrsd_number || '',
-            bank_name: data.bank_name || '',
-            bank_iban: data.bank_iban || '',
-            nitaqat_activity: data.nitaqat_activity || '',
-            economic_activity: data.economic_activity || '',
-            tax_number: data.tax_number || '',
-            address: data.address && typeof data.address === 'object' && !Array.isArray(data.address) ? data.address as Address : { street: '', city: '', postal_code: '' },
-            metadata: data.metadata && typeof data.metadata === 'object' && !Array.isArray(data.metadata) ? data.metadata as Record<string, JsonValue> : {},
-            license_expiry_date: data.license_expiry_date || '',
-            created_at: data.created_at
+            id: String(row.id ?? ""),
+            company_name: String(row.name ?? ""),
+            company_type: "", establishment_date: "",
+            commercial_registration: String(row.cr_number ?? ""),
+            unified_national_number: "", social_insurance_number: "", hrsd_number: "",
+            bank_name: "", bank_iban: "", nitaqat_activity: "", economic_activity: "",
+            tax_number: String(row.tax_number ?? ""),
+            address: { street: addr.street ?? "", city: addr.city ?? "", postal_code: addr.postal_code ?? "", district: addr.district ?? "", building: addr.building ?? "" },
+            metadata: { email: contact.email ?? "", phone: contact.phone ?? "", website: contact.website ?? "" },
+            license_expiry_date: "",
+            created_at: String(row.created_at ?? ""),
           };
-          
           setCompanyInfo(formattedData);
           setFormData(formattedData);
         }
@@ -117,28 +112,22 @@ export const useCompanyForm = () => {
     try {
       setSaving(true);
       
+      // الحفظ في companies بالأعمدة الموجودة فقط (name/tax_number/cr_number/address/contact)
+      const addr = (typeof formData.address === "object" && formData.address ? formData.address : {}) as Record<string, unknown>;
+      const meta = (formData.metadata ?? {}) as Record<string, unknown>;
       const formDataToSave = {
-        ...formData,
-        "Unified National Number": formData.unified_national_number ? parseInt(formData.unified_national_number) : null
+        name: formData.company_name,
+        tax_number: formData.tax_number || null,
+        cr_number: formData.commercial_registration || null,
+        address: { city: addr.city ?? "", district: addr.district ?? "", street: addr.street ?? "", building: addr.building ?? "", country: "السعودية" },
+        contact: { email: meta.email ?? "", phone: meta.phone ?? "", website: meta.website ?? "" },
       };
-      
-      delete formDataToSave.unified_national_number;
-      
       let result;
-      
       if (companyInfo?.id) {
-        // تحديث السجل الموجود
-        result = await supabase
-          .from('company_Info')
-          .update(formDataToSave)
-          .eq('id', companyInfo.id);
+        result = await supabase.from('companies' as never).update(formDataToSave as never).eq('id', companyInfo.id);
       } else {
-        // إنشاء سجل جديد
-        result = await supabase
-          .from('company_Info')
-          .insert([formDataToSave]);
+        result = await supabase.from('companies' as never).insert([formDataToSave] as never);
       }
-      
       const { error } = result;
       
       if (error) throw error;

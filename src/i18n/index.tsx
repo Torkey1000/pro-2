@@ -58,10 +58,10 @@ export function Bi({ ar, className = "" }: { ar: string; className?: string }) {
   if (lang === "en") return <span className={className}>{translations[ar] ?? ar}</span>;
   const en = translations[ar];
   return (
-    <span className={className}>
-      {ar}
+    <span className={`inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-0 ${className}`}>
+      <span>{ar}</span>
       {en && en !== ar && isShortLabel(ar, en) && (
-        <span dir="ltr" className="ms-1.5 text-[0.72em] font-normal opacity-60">{en}</span>
+        <span dir="ltr" className="text-[0.72em] font-normal opacity-60">· {en}</span>
       )}
     </span>
   );

@@ -20,7 +20,7 @@ export function HRTabsContent({
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-      <TabsList className="grid w-full grid-cols-3">
+      <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
         <TabsTrigger value="list" className="flex-1">
           <Users2 className="h-4 w-4 ms-2" />
           {' '}{tr("قائمة الموظفين")}{' '}</TabsTrigger>

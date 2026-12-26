@@ -159,8 +159,15 @@ export default function HRAutomation() {
 
   const seedTasks = async () => {
     if (!selectedEmployee) return;
+    // منع التكرار: لا ننشئ إلا المهام غير الموجودة لهذا الموظف.
+    const existing = new Set(tasks.filter((t) => t.employee_id === selectedEmployee.id).map((t) => t.title));
+    const missing = defaultOnboardingTasks().filter((t) => !existing.has(t.title));
+    if (missing.length === 0) {
+      toast({ title: tr("مهام التهيئة موجودة بالفعل"), description: tr("لن تُكرَّر المهام لهذا الموظف.") });
+      return;
+    }
     setSaving(true);
-    const rows = defaultOnboardingTasks().map((t) => ({
+    const rows = missing.map((t) => ({
       employee_id: selectedEmployee.id,
       title: t.title,
       responsible: t.responsible,

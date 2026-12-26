@@ -18,7 +18,7 @@ export default function DocumentsPage() {
             <Plus className="ms-2 h-4 w-4" /> {' '}{tr("إضافة مستند")}{' '}</Button>} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-1">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="list" className="flex-1">
               <FileText className="h-4 w-4 ms-2" />
               {' '}{tr("قائمة المستندات")}{' '}</TabsTrigger>
