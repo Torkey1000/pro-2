@@ -2,8 +2,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { lazy, Suspense, type ComponentType } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import AppLayout from "./components/AppLayout";
 import RequireAuth from "./components/auth/RequireAuth";
 
@@ -41,6 +41,18 @@ function ProtectedPage({ page: Page }: { page: ComponentType }) {
   );
 }
 
+/** رابط استعادة وصل إلى أي صفحة غير صفحة التعيين يُحوَّل إليها مع الحفاظ على بيانات الرابط. */
+function RecoveryRedirect() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (location.pathname !== "/auth/reset-password" && location.hash.includes("type=recovery")) {
+      navigate(`/auth/reset-password${location.hash}`, { replace: true });
+    }
+  }, [location.hash, location.pathname, navigate]);
+  return null;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -48,6 +60,7 @@ function App() {
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <RecoveryRedirect />
           <Suspense fallback={<div className="flex min-h-screen items-center justify-center">جارٍ التحميل…</div>}>
             <Routes>
               <Route path="/auth/login" element={<LoginPage />} />
