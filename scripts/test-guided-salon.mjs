@@ -55,7 +55,7 @@ assert.equal(validPin("١٢٣٤"), true);
 assert.equal(validPin("123"), false);
 assert.equal(validPin("12a4"), false);
 assert.notEqual(pinFingerprint("cashier1", "1234"), pinFingerprint("cashier1", "9999"));
-assert.equal(requiresManagerPin("close_day"), true);
+assert.equal(requiresManagerPin("close_day"), false); // مالك فقط، لا PIN الآن
 assert.equal(requiresManagerPin("client_booking"), false);
 
 // خطة قبل الافتتاح وبوابة عزل، بلا افتراض بدء نشاط/ترخيص
@@ -84,8 +84,8 @@ for (const r of ["cashier", "barber", "branch_manager"]) assert.ok(mig.includes(
 const ui = fs.readFileSync("src/components/salon/SalonOperations.tsx", "utf8")
   + fs.readFileSync("src/components/guided/GuidedOperation.tsx", "utf8");
 assert.ok(ui.includes("محاكاة موسومة"));
-assert.ok(ui.includes("PIN"));
+assert.ok(ui.includes("المالك المنفذ")); assert.ok(!ui.includes("validPin"));
 assert.ok(!/[\u0660-\u0669]/.test(ui));
 assert.ok(fs.readFileSync("src/App.tsx", "utf8").includes('path="/salon"'));
 
-console.log("guided-salon: OK (8 operations, permissions, operator PIN, backup, migration guards)");
+console.log("guided-salon: OK (8 operations, permissions, owner-only, backup, migration guards)");

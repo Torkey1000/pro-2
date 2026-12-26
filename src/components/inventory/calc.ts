@@ -9,6 +9,67 @@ export const round4 = (n: number) => Math.round((Number(n) || 0) * 10000) / 1000
 
 export type MovementKind = "in" | "out" | "transfer_out" | "transfer_in" | "adjustment";
 
+/** اليوم بتوقيت Asia/Riyadh بصيغة YYYY-MM-DD (لا UTC: بعد منتصف الليل
+ *  بالرياض كان التاريخ الافتراضي يظهر يوماً سابقاً). */
+export function riyadhToday(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA-u-nu-latn", {
+    timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/** مزامنة الاسم القديم: جدول products الحي فيه عمود name NOT NULL من
+ *  مخطط أقدم لا تعبئه الواجهة، فيُكتب دائماً مساوياً name_ar إنشاءً وتعديلاً. */
+export const syncProductName = (nameAr: string) => ({ name: nameAr, name_ar: nameAr });
+
+export interface AccountLike {
+  id: string; account_number: string; name_ar: string;
+  account_type: string; is_postable: boolean; is_active: boolean;
+}
+const postableOf = (accounts: AccountLike[], type: string) =>
+  accounts.filter((a) => a.is_postable && a.is_active && a.account_type === type);
+const byNumbers = (list: AccountLike[], numbers: string[]) => {
+  for (const n of numbers) {
+    const hit = list.find((a) => a.account_number === n);
+    if (hit) return hit.id;
+  }
+  return "";
+};
+
+/**
+ * حساب المخزون الافتراضي: الاسم أولاً («مخزون» في أصل قابل للترحيل)، ثم
+ * الأرقام بأولوية 1130 (حساب المخزون في الدليل الحي) قبل 1140/1150.
+ * لا رجوع لـ«أول أصل» حتى لا يُلتقط حساب خاطئ بصمت؛ الفراغ يجبر الاختيار.
+ */
+export function pickInventoryAccount(accounts: AccountLike[]): string {
+  const assets = postableOf(accounts, "asset");
+  return assets.find((a) => a.name_ar.includes("مخزون"))?.id
+    ?? byNumbers(assets, ["1130", "1140", "1150"]);
+}
+
+/**
+ * حساب تكلفة البضاعة الافتراضي: «تكلفة البضاعة/المبيعات» بالاسم أولاً،
+ * مع استبعاد حسابات الرواتب والأجور صراحة (5110 رواتب في الدليل الحي
+ * وكان يُلتقط افتراضياً)، ثم 5100 إن وُجد قابلاً للترحيل وغير رواتب.
+ */
+export function pickCogsAccount(accounts: AccountLike[]): string {
+  const expenses = postableOf(accounts, "expense")
+    .filter((a) => !/رواتب|أجور|مرتبات/.test(a.name_ar));
+  return expenses.find((a) => a.name_ar.includes("تكلفة البضاعة")
+      || a.name_ar.includes("تكلفة المبيعات"))?.id
+    ?? expenses.find((a) => a.name_ar.includes("تكلفة"))?.id
+    ?? byNumbers(expenses, ["5100"]);
+}
+
+/** حساب تسوية الجرد الافتراضي: بالاسم فقط (تسوية/جرد)، لا «أي مصروف». */
+export function pickAdjustmentAccount(accounts: AccountLike[]): string {
+  const expenses = postableOf(accounts, "expense")
+    .filter((a) => !/رواتب|أجور|مرتبات/.test(a.name_ar));
+  return expenses.find((a) => a.name_ar.includes("تسوية") || a.name_ar.includes("جرد"))?.id
+    ?? byNumbers(expenses, ["5190"]);
+}
+
 export interface Movement {
   product_id: string;
   warehouse_id: string;

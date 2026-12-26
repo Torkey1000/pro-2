@@ -19,6 +19,7 @@ import {
   type Payslip, type SalaryComponentInput, type WpsRow,
 } from "./calc";
 import { attendanceImpact } from "../attendance/calc";
+import { LiveKpi } from "../live/LiveKpi";
 
 const RUN_LABEL: Record<string, string> = {
   draft: "مسودة", pending_approval: "بانتظار الاعتماد", approved: "معتمد",
@@ -719,8 +720,27 @@ export default function Payroll() {
   );
 
   const activeStructures = structures.filter((s) => s.is_active !== false);
-  const latestRun = [...runs].filter((r) => r.status !== "cancelled")
-    .sort((a, b) => str(b.created_at).localeCompare(str(a.created_at)))[0];
+  /* مسيرات مرتبة بالفترة: الأخير مقابل السابق الحقيقي، وسلسلة آخر 6 مسيرات. */
+  const runsByPeriod = [...runs].filter((r) => r.status !== "cancelled")
+    .sort((a, b) => (num(a.period_year) * 12 + num(a.period_month))
+      - (num(b.period_year) * 12 + num(b.period_month))
+      || str(a.created_at).localeCompare(str(b.created_at)));
+  const latestRun = runsByPeriod[runsByPeriod.length - 1];
+  const prevRun = runsByPeriod[runsByPeriod.length - 2];
+  const runSeries = (key: string) => runsByPeriod.slice(-6).map((r) => num(r[key]));
+  const runPeriod = (r: Row) => `${num(r.period_year)}-${String(num(r.period_month)).padStart(2, "0")}`;
+  const runSource = (extra: { label: string; value: string }[]) => latestRun ? ({
+    title: tr("مصدره مسير الرواتب {0}", str(latestRun.number) || runPeriod(latestRun)),
+    lines: [
+      { label: tr("فترة المسير"), value: runPeriod(latestRun) },
+      { label: tr("حالة المسير"), value: tr(RUN_LABEL[str(latestRun.status)] ?? "حالة أخرى") },
+      { label: tr("عدد الموظفين في المسير"), value: fmt(num(latestRun.employee_count)) },
+      { label: tr("الإجمالي"), value: fmt(num(latestRun.total_gross)) },
+      { label: tr("الخصومات"), value: fmt(num(latestRun.total_deductions)) },
+      { label: tr("الصافي"), value: fmt(num(latestRun.total_net)) },
+      ...extra,
+    ],
+  }) : undefined;
   const previewSlip = stEmployee ? computePayslip({
     isSaudi: stSaudi, basic: stBasic, housing: stHousing, transport: stTransport,
     otherAllowances: stOther, components: componentsFor(stEmployee),
@@ -729,15 +749,48 @@ export default function Payroll() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("هياكل رواتب نشطة")}</CardTitle></CardHeader>
-          <CardContent><p className="text-xl font-bold">{fmt(activeStructures.length)}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("آخر مسير: صافي الرواتب")}</CardTitle></CardHeader>
-          <CardContent><p className="text-xl font-bold">
-            {latestRun ? `${fmt(num(latestRun.total_net))} ${tr("ريال")}` : "—"}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("مسيرات بانتظار الاعتماد")}</CardTitle></CardHeader>
-          <CardContent><p className="text-xl font-bold">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <Card><CardHeader className="pb-2"><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("هياكل رواتب نشطة")}</CardTitle></CardHeader>
+          <CardContent><p dir="ltr" style={{ unicodeBidi: "isolate" }} className="whitespace-nowrap text-xl font-bold tabular-nums">{fmt(activeStructures.length)}</p></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("مسيرات بانتظار الاعتماد")}</CardTitle></CardHeader>
+          <CardContent><p dir="ltr" style={{ unicodeBidi: "isolate" }} className="whitespace-nowrap text-xl font-bold tabular-nums">
             {fmt(runs.filter((r) => r.status === "pending_approval").length)}</p></CardContent></Card>
+        {latestRun ? (
+          <LiveKpi label={tr("آخر مسير: إجمالي الرواتب")} value={num(latestRun.total_gross)} mode="inflow"
+            previous={prevRun ? num(prevRun.total_gross) : null} previousLabel={tr("المسير السابق")}
+            series={runSeries("total_gross")} seriesLabel={tr("إجمالي كل مسير — آخر 6 مسيرات")}
+            reason={tr("قبل الخصومات والتأمينات، لفترة {0}", runPeriod(latestRun))}
+            source={runSource([])} />
+        ) : (
+          <Card><CardHeader className="pb-2"><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("آخر مسير: صافي الرواتب")}</CardTitle></CardHeader>
+            <CardContent><p className="text-xl font-bold">—</p>
+              <p className="text-[12px] text-muted-foreground">{tr("لا مسيرات رواتب بعد.")}</p></CardContent></Card>
+        )}
+        {latestRun && (
+          <LiveKpi label={tr("آخر مسير: الخصومات")} value={num(latestRun.total_deductions)} mode="outflow" direction="lower-better"
+            previous={prevRun ? num(prevRun.total_deductions) : null} previousLabel={tr("المسير السابق")}
+            series={runSeries("total_deductions")} seriesLabel={tr("خصومات كل مسير — آخر 6 مسيرات")}
+            threshold={{ value: num(latestRun.total_gross), when: "above" }}
+            alertText={num(latestRun.total_deductions) > num(latestRun.total_gross)
+              ? tr("الخصومات أعلى من إجمالي المسير") : undefined}
+            reason={tr("تُطرح من الإجمالي للوصول إلى الصافي")}
+            source={runSource([
+              { label: tr("تأمينات الموظف"), value: fmt(num(latestRun.total_gosi_employee)) },
+              { label: tr("تأمينات صاحب العمل"), value: fmt(num(latestRun.total_gosi_employer)) },
+            ])} />
+        )}
+        {latestRun && (
+          <LiveKpi label={tr("آخر مسير: صافي الرواتب")} value={num(latestRun.total_net)} mode="inflow"
+            previous={prevRun ? num(prevRun.total_net) : null} previousLabel={tr("المسير السابق")}
+            series={runSeries("total_net")} seriesLabel={tr("صافي كل مسير — آخر 6 مسيرات")}
+            threshold={{ value: 0, when: "below" }}
+            alertText={num(latestRun.total_net) < 0 ? tr("صافي المسير سالب؛ صحح الخصومات قبل الاعتماد") : undefined}
+            reason={tr("الإجمالي − الخصومات، لفترة {0}", runPeriod(latestRun))}
+            source={runSource([
+              { label: tr("تأمينات الموظف"), value: fmt(num(latestRun.total_gosi_employee)) },
+              { label: tr("تأمينات صاحب العمل"), value: fmt(num(latestRun.total_gosi_employer)) },
+            ])} />
+        )}
       </div>
 
       <Tabs defaultValue="runs">

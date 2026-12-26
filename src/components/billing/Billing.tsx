@@ -8,7 +8,15 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import {
+  CORE_MODULES, MODULE_KEYS, countActiveEmployees, countLoginUsers,
+  evaluateAgreement, resolveEntitlements, validateChangeRequest,
+  type AgreementLimitKind, type AgreementLimits, type AgreementStatus,
+  type CompanyAgreement, type CompanyEntitlement, type ModuleKey,
+} from "./agreementLimits";
 import {
   PLANS, annualPeriodEnd, checkLimit, daysRemaining, effectiveStatus,
   invoiceEffectiveStatus, invoiceTotals, nextInvoiceNumber, planByCode,
@@ -24,6 +32,28 @@ const STATUS_LABEL: Record<string, string> = {
 };
 const LIMIT_LABEL: Record<LimitKind, string> = {
   users: "المستخدمون", employees: "الموظفون", invoices: "فواتير الفترة",
+};
+const AGREEMENT_KIND_LABEL: Record<AgreementLimitKind, string> = {
+  loginUsers: "مستخدمو الدخول", activeEmployees: "الموظفون النشطون",
+  branches: "الفروع/الوحدات",
+};
+const AGREEMENT_STATUS_LABEL: Record<string, string> = {
+  draft: "مسودة", active: "نشط", suspended: "معلّق",
+  expired: "منتهٍ", superseded: "مستبدلة", submitted: "مقدم",
+  approved: "معتمد", rejected: "مرفوض",
+};
+const MODULE_LABEL: Record<ModuleKey, string> = {
+  dashboard: "لوحة المعلومات", assistant: "مساعد النظام",
+  accounting: "المحاسبة والدفاتر", financial_reports: "التقارير المالية",
+  zakat_tax: "الزكاة والضرائب", fixed_assets: "الأصول الثابتة والإهلاك",
+  period_closing: "إقفال الفترات", partners: "الشركاء والحصص",
+  clients: "العملاء", crm: "علاقات العملاء CRM", projects: "المشاريع",
+  inventory: "المخزون", purchasing: "المشتريات",
+  salon: "عمليات الصالون الموجهة", hr: "الموارد البشرية",
+  payroll: "الرواتب", attendance: "الحضور والانصراف",
+  documents: "المستندات والتراخيص", investor_portal: "بوابة المستثمر",
+  billing: "اشتراك الشركة والفوترة",
+  governance: "الحوكمة والسياسات والصلاحيات", settings: "الأدوات والإعدادات",
 };
 
 /**
@@ -42,6 +72,17 @@ export default function Billing() {
   const [invoices, setInvoices] = useState<Row[]>([]);
   const [usage, setUsage] = useState<Usage>({ users: 0, employees: 0, invoices: 0 });
   const [saving, setSaving] = useState(false);
+  const [agreementRows, setAgreementRows] = useState<Row[]>([]);
+  const [changeRows, setChangeRows] = useState<Row[]>([]);
+  const [entitlementRows, setEntitlementRows] = useState<Row[]>([]);
+  const [agreementMissing, setAgreementMissing] = useState(false);
+  const [agreementUsage, setAgreementUsage] = useState(
+    { loginUsers: 0, activeEmployees: 0, branches: null as number | null });
+  const [reqLogin, setReqLogin] = useState("");
+  const [reqEmployees, setReqEmployees] = useState("");
+  const [reqBranches, setReqBranches] = useState("");
+  const [reqReason, setReqReason] = useState("");
+  const [reqModules, setReqModules] = useState<string[]>([...MODULE_KEYS]);
   const today = new Date().toISOString().slice(0, 10);
   const companyId = company ? str(company.id) : "";
 
@@ -73,20 +114,87 @@ export default function Billing() {
   } : null;
   const effStatus = subCalc ? effectiveStatus(subCalc, today) : null;
 
+  const agreements: CompanyAgreement[] = agreementRows.map((r) => ({
+    id: str(r.id), companyId: str(r.company_id),
+    limits: {
+      maxLoginUsers: r.max_login_users == null ? null : num(r.max_login_users),
+      maxActiveEmployees: r.max_active_employees == null
+        ? null : num(r.max_active_employees),
+      maxBranches: r.max_branches == null ? null : num(r.max_branches),
+    },
+    effectiveFrom: str(r.effective_from),
+    effectiveTo: r.effective_to == null ? null : str(r.effective_to),
+    status: str(r.status) as AgreementStatus,
+    approvedBy: r.approved_by == null ? null : str(r.approved_by),
+    approvedAt: r.approved_at == null ? null : str(r.approved_at),
+    notes: r.notes == null ? null : str(r.notes),
+    fullAccess: r.full_access === true,
+  }));
+  const agreementEval = evaluateAgreement(agreements, agreementUsage, today);
+  const currentAgreement = agreementEval.agreement;
+  const entitlements: CompanyEntitlement[] = entitlementRows.map((r) => ({
+    companyId: str(r.company_id), moduleKey: str(r.module_key),
+    featureKey: r.feature_key == null ? null : str(r.feature_key),
+    enabled: r.enabled === true,
+    effectiveFrom: r.effective_from == null ? null : str(r.effective_from),
+    effectiveTo: r.effective_to == null ? null : str(r.effective_to),
+  }));
+  const resolvedEntitlements = resolveEntitlements(
+    entitlements, companyId, today, currentAgreement?.fullAccess === true);
+
+  // تعبئة نموذج طلب التعديل من الاتفاقية والأقسام الحالية عند تحميلها.
+  const agreementKey = currentAgreement?.id ?? "";
+  useEffect(() => {
+    if (!agreementKey) return;
+    const lim = currentAgreement?.limits;
+    setReqLogin(lim?.maxLoginUsers == null ? "" : String(lim.maxLoginUsers));
+    setReqEmployees(lim?.maxActiveEmployees == null
+      ? "" : String(lim.maxActiveEmployees));
+    setReqBranches(lim?.maxBranches == null ? "" : String(lim.maxBranches));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agreementKey]);
+  useEffect(() => {
+    if (resolvedEntitlements.configured) {
+      setReqModules(MODULE_KEYS.filter((k) => resolvedEntitlements.modules[k]));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolvedEntitlements.configured, agreementKey]);
+
   const load = useCallback(async () => {
     setLoading(true);
     const comp = await fetchCurrentCompany();
     setCompany(comp);
     const cid = comp ? str(comp.id) : "";
-    const [plansRes, subsRes, invRes, usersRes, empRes, finInvRes] =
+    const [plansRes, subsRes, invRes, usersRes, empRes, finInvRes,
+      agrRes, changeRes, entRes, branchesRes] =
       await Promise.all([
         db.from("subscription_plans").select("*"),
         db.from("company_subscriptions").select("*"),
         db.from("subscription_invoices").select("*"),
         db.from("users_companies").select("*"),
-        db.from("employees").select("id,company_id"),
+        db.from("employees").select("*"),
         db.from("invoices").select("id,company_id,issue_date"),
+        db.from("company_agreements").select("*"),
+        db.from("agreement_change_requests").select("*"),
+        db.from("company_entitlements").select("*"),
+        db.from("branches").select("id,company_id"),
       ]);
+    setAgreementMissing(!!agrRes.error && isMissingTable(agrRes.error));
+    setAgreementRows((agrRes.data ?? []).filter((r) => str(r.company_id) === cid));
+    setChangeRows((changeRes.data ?? [])
+      .filter((r) => str(r.company_id) === cid)
+      .sort((a, b) => str(b.created_at).localeCompare(str(a.created_at))));
+    setEntitlementRows((entRes.data ?? [])
+      .filter((r) => str(r.company_id) === cid));
+    setAgreementUsage({
+      loginUsers: countLoginUsers((usersRes.data ?? [])
+        .filter((r) => str(r.company_id) === cid)),
+      activeEmployees: countActiveEmployees((empRes.data ?? [])
+        .filter((r) => str(r.company_id) === cid)),
+      // لا جدول فروع بعد: العدّاد غير متاح بصدق، لا صفر مختلق.
+      branches: branchesRes.error ? null
+        : (branchesRes.data ?? []).filter((r) => str(r.company_id) === cid).length,
+    });
     setMissing(!!plansRes.error && isMissingTable(plansRes.error));
     setError(plansRes.error && !isMissingTable(plansRes.error)
       ? plansRes.error.message : null);
@@ -174,6 +282,56 @@ export default function Billing() {
     await load();
   };
 
+  /** طلب تعديل اتفاقية (مسودة/مقدم): الاعتماد لجهة الاتفاقية الأخرى. */
+  const submitChangeRequest = async (status: "draft" | "submitted") => {
+    if (agreementMissing || !companyId) {
+      fail(tr("طبّق هجرة حدود الاتفاقية أولاً لتقديم طلب تعديل."));
+      return;
+    }
+    const parse = (v: string) => v.trim() === "" ? null : Number(v);
+    const requested: AgreementLimits = {
+      maxLoginUsers: parse(reqLogin),
+      maxActiveEmployees: parse(reqEmployees),
+      maxBranches: parse(reqBranches),
+    };
+    const errors = validateChangeRequest(requested, reqReason, agreementUsage);
+    if (errors.length) {
+      fail(tr(errors[0] === "reason_required"
+        ? "سبب طلب التعديل مطلوب."
+        : errors[0] === "below_current_usage"
+          ? "الحد المطلوب أقل من الاستخدام الحالي."
+          : "الحدود المطلوبة أعداد صحيحة موجبة أو فارغة لبلا حد."));
+      return;
+    }
+    const sectionsChanged = resolvedEntitlements.configured ||
+      reqModules.length !== MODULE_KEYS.length;
+    setSaving(true);
+    const { data: auth } = await db.auth.getUser();
+    const res = await db.from("agreement_change_requests").insert({
+      company_id: companyId,
+      agreement_id: currentAgreement?.id || null,
+      requested_max_login_users: requested.maxLoginUsers,
+      requested_max_active_employees: requested.maxActiveEmployees,
+      requested_max_branches: requested.maxBranches,
+      reason: reqReason.trim(), status,
+      requested_by: auth.user?.id ?? null,
+      submitted_at: status === "submitted" ? new Date().toISOString() : null,
+      requested_entitlements: sectionsChanged
+        ? MODULE_KEYS.map((k) => ({
+          module_key: k, feature_key: null,
+          enabled: CORE_MODULES.includes(k) || reqModules.includes(k),
+        }))
+        : [],
+    });
+    setSaving(false);
+    if (res.error) { fail(res.error.message); return; }
+    toast({ title: status === "draft"
+      ? tr("حُفظت مسودة طلب تعديل الاتفاقية")
+      : tr("قُدم طلب تعديل الاتفاقية للاعتماد") });
+    setReqReason("");
+    await load();
+  };
+
   const markPaid = async (invoice: Row) => {
     setSaving(true);
     const res = await db.from("subscription_invoices").update({
@@ -207,6 +365,177 @@ export default function Billing() {
         </Alert>
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
+
+      <Card>
+        <CardHeader><CardTitle>{tr("اتفاقية الشركة وحدودها والأقسام المفتوحة")}</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            {tr("النظام واحد لكل الشركات؛ الاختلاف في حدود العدد والأقسام والميزات المفتوحة بحسب الاتفاقية.")}
+          </p>
+          {agreementMissing ? (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertTitle>{tr("هجرة حدود الاتفاقية غير مطبقة بعد")}</AlertTitle>
+              <AlertDescription>
+                {tr("العدّادات أدناه من البيانات الحالية بلا حدود مسجلة؛ لا إخفاء أقسام ولا منع حتى تُطبق الهجرة وتُسجل الاتفاقية.")}
+              </AlertDescription>
+            </Alert>
+          ) : currentAgreement ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline">
+                {tr(AGREEMENT_STATUS_LABEL[currentAgreement.status] ?? currentAgreement.status)}
+              </Badge>
+              {currentAgreement.fullAccess && (
+                <Badge>{tr("استحقاق كامل: كل الأقسام والميزات مفتوحة")}</Badge>
+              )}
+              <span className="text-sm text-muted-foreground">
+                {tr("سارية من")} <DateText value={currentAgreement.effectiveFrom} />
+                {currentAgreement.effectiveTo && (
+                  <> {tr("إلى")} <DateText value={currentAgreement.effectiveTo} /></>
+                )}
+              </span>
+              {currentAgreement.notes && (
+                <span className="text-sm text-muted-foreground">{currentAgreement.notes}</span>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {agreementEval.reason === "agreement_ended"
+                ? tr("اتفاقية الشركة منتهية أو معلّقة؛ الإضافة الجديدة ممنوعة حتى التجديد.")
+                : tr("لا اتفاقية مسجلة للشركة بعد؛ العدّادات بلا حدود حتى تُسجل.")}
+            </p>
+          )}
+          {(Object.keys(AGREEMENT_KIND_LABEL) as AgreementLimitKind[]).map((kind) => {
+            const meter = agreementEval.meters[kind];
+            return (
+              <div key={kind} className="space-y-1">
+                <div className="flex justify-between text-sm">
+                  <span>{tr(AGREEMENT_KIND_LABEL[kind])}</span>
+                  <span dir="ltr">
+                    {meter.used === null ? "—" : fmt(meter.used)}
+                    {" / "}
+                    {meter.limit === null ? tr("بلا حد") : fmt(meter.limit)}
+                    {meter.percent !== null && ` (${fmt(meter.percent)}%)`}
+                  </span>
+                </div>
+                {meter.limit !== null && meter.used !== null && (
+                  <Progress value={Math.min(100, meter.percent ?? 0)} />
+                )}
+                {meter.used === null && (
+                  <p className="text-xs text-muted-foreground">
+                    {tr("عدّاد الفروع غير متاح بعد؛ الحد المسجل يظهر عند وجوده.")}
+                  </p>
+                )}
+                {(meter.level === "warning" || meter.level === "critical") && (
+                  <p className="text-xs text-amber-600">
+                    {tr("اقترب الاستخدام من حد الاتفاقية؛ اطلب تعديلها قبل بلوغه.")}
+                  </p>
+                )}
+                {meter.level === "full" && (
+                  <p className="text-xs text-destructive">
+                    {tr("بلغ حد الاتفاقية؛ الإضافة الجديدة ممنوعة حتى اعتماد تعديل الاتفاقية.")}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+          <div className="space-y-2">
+            <p className="text-sm font-medium">{tr("الأقسام المفتوحة بحسب الاتفاقية")}</p>
+            {resolvedEntitlements.configured ? (
+              <div className="flex flex-wrap gap-1.5">
+                {MODULE_KEYS.map((k) => (
+                  <Badge key={k}
+                    variant={resolvedEntitlements.modules[k] ? "default" : "outline"}>
+                    {tr(MODULE_LABEL[k])}
+                    {resolvedEntitlements.modules[k] ? "" : ` · ${tr("مغلق")}`}
+                  </Badge>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {tr("الأقسام غير مقيدة باتفاقية بعد؛ كل الأقسام ظاهرة.")}
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {tr("القسم المغلق يختفي من التنقل ويُمنع خادمياً دون حذف بياناته، وفتحه لاحقاً يعيدها.")}
+            </p>
+          </div>
+
+          <div className="space-y-3 border-t pt-3">
+            <p className="text-sm font-medium">{tr("طلب تعديل الاتفاقية")}</p>
+            <div className="grid gap-3 md:grid-cols-3">
+              {([
+                ["مستخدمو الدخول المطلوبون", reqLogin, setReqLogin],
+                ["الموظفون النشطون المطلوبون", reqEmployees, setReqEmployees],
+                ["الفروع/الوحدات المطلوبة", reqBranches, setReqBranches],
+              ] as [string, string, (v: string) => void][]).map(([label, value, set]) => (
+                <div key={label} className="space-y-1">
+                  <Label>{tr(label)}</Label>
+                  <Input type="number" min="1" dir="ltr" value={value}
+                    placeholder={tr("فارغ = بلا حد")}
+                    onChange={(e) => set(e.target.value)} />
+                </div>
+              ))}
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("سبب طلب التعديل")}</Label>
+              <Input value={reqReason} onChange={(e) => setReqReason(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("الأقسام المطلوب فتحها")}</Label>
+              <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                {MODULE_KEYS.map((k) => {
+                  const core = CORE_MODULES.includes(k);
+                  return (
+                    <label key={k} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" disabled={core}
+                        checked={core || reqModules.includes(k)}
+                        onChange={(e) => setReqModules((prev) => e.target.checked
+                          ? [...prev, k] : prev.filter((m) => m !== k))} />
+                      {tr(MODULE_LABEL[k])}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={saving || agreementMissing}
+                onClick={() => void submitChangeRequest("draft")}>
+                {tr("حفظ مسودة")}
+              </Button>
+              <Button disabled={saving || agreementMissing}
+                onClick={() => void submitChangeRequest("submitted")}>
+                {tr("تقديم طلب تعديل الاتفاقية")}
+              </Button>
+            </div>
+            {changeRows.length > 0 && (
+              <ul className="space-y-1 text-sm">
+                {changeRows.slice(0, 5).map((r) => (
+                  <li key={str(r.id)} className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">
+                      {tr(AGREEMENT_STATUS_LABEL[str(r.status)] ?? str(r.status))}
+                    </Badge>
+                    <span dir="ltr">
+                      {r.requested_max_login_users == null
+                        ? "∞" : fmt(num(r.requested_max_login_users))}
+                      {" / "}
+                      {r.requested_max_active_employees == null
+                        ? "∞" : fmt(num(r.requested_max_active_employees))}
+                      {" / "}
+                      {r.requested_max_branches == null
+                        ? "∞" : fmt(num(r.requested_max_branches))}
+                    </span>
+                    <span className="text-muted-foreground">{str(r.reason)}</span>
+                    {str(r.decision_reason) && (
+                      <span className="text-destructive">{str(r.decision_reason)}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle>{tr("اشتراك الشركة الحالي")}</CardTitle></CardHeader>

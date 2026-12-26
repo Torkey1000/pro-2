@@ -14,14 +14,15 @@ import GuidedOperation, { type GuidedResult } from "@/components/guided/GuidedOp
 import {
   OPERATOR_MODEL, PREOPENING_PLAN, SALON_OPERATIONS, SALON_ROLES,
   TENANT_ISOLATION_PLAN, backupManifest, cashClose, commissionAmount,
-  requiresManagerPin, salonCan, validPin, validateSplitPayment, vatFromInclusive,
+  EMPLOYEE_SELF_SERVICE_DESIGN, salonCan, validateSplitPayment, vatFromInclusive,
   type BiText, type GuidedOperation as Op, type SalonRole, type Values,
 } from "@/components/guided/calc";
 
 /* عمليات الصالون الموجهة: شرح خطوة بخطوة حتى لا يكون للموظف عذر.
    محاكاة موسومة فقط: لا بيانات حقيقية لمؤسسة دايموند ليفل قبل عزل مستأجر
    وصلاحيات ونسخ احتياطي وقبول تركي وتسجيل بدء النشاط/الترخيص عند حدوثهما.
-   حساب دخول واحد وحتى 4 موظفين حالياً، وكل عملية منسوبة لمشغّل برمز PIN. */
+   دخول المالك فقط وحتى 4 سجلات موظفين بلا دخول حالياً ولا PIN؛
+   بوابة خدمة ذاتية للموظف لاحقاً لطلب إجازة/سلفة/خدمة باعتماد المالك. */
 
 const L = (t: BiText, lang: string) => (lang === "en" ? t.en : t.ar);
 const T = (ar: string, en: string): BiText => ({ ar, en });
@@ -72,25 +73,19 @@ export default function SalonOperations() {
   const { lang } = useLanguage();
   const ar = lang !== "en";
   const { toast } = useToast();
-  const [role, setRole] = useState<SalonRole>("cashier");
+  const [role] = useState<SalonRole>("owner");
   const [opKey, setOpKey] = useState(SALON_OPERATIONS[0].key);
   const [operator, setOperator] = useState("");
-  const [pin, setPin] = useState("");
-  const [managerPin, setManagerPin] = useState("");
   const [executing, setExecuting] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const op = useMemo(() => SALON_OPERATIONS.find((o) => o.key === opKey) ?? SALON_OPERATIONS[0], [opKey]);
-  const allowed = op.roles.includes(role);
+  const allowed = true; // المالك وحده داخل وينفذ كل العمليات حالياً
 
   async function execute(result: GuidedResult): Promise<BiText[]> {
     const v = result.values;
-    if (!operator.trim() || !validPin(pin)) {
-      return [T("لم يُنفذ: اكتب اسم المشغّل ورمز PIN من 4 إلى 6 أرقام؛ الحساب الواحد لا يعني عملية بلا صاحب.",
-        "Not executed: enter operator name and a 4-6 digit PIN; one login never means an ownerless operation.")];
-    }
-    if (requiresManagerPin(op.key) && !validPin(managerPin)) {
-      return [T("لم يُنفذ: هذه عملية حساسة تتطلب رمز PIN مدير إضافة إلى مشغّلها.",
-        "Not executed: this sensitive operation requires a manager PIN in addition to its operator.")];
+    if (!operator.trim()) {
+      return [T("لم يُنفذ: اكتب اسم المالك المنفذ حتى تُنسب العملية لصاحبها في التدقيق.",
+        "Not executed: enter the executing owner's name so the operation is attributed in audit.")];
     }
     if (op.key === "invoice_pay" && validateSplitPayment(num(v.total), num(v.cash), num(v.card))) {
       return [T("لم يُنفذ: مجموع النقدي والشبكة لا يساوي إجمالي الفاتورة. صحّح الدفع ثم أعد التأكيد.",
@@ -143,7 +138,7 @@ export default function SalonOperations() {
           "Operation and its steps audit-logged as simulation with operator and time"));
       }
       await logAudit("salon", op.key, "guided_execute",
-        `${who} نفذ محاكاة ${op.key} بدور ${role}${requiresManagerPin(op.key) ? " وباعتماد PIN مدير" : ""}`);
+        `${who} نفذ محاكاة ${op.key} بدخول مالك فقط`);
       outcome.push(T("كل خطوة مسجلة بمن أكملها ومتى في سجل التدقيق (الحوكمة)", "Every step recorded with who completed it and when in the audit log (Governance)"));
     } finally {
       setExecuting(false);
@@ -198,42 +193,23 @@ export default function SalonOperations() {
           {ar ? "محاكاة موسومة فقط — لا بيانات حقيقية بعد" : "Labelled simulation only — no real data yet"}
         </p>
         <p className="mt-1 text-muted-foreground">
-          {ar ? "مؤسسة دايموند ليفل قائمة منذ سنة أو أكثر ونشاطها لم يبدأ بعد، وافتتاح صالون الطائف قبل رمضان ويريد استخدام النظام من البداية. تاريخ بدء النشاط والترخيص البلدي يُسجلان عند حدوثهما ولا يُفترضان الآن. الانتقال لبيانات حقيقية بعد عزل مستأجر ثانٍ وصلاحيات موظف ونسخ احتياطي مجرّب وقبول تركي للواجهات. حساب دخول واحد وحتى 4 موظفين حالياً، ولكل مشغّل رمز PIN؛ لا سعر اشتراك مفترض هنا."
-            : "Diamond Level has existed for a year or more, activity not yet started, Taif salon opening before Ramadan, to use the system from day one. Activity start and municipal licence are recorded when they occur, never assumed now. Real data only after second-tenant isolation, employee permissions, tested backup and Torkey's UI acceptance. One login, up to 4 employees for now, a PIN per operator; no subscription price assumed here."}
+          {ar ? "مؤسسة دايموند ليفل قائمة منذ سنة أو أكثر ونشاطها لم يبدأ بعد، وافتتاح صالون الطائف قبل رمضان ويريد استخدام النظام من البداية. تاريخ بدء النشاط والترخيص البلدي يُسجلان عند حدوثهما ولا يُفترضان الآن. الانتقال لبيانات حقيقية بعد عزل مستأجر ثانٍ وصلاحيات موظف ونسخ احتياطي مجرّب وقبول تركي للواجهات. الدخول للمالك فقط، وحتى 4 سجلات موظفين بلا دخول حالياً ولا PIN؛ بوابة خدمة ذاتية للموظف لاحقاً. لا سعر اشتراك مفترض هنا."
+            : "Diamond Level has existed for a year or more, activity not yet started, Taif salon opening before Ramadan, to use the system from day one. Activity start and municipal licence are recorded when they occur, never assumed now. Real data only after second-tenant isolation, employee permissions, tested backup and Torkey's UI acceptance. Owner-only login, up to 4 employee records with no login and no PIN for now; employee self-service later. No subscription price assumed here."}
         </p>
       </div>
 
-      <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="salon-role">{ar ? "دور المشغّل (معاينة صلاحيات)" : "Operator role (permission preview)"}</Label>
-          <select id="salon-role" value={role} onChange={(e) => setRole(e.target.value as SalonRole)}
-            className="h-10 w-full rounded-md border bg-background px-3 text-sm">
-            {SALON_ROLES.map((r) => <option key={r.key} value={r.key}>{L(r.label, lang)}</option>)}
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="salon-operator">{ar ? "اسم المشغّل *" : "Operator name *"}</Label>
+          <Label htmlFor="salon-operator">{ar ? "المالك المنفذ *" : "Executing owner *"}</Label>
           <Input id="salon-operator" value={operator} onChange={(e) => setOperator(e.target.value)}
-            placeholder={ar ? "مثال محاكاة: كاشير 1" : "Simulation example: Cashier 1"} />
+            placeholder={ar ? "اسم المالك كما سيظهر في سجل التدقيق" : "Owner name as shown in audit log"} />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="salon-pin">{ar ? "رمز PIN المشغّل (4-6 أرقام) *" : "Operator PIN (4-6 digits) *"}</Label>
-          <Input id="salon-pin" type="password" dir="ltr" inputMode="numeric" lang="en-GB-u-nu-latn"
-            value={pin} onChange={(e) => setPin(e.target.value.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)))} />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="salon-manager-pin">
-            {ar ? "رمز PIN مدير (للحساسة: إقفال/عكس/سعر/عمولة)" : "Manager PIN (sensitive: close/reversal/price/commission)"}
-          </Label>
-          <Input id="salon-manager-pin" type="password" dir="ltr" inputMode="numeric" lang="en-GB-u-nu-latn"
-            value={managerPin} onChange={(e) => setManagerPin(e.target.value.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)))} />
-        </div>
-        <p className="text-[13px] text-muted-foreground sm:col-span-2 lg:col-span-4">{L(OPERATOR_MODEL.note, lang)}</p>
+        <p className="self-center text-[13px] text-muted-foreground">{L(OPERATOR_MODEL.note, lang)}</p>
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="list">
         {SALON_OPERATIONS.map((o, i) => {
-          const can = o.roles.includes(role);
+          const can = true;
           return (
             <button key={o.key} type="button" disabled={!can} onClick={() => setOpKey(o.key)}
               className={`rounded-lg border p-3 text-start text-sm transition-colors ${
@@ -270,7 +246,7 @@ export default function SalonOperations() {
       <section className="space-y-3 rounded-lg border p-4">
         <h3 className="flex items-center gap-2 font-bold">
           <ShieldCheck className="h-5 w-5" />
-          {ar ? "صلاحيات موظف الصالون" : "Salon employee permissions"}
+          {ar ? "صلاحيات الأدوار عند تفعيلها وبوابة الخدمة الذاتية لاحقاً" : "Role permissions when activated and self-service later"}
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">
@@ -298,6 +274,17 @@ export default function SalonOperations() {
           {ar ? `فحص سريع: كاشير يعتمد عكساً؟ ${salonCan("cashier", "approve_reversal") ? "نعم" : "لا"} — مدير فرع يعدل إقفالاً بسبب؟ ${salonCan("branch_manager", "edit_close") ? "نعم" : "لا"}. الإنفاذ الخادمي الكامل بالأدوار شرط قبل البيانات الحقيقية؛ الواجهة وحدها لا تكفي.`
             : `Quick check: cashier approves reversal? ${salonCan("cashier", "approve_reversal") ? "yes" : "no"} — branch manager edits close with reason? ${salonCan("branch_manager", "edit_close") ? "yes" : "no"}. Full server-side role enforcement is required before real data; UI alone is not enough.`}
         </p>
+      </section>
+
+      <section className="space-y-3 rounded-lg border p-4">
+        {EMPLOYEE_SELF_SERVICE_DESIGN.map((sec) => (
+          <div key={sec.title.ar}>
+            <h3 className="font-bold">{L(sec.title, lang)}</h3>
+            <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-muted-foreground">
+              {sec.items.map((item, i) => <li key={i}>{L(item, lang)}</li>)}
+            </ul>
+          </div>
+        ))}
       </section>
 
       <section className="space-y-4 rounded-lg border p-4">

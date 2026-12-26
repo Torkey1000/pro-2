@@ -1,7 +1,8 @@
 // اختبار منطق المشتريات: استلام جزئي، مطابقة ثلاثية كمية وسعر، رصيد مورد، قيود.
 import assert from "node:assert";
 import {
-  derivePoStatus, matchLine, receivedByLine, remainingToReceive,
+  PO_STATUSES, canConvertRequest, derivePoStatus, matchLine, normalizePoStatus,
+  receivedByLine, remainingToReceive, requestLinesToPoLines,
   supplierBalance, threeWayMatch, validateReceipt,
 } from "../src/components/purchasing/calc.ts";
 import { issueJournalLines, paymentJournalLines } from "../src/components/finance/calc.ts";
@@ -55,5 +56,28 @@ assert.ok(isBalanced(invJournal));
 assert.equal(invJournal.find((l) => l.account_id === "grni").debit, 1000);
 assert.equal(invJournal.find((l) => l.account_id === "ap").credit, 1150);
 assert.ok(isBalanced(paymentJournalLines("purchase", 1150, "bank", "ap")));
+
+
+// حالات أمر الشراء الموحدة (الواجهة = قيد القاعدة في هجرة 20261227040000)
+assert.deepEqual(PO_STATUSES, ["draft", "pending_approval", "approved", "rejected",
+  "partially_received", "received", "cancelled"]);
+assert.equal(normalizePoStatus("pending_approval"), "pending_approval");
+assert.equal(normalizePoStatus("pending"), "pending_approval");
+assert.equal(normalizePoStatus("submitted"), "pending_approval");
+assert.equal(normalizePoStatus("completed"), "received");
+assert.equal(normalizePoStatus("canceled"), "cancelled");
+assert.equal(normalizePoStatus("قيمة-مجهولة"), "draft");
+
+// تحويل طلب معتمد: معتمد فقط وبلا أمر مرتبط (منع التكرار)
+assert.equal(canConvertRequest("approved", null), true);
+assert.equal(canConvertRequest("approved", "po-1"), false);
+assert.equal(canConvertRequest("submitted", null), false);
+assert.equal(canConvertRequest("converted", null), false);
+assert.deepEqual(requestLinesToPoLines([
+  { product_id: "p1", description: " صنف ", quantity: 2, estimated_price: 50 },
+  { description: "", quantity: 1, estimated_price: 10 },
+  { description: "بلا كمية", quantity: 0, estimated_price: 10 },
+]), [{ product_id: "p1", description: "صنف", quantity: 2, unit_price: 50,
+  discount_percent: 0, vat_rate: 15 }]);
 
 console.log("test-purchasing: كل الاختبارات ناجحة");

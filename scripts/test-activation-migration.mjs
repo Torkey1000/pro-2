@@ -96,4 +96,64 @@ for (const pair of ["name_ar = name", "vat_number = tax_number", "number = order
 }
 assert.ok(code.includes("count(*) from public.companies) = 1"), "نسبة company_id عند شركة واحدة فقط");
 
+
+// ===== هجرة إصلاح 20261227040000 + واجهاتها (إثبات حي 2026-12-27) =====
+const fix = readFileSync(
+  new URL("../supabase/migrations/20261227040000_fix_inventory_purchasing.sql", import.meta.url),
+  "utf8",
+);
+const fixCode = fix.replace(/--[^\n]*/g, "");
+let fixDepth = 0;
+for (const ch of fixCode.replace(/'[^']*'/g, "''")) {
+  if (ch === "(") fixDepth++;
+  if (ch === ")") fixDepth--;
+  assert.ok(fixDepth >= 0, "قوس إغلاق زائد في هجرة الإصلاح");
+}
+assert.equal(fixDepth, 0, "أقواس هجرة الإصلاح غير متوازنة");
+assert.equal((fixCode.match(/\$\$/g) || []).length % 2, 0, "$$ هجرة الإصلاح");
+assert.ok(!/drop\s+table/i.test(fixCode), "drop table ممنوع في الإصلاح");
+assert.ok(!/drop\s+column/i.test(fixCode), "drop column ممنوع في الإصلاح");
+assert.ok(!/delete\s+from/i.test(fixCode), "delete from ممنوع في الإصلاح");
+assert.ok(!/truncate/i.test(fixCode), "truncate ممنوع في الإصلاح");
+// 1) name مزامنة وإسقاط NOT NULL ومشغّل
+assert.ok(fixCode.includes("set name = name_ar"), "مزامنة name=name_ar للصفوف القائمة");
+assert.ok(fixCode.includes("alter column name drop not null"), "إسقاط NOT NULL عن name");
+assert.ok(fixCode.includes("products_sync_name"), "مشغّل مزامنة الاسم");
+assert.ok(fixCode.includes("movement_type drop not null"), "حركة: movement_type دفاعي");
+// 2) قيد حالة أمر الشراء يُستبدل موحداً مع تطبيع القيم القديمة
+assert.ok(fixCode.includes("drop constraint if exists purchase_orders_status_check"),
+  "إسقاط قيد الحالة القديم");
+for (const st of ["draft", "pending_approval", "approved", "rejected",
+  "partially_received", "received", "cancelled"]) {
+  assert.ok(fixCode.includes(`'${st}'`), `حالة موحدة ${st} في القيد`);
+}
+assert.ok(fixCode.includes("when 'pending' then 'pending_approval'"), "تطبيع pending القديمة");
+// 4) ربط الطلب بالأمر وفهرس منع التكرار
+assert.ok(/add column if not exists purchase_request_id/.test(fixCode), "عمود purchase_request_id");
+assert.ok(fixCode.includes("purchase_orders_request_uidx"), "فهرس فريد يمنع تحويلاً مكرراً");
+// 3) نسبة company_id: من المرتبط ثم شركة عضوة واحدة فقط
+assert.ok(fixCode.includes("count(distinct company_id)"), "شرط الشركة العضوة الواحدة");
+assert.ok(fixCode.includes("status = 'active'"), "عضوية نشطة فقط في النسبة");
+
+// الواجهات: name=name_ar، يوم الرياض، تدقيق، تحويل مرتبط، لا نجاح وهمي
+const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
+const inv = read("../src/components/inventory/Inventory.tsx");
+const pur = read("../src/components/purchasing/Purchasing.tsx");
+const req = read("../src/components/purchasing/PurchaseRequests.tsx");
+assert.ok(inv.includes("syncProductName(nameAr.trim())"), "الصنف يكتب name=name_ar");
+assert.ok(inv.includes("riyadhToday()") && pur.includes("riyadhToday()"), "يوم الرياض في الواجهتين");
+assert.ok(!inv.includes("toISOString().slice(0, 10)") && !pur.includes("toISOString().slice(0, 10)"),
+  "لا تاريخ UTC افتراضي");
+assert.ok(inv.includes("pickInventoryAccount") && inv.includes("pickCogsAccount")
+  && pur.includes("pickInventoryAccount"), "افتراضيات حسابات بالاسم لا 1140/رواتب");
+assert.ok(!inv.includes('"5110"') && !pur.includes('"1140", "1150"'), "لا افتراضي رواتب/1140");
+for (const [name, src] of [["Inventory", inv], ["Purchasing", pur], ["PurchaseRequests", req]]) {
+  assert.ok(src.includes('from "@/lib/audit"') && src.includes("logAudit("), `تدقيق ${name}`);
+}
+assert.ok(req.includes("purchase_request_id: requestId"), "التحويل يربط الأمر بالطلب");
+assert.ok(req.includes("converted_po_id: poId"), "التحويل يربط الطلب بالأمر");
+assert.ok(req.includes("canConvertRequest"), "منع تحويل مكرر في الواجهة");
+assert.ok(pur.includes("partialErrors"), "استلام: فشل جزئي بلا نجاح وهمي");
+assert.ok(inv.includes("journalError"), "تسوية: فشل قيد بلا نجاح وهمي");
+
 console.log("test-activation-migration: OK");

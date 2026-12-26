@@ -538,13 +538,13 @@ export default function ZakatPage() {
               {form.mode !== "delete" && form.mode !== "save-new" && (
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1"><Label>{tr("السنة")}</Label>
-                    <Input type="number" value={form.year || ""} onChange={(e) => setForm({ ...form, year: Number(e.target.value) || 0 })} /></div>
+                    <Input type="number" value={form.year} onChange={(e) => setForm({ ...form, year: Number(e.target.value) || 0 })} /></div>
                   <div className="space-y-1"><Label>{tr("رأس المال / حقوق الملكية")}</Label>
-                    <Input type="number" value={form.capital || ""} onChange={(e) => setForm({ ...form, capital: Number(e.target.value) || 0 })} /></div>
+                    <Input type="number" value={form.capital} onChange={(e) => setForm({ ...form, capital: Number(e.target.value) || 0 })} /></div>
                   <div className="space-y-1"><Label>{tr("الأرباح السنوية")}</Label>
-                    <Input type="number" value={form.profits || ""} onChange={(e) => setForm({ ...form, profits: Number(e.target.value) || 0 })} /></div>
+                    <Input type="number" value={form.profits} onChange={(e) => setForm({ ...form, profits: Number(e.target.value) || 0 })} /></div>
                   <div className="space-y-1"><Label>{tr("الضريبة")}</Label>
-                    <Input type="number" value={form.tax || ""} onChange={(e) => setForm({ ...form, tax: Number(e.target.value) || 0 })} /></div>
+                    <Input type="number" value={form.tax} onChange={(e) => setForm({ ...form, tax: Number(e.target.value) || 0 })} /></div>
                 </div>
               )}
               {form.mode === "save-new" && ledgerZakat && (

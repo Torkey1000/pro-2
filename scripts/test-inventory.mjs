@@ -2,7 +2,8 @@
 import assert from "node:assert";
 import {
   adjustmentJournalLines, cogsJournalLines, lowStock, outflowCost,
-  stockByProduct, stockInJournalLines, validateOutflow, warehouseQty,
+  pickAdjustmentAccount, pickCogsAccount, pickInventoryAccount, riyadhToday,
+  stockByProduct, stockInJournalLines, syncProductName, validateOutflow, warehouseQty,
 } from "../src/components/inventory/calc.ts";
 import { isBalanced } from "../src/components/accounting/ledger/calc.ts";
 
@@ -51,5 +52,30 @@ assert.ok(isBalanced(adjustmentJournalLines(-3, 110, "inv", "adj")));
 assert.equal(adjustmentJournalLines(-3, 110, "inv", "adj")[0].account_id, "adj");
 assert.equal(adjustmentJournalLines(2, 140, "inv", "adj")[0].account_id, "inv");
 assert.deepEqual(cogsJournalLines(0, "cogs", "inv"), []);
+
+
+// مزامنة الاسم القديم NOT NULL: name = name_ar دائماً (فشل حي 2026-12-27)
+assert.deepEqual(syncProductName("صنف تجريبي"), { name: "صنف تجريبي", name_ar: "صنف تجريبي" });
+
+// يوم الرياض لا UTC: 2026-12-26T22:30Z هي 2026-12-27 01:30 بالرياض
+assert.equal(riyadhToday(new Date("2026-12-26T22:30:00Z")), "2026-12-27");
+assert.equal(riyadhToday(new Date("2026-12-26T20:59:00Z")), "2026-12-26");
+
+// افتراضيات الحسابات: مخزون 1130 بالاسم لا 1140، وتكلفة بضاعة لا رواتب 5110
+const chart = [
+  { id: "a1140", account_number: "1140", name_ar: "مصروفات مدفوعة مقدماً", account_type: "asset", is_postable: true, is_active: true },
+  { id: "a1130", account_number: "1130", name_ar: "المخزون", account_type: "asset", is_postable: true, is_active: true },
+  { id: "a1110", account_number: "1110", name_ar: "النقدية", account_type: "asset", is_postable: true, is_active: true },
+  { id: "e5110", account_number: "5110", name_ar: "رواتب وأجور", account_type: "expense", is_postable: true, is_active: true },
+  { id: "e5120", account_number: "5120", name_ar: "تكلفة البضاعة المباعة", account_type: "expense", is_postable: true, is_active: true },
+  { id: "e5190", account_number: "5190", name_ar: "مصروفات أخرى", account_type: "expense", is_postable: true, is_active: true },
+];
+assert.equal(pickInventoryAccount(chart), "a1130");
+assert.equal(pickCogsAccount(chart), "e5120");
+// بلا حساب تكلفة: لا يُلتقط الرواتب ولا أي مصروف عشوائي
+assert.equal(pickCogsAccount(chart.filter((a) => a.id !== "e5120")), "");
+assert.equal(pickInventoryAccount(chart.filter((a) => a.id !== "a1130")), "a1140");
+assert.equal(pickAdjustmentAccount(chart), "e5190");
+assert.equal(pickAdjustmentAccount(chart.filter((a) => a.id !== "e5190")), "");
 
 console.log("test-inventory: كل الاختبارات ناجحة");

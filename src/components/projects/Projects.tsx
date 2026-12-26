@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { projectKpis, tasksProgress } from "./calc";
 import { statusLabel, percentText } from "@/lib/display";
 import { logAudit } from "@/lib/audit";
+import { LiveKpi } from "../live/LiveKpi";
 
 const STATUS: Record<string, string> = {
   planned: "مخطط له", "in-progress": "قيد التنفيذ", completed: "مكتمل",
@@ -153,11 +154,14 @@ export default function Projects() {
         </TabsList>
 
         <TabsContent value="list" className="space-y-3">
+          <p className="rounded-md border bg-muted/30 p-2 text-[12px] leading-relaxed text-muted-foreground">
+            {tr("تعريفات الربح: ربح عقد متوقع = قيمة العقد − التكلفة المخططة (أو الفعلية إن لم تُخطط تكلفة)، ولا يتحقق إلا باكتمال التنفيذ والفوترة. ربح مفوتر = المفوتر − التكلفة الفعلية. ربح محصّل = المحصّل − التكلفة الفعلية.")}
+          </p>
           <Input placeholder={tr("ابحث بالعنوان أو العميل…")} value={search} onChange={(e) => setSearch(e.target.value)} />
           {visible.length === 0 ? <div className="ds-empty">{tr("لا مشاريع بعد — أنشئ أول مشروع من تبويب مشروع جديد")}</div> : (
-            <div className="overflow-x-auto rounded-xl border bg-card"><table className="w-full text-[13px]">
+            <div className="overflow-x-auto rounded-xl border bg-card"><table className="w-full min-w-[1080px] text-[13px]">
               <thead><tr><th>{tr("المشروع")}</th><th>{tr("العميل")}</th><th>{tr("الحالة")}</th><th>{tr("التقدم")}</th>
-                <th>{tr("قيمة العقد")}</th><th>{tr("التكلفة الفعلية")}</th><th>{tr("ربح عقد متوقع")}</th><th>{tr("ربح مفوتر")}</th><th>{tr("تنبيهات")}</th><th>{tr("إجراءات")}</th></tr></thead>
+                <th>{tr("قيمة العقد")}</th><th>{tr("التكلفة الفعلية")}</th><th>{tr("ربح عقد متوقع")}</th><th>{tr("ربح مفوتر")}</th><th>{tr("ربح محصّل")}</th><th>{tr("تنبيهات")}</th><th>{tr("إجراءات")}</th></tr></thead>
               <tbody>{visible.map((p) => {
                 const k = projectKpis(p as never);
                 const pt = tasks.filter((t) => str(t.project_id) === str(p.id));
@@ -169,10 +173,35 @@ export default function Projects() {
                     <td>{str(p.client_name) || "—"}</td>
                     <td><Badge variant="outline">{tr(STATUS[str(p.status)] ?? "حالة أخرى")}</Badge></td>
                     <td><span className="bidi-num">{percentText(prog)}</span></td>
-                    <td dir="ltr" className="tabular-nums">{fmt(k.value)}</td>
-                    <td dir="ltr" className="tabular-nums">{fmt(k.actual)}</td>
-<td title={tr("قيمة العقد − التكلفة المخططة (أو الفعلية إن لم تُخطط)")}><span className="bidi-num">{fmt(k.expectedContractProfit)} ({percentText(k.expectedMarginPct)})</span></td>
-                    <td title={tr("المفوتر − التكلفة الفعلية")}><span className="bidi-num">{fmt(k.invoicedProfit)}</span></td>
+                    <td dir="ltr" className="whitespace-nowrap tabular-nums">{fmt(k.value)}</td>
+                    <td dir="ltr" className="whitespace-nowrap tabular-nums">{fmt(k.actual)}</td>
+<td>
+                      <LiveKpi variant="inline" label={tr("ربح عقد متوقع")} value={k.expectedContractProfit}
+                        alertText={k.expectedContractProfit < 0 ? tr("العقد خاسر بالتكلفة المخططة") : undefined}
+                        source={{ title: tr("قيمة العقد − التكلفة المخططة (أو الفعلية إن لم تُخطط)"), lines: [
+                          { label: tr("قيمة العقد"), value: fmt(k.value) },
+                          { label: tr("التكلفة المعتمدة للمتوقع"), value: fmt(k.expectedCost) },
+                          { label: tr("هامش متوقع"), value: percentText(k.expectedMarginPct) },
+                        ] }} />
+                    </td>
+                    <td>
+                      <LiveKpi variant="inline" label={tr("ربح مفوتر")} value={k.invoicedProfit}
+                        previous={k.expectedContractProfit} previousLabel={tr("ربح عقد متوقع")}
+                        source={{ title: tr("المفوتر − التكلفة الفعلية"), lines: [
+                          { label: tr("المفوتر"), value: fmt(k.invoiced) },
+                          { label: tr("التكلفة الفعلية"), value: fmt(k.actual) },
+                          { label: tr("غير مفوتر بعد"), value: fmt(k.uninvoiced) },
+                        ] }} />
+                    </td>
+                    <td>
+                      <LiveKpi variant="inline" label={tr("ربح محصّل")} value={k.collectedProfit}
+                        previous={k.invoicedProfit} previousLabel={tr("ربح مفوتر")}
+                        source={{ title: tr("المحصّل − التكلفة الفعلية"), lines: [
+                          { label: tr("المحصّل"), value: fmt(k.collected) },
+                          { label: tr("التكلفة الفعلية"), value: fmt(k.actual) },
+                          { label: tr("المستحق على العميل"), value: fmt(k.receivable) },
+                        ] }} />
+                    </td>
                     <td>{k.overdue ? <Badge variant="destructive">{tr("متأخر")}</Badge> : null}
                       {k.costOverrun ? <Badge variant="destructive" className="ms-1">{tr("تجاوز تكلفة")}</Badge> : null}</td>
                     <td><div className="flex flex-wrap gap-1">
@@ -232,18 +261,56 @@ export default function Projects() {
         <TabsContent value="detail" className="space-y-3">
           {selected && (() => {
             const k = projectKpis(selected as never);
+            const stages = [k.expectedContractProfit, k.invoicedProfit, k.collectedProfit];
+            const stageLabel = tr("مراحل الربح: متوقع ثم مفوتر ثم محصّل — ليست سلسلة زمنية");
             return (<>
+              <p className="rounded-md border bg-muted/30 p-2 text-[12px] leading-relaxed text-muted-foreground">
+                {tr("تعريفات الربح: ربح عقد متوقع = قيمة العقد − التكلفة المخططة (أو الفعلية إن لم تُخطط تكلفة)، ولا يتحقق إلا باكتمال التنفيذ والفوترة. ربح مفوتر = المفوتر − التكلفة الفعلية. ربح محصّل = المحصّل − التكلفة الفعلية.")}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <LiveKpi label={tr("ربح عقد متوقع")} value={k.expectedContractProfit}
+                  series={stages} seriesLabel={stageLabel}
+                  threshold={{ value: 0, when: "below" }}
+                  alertText={k.expectedContractProfit < 0 ? tr("العقد خاسر بالتكلفة المخططة") : undefined}
+                  reason={tr("قيمة العقد − التكلفة المخططة (أو الفعلية إن لم تُخطط)؛ ليس ربحاً محققاً")}
+                  source={{ lines: [
+                    { label: tr("قيمة العقد"), value: fmt(k.value) },
+                    { label: tr("التكلفة المعتمدة للمتوقع"), value: fmt(k.expectedCost) },
+                    { label: tr("هامش متوقع"), value: percentText(k.expectedMarginPct) },
+                  ] }} />
+                <LiveKpi label={tr("ربح مفوتر")} value={k.invoicedProfit}
+                  previous={k.expectedContractProfit} previousLabel={tr("ربح عقد متوقع")}
+                  series={stages} seriesLabel={stageLabel}
+                  threshold={{ value: 0, when: "below" }}
+                  alertText={k.invoicedProfit < 0 ? tr("المفوتر أقل من التكلفة الفعلية حتى الآن") : undefined}
+                  reason={tr("المفوتر − التكلفة الفعلية")}
+                  source={{ lines: [
+                    { label: tr("المفوتر"), value: fmt(k.invoiced) },
+                    { label: tr("التكلفة الفعلية"), value: fmt(k.actual) },
+                    { label: tr("غير مفوتر بعد"), value: fmt(k.uninvoiced) },
+                  ] }} />
+                <LiveKpi label={tr("ربح محصّل")} value={k.collectedProfit}
+                  previous={k.invoicedProfit} previousLabel={tr("ربح مفوتر")}
+                  series={stages} seriesLabel={stageLabel}
+                  threshold={{ value: 0, when: "below" }}
+                  alertText={k.collectedProfit < 0 ? tr("المحصّل أقل من التكلفة الفعلية حتى الآن") : undefined}
+                  reason={tr("المحصّل − التكلفة الفعلية")}
+                  source={{ lines: [
+                    { label: tr("المحصّل"), value: fmt(k.collected) },
+                    { label: tr("التكلفة الفعلية"), value: fmt(k.actual) },
+                    { label: tr("المستحق على العميل"), value: fmt(k.receivable) },
+                  ] }} />
+              </div>
               <div className="ds-grid">
                 {[[tr("قيمة العقد"), k.value], [tr("الميزانية المخططة"), k.planned],
                   [tr("التكلفة الفعلية"), k.actual],
-                  [tr("ربح عقد متوقع"), k.expectedContractProfit],
-                  [tr("المفوتر"), k.invoiced], [tr("ربح مفوتر"), k.invoicedProfit],
-                  [tr("المحصّل"), k.collected], [tr("ربح محصّل"), k.collectedProfit],
+                  [tr("المفوتر"), k.invoiced],
+                  [tr("المحصّل"), k.collected],
                   [tr("المستحق على العميل"), k.receivable],
                   [tr("غير مفوتر بعد"), k.uninvoiced],
                   [tr("تقدم المهام"), tasksProgress(selTasks as never)]].map(([l, v], i, arr) => (
                   <div key={i} className="ds-kpi"><div className="ds-kpi-label">{l}</div>
-                    <div className="ds-kpi-value" dir="ltr">{fmt(Number(v))}{i === arr.length - 1 ? "%" : ""}</div></div>
+                    <div className="ds-kpi-value whitespace-nowrap tabular-nums" dir="ltr" style={{ unicodeBidi: "isolate" }}>{fmt(Number(v))}{i === arr.length - 1 ? "%" : ""}</div></div>
                 ))}
               </div>
               <Card><CardHeader className="pb-2"><CardTitle className="text-[15px]">{str(selected.title)} — {tr("المراحل والمهام")}</CardTitle></CardHeader>
@@ -264,7 +331,7 @@ export default function Projects() {
                       <thead><tr><th>{tr("المرحلة")}</th><th>{tr("المهمة")}</th><th>{tr("المسؤول")}</th><th>{tr("الاستحقاق")}</th><th>{tr("الحالة")}</th><th>{tr("التقدم")}</th></tr></thead>
                       <tbody>{selTasks.map((t) => <tr key={str(t.id)}><td>{str(t.phase)}</td>
                         <td>{str(t.title)}{t.is_milestone ? <Badge className="ms-1">{tr("معلم")}</Badge> : null}</td>
-                        <td>{str(t.assignee)}</td><td dir="ltr">{str(t.due_date)}</td>
+                        <td>{str(t.assignee)}</td><td dir="ltr" className="whitespace-nowrap tabular-nums">{str(t.due_date)}</td>
                         <td>{tr(statusLabel(t.status))}</td><td><span className="bidi-num">{percentText(num(t.progress))}</span></td></tr>)}</tbody>
                     </table></div>)}
                 </CardContent></Card>

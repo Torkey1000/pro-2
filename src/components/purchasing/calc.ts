@@ -8,6 +8,45 @@ export const round3 = (n: number) => Math.round((Number(n) || 0) * 1000) / 1000;
 export type PoStatus = "draft" | "pending_approval" | "approved" | "rejected"
   | "partially_received" | "received" | "cancelled";
 
+/** الحالات الموحدة لأمر الشراء: الواجهة وقيد purchase_orders_status_check
+ *  في هجرة 20261227040000 يستعملان هذه القيم حرفياً ولا غيرها. */
+export const PO_STATUSES: PoStatus[] = [
+  "draft", "pending_approval", "approved", "rejected",
+  "partially_received", "received", "cancelled",
+];
+
+/** تطبيع قيم حالة قديمة من مخطط أقدم إلى القيم الموحدة؛ المجهول يعود كما هو. */
+const PO_STATUS_ALIASES: Record<string, PoStatus> = {
+  pending: "pending_approval", submitted: "pending_approval",
+  sent: "pending_approval", awaiting_approval: "pending_approval",
+  partial: "partially_received", partially: "partially_received",
+  completed: "received", closed: "received", fulfilled: "received",
+  canceled: "cancelled", void: "cancelled",
+};
+export const normalizePoStatus = (status: string): PoStatus =>
+  (PO_STATUSES as string[]).includes(status)
+    ? status as PoStatus
+    : PO_STATUS_ALIASES[status] ?? "draft";
+
+/** تحويل طلب شراء لأمر: معتمد فقط، ولا تحويل ثانٍ إن وُجد أمر مرتبط. */
+export const canConvertRequest = (status: string, existingPoId: string | null | undefined): boolean =>
+  status === "approved" && !existingPoId;
+
+export interface RequestLineLike {
+  product_id?: string | null; description: string;
+  quantity: number; estimated_price: number;
+}
+/** بنود طلب معتمد ← بنود أمر شراء (السعر التقديري سعر وحدة، ضريبة 15%). */
+export const requestLinesToPoLines = (lines: RequestLineLike[]) =>
+  lines.filter((l) => l.description.trim() && Number(l.quantity) > 0).map((l) => ({
+    product_id: l.product_id || null,
+    description: l.description.trim(),
+    quantity: Number(l.quantity) || 0,
+    unit_price: Number(l.estimated_price) || 0,
+    discount_percent: 0,
+    vat_rate: 15,
+  }));
+
 export interface PoLineLike { id: string; quantity: number; unit_price: number }
 export interface ReceiptLineLike { purchase_order_line_id: string; quantity_received: number }
 

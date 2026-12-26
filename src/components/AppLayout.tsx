@@ -12,6 +12,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Bi, LanguageToggle, useLanguage } from "@/i18n";
 import GlobalSearch from "@/components/search/GlobalSearch";
+import { fetchCurrentCompany } from "@/lib/currentCompany";
+import {
+  MODULE_BY_HREF, effectiveAgreement, filterNavGroups, isModuleEnabled,
+  resolveEntitlements, type CompanyAgreement, type CompanyEntitlement,
+  type ResolvedEntitlements,
+} from "@/components/billing/agreementLimits";
 
 const GROUPS: { title: string; items: { href: string; label: string; icon: typeof LayoutDashboard }[] }[] = [
   { title: "نظرة عامة", items: [
@@ -57,6 +63,10 @@ const TITLES: Record<string, string> = {
 export default function AppLayout({ children }: { children: ReactNode }) {
   const [userEmail, setUserEmail] = useState("");
   const [investorOnly, setInvestorOnly] = useState(false);
+  // استحقاقات أقسام الشركة بحسب الاتفاقية؛ null قبل التحميل أو إن
+  // لم تُطبق الهجرة، فلا إخفاء (تدهور صادق) حتى تثبت الإعدادات.
+  const [entitlements, setEntitlements] =
+    useState<ResolvedEntitlements | null>(null);
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -66,7 +76,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const applySession = (session: { user: { id: string; email?: string } } | null) => {
       setUserEmail(session?.user.email ?? "");
-      if (!session) { setInvestorOnly(false); return; }
+      if (!session) { setInvestorOnly(false); setEntitlements(null); return; }
       // حساب رُبط كمستثمر (نشطاً أو ملغياً) تُحصر واجهته في البوابة؛
       // إن لم تُطبق الهجرة بعد يفشل الاستعلام فيبقى التخطيط كاملاً.
       const loose = supabase as unknown as {
@@ -76,6 +86,41 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       };
       void loose.from("investor_links").select("id").eq("user_id", session.user.id).limit(1)
         .then(({ data, error }) => setInvestorOnly(!error && !!data?.length));
+      void (async () => {
+        const company = await fetchCurrentCompany();
+        const cid = typeof company?.id === "string" ? company.id : "";
+        if (!cid) { setEntitlements(null); return; }
+        const q = supabase as unknown as {
+          from: (t: string) => { select: (c: string) => {
+            eq: (c: string, v: string) => Promise<{
+              data: Record<string, unknown>[] | null; error: unknown }>;
+          } };
+        };
+        const [entRes, agrRes] = await Promise.all([
+          q.from("company_entitlements").select("*").eq("company_id", cid),
+          q.from("company_agreements").select("*").eq("company_id", cid),
+        ]);
+        if (entRes.error || agrRes.error) { setEntitlements(null); return; }
+        const today = new Date().toISOString().slice(0, 10);
+        const s = (v: unknown) => typeof v === "string" ? v : "";
+        const agreements = (agrRes.data ?? []).map((r) => ({
+          companyId: cid,
+          limits: { maxLoginUsers: null, maxActiveEmployees: null,
+            maxBranches: null },
+          effectiveFrom: s(r.effective_from),
+          effectiveTo: r.effective_to == null ? null : s(r.effective_to),
+          status: s(r.status), fullAccess: r.full_access === true,
+        })) as CompanyAgreement[];
+        const rows: CompanyEntitlement[] = (entRes.data ?? []).map((r) => ({
+          companyId: cid, moduleKey: s(r.module_key),
+          featureKey: r.feature_key == null ? null : s(r.feature_key),
+          enabled: r.enabled === true,
+          effectiveFrom: r.effective_from == null ? null : s(r.effective_from),
+          effectiveTo: r.effective_to == null ? null : s(r.effective_to),
+        }));
+        setEntitlements(resolveEntitlements(rows, cid, today,
+          effectiveAgreement(agreements, today)?.fullAccess === true));
+      })();
     };
     supabase.auth.getSession().then(({ data }) => applySession(data.session));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) =>
@@ -90,6 +135,21 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   }, [investorOnly, location.pathname, navigate]);
 
   useEffect(() => setOpen(false), [location.pathname]);
+
+  // رابط مباشر لقسم مغلق بالاتفاقية يعود للوحة المعلومات؛ المنع
+  // الفعلي للبيانات خادمي بسياسات الاستحقاق في الهجرة.
+  useEffect(() => {
+    if (!entitlements?.configured || investorOnly) return;
+    const key = MODULE_BY_HREF[location.pathname];
+    if (key && !isModuleEnabled(entitlements, key)) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [entitlements, investorOnly, location.pathname, navigate]);
+
+  const navGroups = investorOnly
+    ? GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.href === "/investor") }))
+        .filter((g) => g.items.length)
+    : entitlements ? filterNavGroups(GROUPS, entitlements) : GROUPS;
 
   const logout = async () => {
     await supabase.auth.signOut();
@@ -109,10 +169,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </span>
       </Link>
       <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 pb-3">
-        {(investorOnly
-          ? GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.href === "/investor") }))
-              .filter((g) => g.items.length)
-          : GROUPS).map((g) => (
+        {navGroups.map((g) => (
           <div key={g.title}>
             <p className="px-2 pb-1.5 text-[11px] font-semibold text-muted-foreground"><Bi ar={g.title} /></p>
             <div className="space-y-1">

@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle, ArrowUpLeft, Banknote, Briefcase, CalendarClock, CheckCircle2,
-  CircleDollarSign, ClipboardList, FileWarning, FolderKanban, Landmark, Package,
-  PieChart, RefreshCw, Scale, Target, TrendingDown, TrendingUp, Users, Wallet,
+  ClipboardList, FileWarning, FolderKanban, Landmark, Package,
+  PieChart, RefreshCw, Scale, Target, TrendingUp, Users,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -22,6 +22,7 @@ import {
   buildDashboard, type DashboardInput, type DashboardModel,
 } from "@/components/dashboard/calc";
 import type { AgingBuckets } from "@/components/finance/calc";
+import { LiveKpi } from "@/components/live/LiveKpi";
 
 /* مصادر اللوحة: كل جدول يُجلب مستقلاً، وفشله خطأ صريح في قسمه لا فراغ صامت. */
 const SOURCES: { key: keyof Omit<DashboardInput, "companyId">; table: string }[] = [
@@ -219,57 +220,113 @@ export default function DashboardPage() {
   const err = (...keys: (keyof DashboardInput)[]) =>
     keys.map((k) => data?.errors[k]).find(Boolean) ?? tr("تعذر تحميل البيانات");
 
-  const kpis: {
-    label: string; value: string; sub: string; icon: LucideIcon;
-    route: string; tone?: string; failed?: boolean;
-  }[] = m ? [
-    {
-      label: tr("النقد والبنوك"), icon: Wallet, route: "/financial",
-      value: m.cashBank ? money(m.cashBank.total) : "—",
-      sub: m.cashBank
-        ? tr("{0} حساب بنكي نشط", count(m.cashBank.banks.length))
-        : tr("تعذر التحميل"),
-      failed: !m.cashBank,
-    },
-    {
-      label: tr("ذمم مدينة"), icon: TrendingUp, route: "/financial",
-      value: m.invoices ? money(m.invoices.receivable.total) : "—",
-      sub: m.invoices
-        ? tr("متأخر منها {0}", money(m.invoices.overdueSales.reduce((s, i) => s + i.remaining, 0)))
-        : tr("تعذر التحميل"),
-      failed: !m.invoices,
-    },
-    {
-      label: tr("ذمم دائنة"), icon: TrendingDown, route: "/financial",
-      value: m.invoices ? money(m.invoices.payable.total) : "—",
-      sub: m.invoices
-        ? tr("متأخر منها {0}", money(m.invoices.overduePurchases.reduce((s, i) => s + i.remaining, 0)))
-        : tr("تعذر التحميل"),
-      failed: !m.invoices,
-    },
-    {
-      label: tr("ربح الشهر الحالي"), icon: CircleDollarSign, route: "/accounting",
-      value: m.ledger ? money(m.ledger.period.net) : "—",
-      sub: m.ledger
-        ? tr("هامش {0} من قيود مرحلة", pct(m.ledger.period.margin))
-        : tr("تعذر التحميل"),
-      tone: m.ledger && m.ledger.period.net < 0 ? "text-destructive" : "",
-      failed: !m.ledger,
-    },
-    {
-      label: tr("قيمة الفرص المرجحة"), icon: Target, route: "/crm",
-      value: m.crm ? money(m.crm.summary.weightedValue) : "—",
-      sub: m.crm ? tr("{0} فرصة مفتوحة", count(m.crm.summary.openCount)) : tr("تعذر التحميل"),
-      failed: !m.crm,
-    },
-    {
-      label: tr("مشاريع نشطة"), icon: FolderKanban, route: "/projects",
-      value: m.projects ? count(m.projects.activeCount) : "—",
-      sub: m.projects
-        ? tr("متوسط التقدم {0}", pct(m.projects.avgProgress))
-        : tr("تعذر التحميل"),
-      failed: !m.projects,
-    },
+  /* مؤشرات قرار حية: كل رقم زر يعرض مصدره ومكوناته، والربح ملون دلالياً
+     بإشارة وسهم وكلمة، والمقارنة بالشهر السابق من سلسلة الدفاتر فقط
+     (شهر سابق بلا قيود إيراد/مصروف = لا مقارنة بعد، لا صفر مخترع). */
+  const prevMonth = m?.ledger?.monthly[m.ledger.monthly.length - 2];
+  const prevLedger = prevMonth && (prevMonth.revenue !== 0 || prevMonth.expenses !== 0)
+    ? prevMonth : null;
+  const failedCard = (label: string, route: string) => (
+    <Link key={label} to={route}
+      className="block min-w-0 rounded-lg border bg-card p-3 transition-colors hover:border-primary/50">
+      <span className="block break-words text-[12px] font-medium leading-snug text-muted-foreground">{label}</span>
+      <span className="mt-1 block text-[19px] font-bold text-destructive">—</span>
+      <span className="block text-[11px] text-muted-foreground">{tr("تعذر التحميل")}</span>
+    </Link>
+  );
+  const overdueSalesTotal = m?.invoices
+    ? m.invoices.overdueSales.reduce((s, i) => s + i.remaining, 0) : 0;
+  const overduePurchasesTotal = m?.invoices
+    ? m.invoices.overduePurchases.reduce((s, i) => s + i.remaining, 0) : 0;
+  const kpiCards: React.ReactNode[] = m ? [
+    m.cashBank ? (
+      <LiveKpi key="cash" label={tr("النقد والبنوك")} value={m.cashBank.total} mode="neutral"
+        threshold={{ value: 0, when: "below" }} alertText={m.cashBank.total < 0 ? tr("النقد والبنوك تحت الصفر") : undefined}
+        reason={tr("{0} حساب بنكي نشط", count(m.cashBank.banks.length))}
+        source={{
+          href: "/financial",
+          lines: [
+            { label: tr("نقدية الدفاتر (1110)"), value: m.cashBank.cash == null ? tr("لا رصيد مرحل") : money(m.cashBank.cash) },
+            { label: tr("أرصدة البنوك"), value: money(m.cashBank.banksTotal) },
+            ...m.cashBank.banks.slice(0, 4).map((b) => ({ label: toLatinDigits(b.label), value: money(b.balance) })),
+          ],
+        }} />
+    ) : failedCard(tr("النقد والبنوك"), "/financial"),
+    m.invoices ? (
+      <LiveKpi key="recv" label={tr("ذمم مدينة")} value={m.invoices.receivable.total} mode="neutral" direction="lower-better"
+        alertText={overdueSalesTotal > 0 ? tr("متأخر منها {0}", money(overdueSalesTotal)) : undefined}
+        reason={tr("لنا عند العملاء بعد الدفعات المسجلة")}
+        source={{
+          href: "/financial",
+          lines: [
+            { label: tr("جارية"), value: money(m.invoices.receivable.current) },
+            { label: "1–30", value: money(m.invoices.receivable.d1_30) },
+            { label: "31–60", value: money(m.invoices.receivable.d31_60) },
+            { label: "61–90", value: money(m.invoices.receivable.d61_90) },
+            { label: "+90", value: money(m.invoices.receivable.over90) },
+            { label: tr("فواتير متأخرة التحصيل"), value: count(m.invoices.overdueSales.length) },
+          ],
+        }} />
+    ) : failedCard(tr("ذمم مدينة"), "/financial"),
+    m.invoices ? (
+      <LiveKpi key="pay" label={tr("ذمم دائنة")} value={m.invoices.payable.total} mode="neutral" direction="lower-better"
+        alertText={overduePurchasesTotal > 0 ? tr("متأخر منها {0}", money(overduePurchasesTotal)) : undefined}
+        reason={tr("علينا للموردين بعد الدفعات المسجلة")}
+        source={{
+          href: "/financial",
+          lines: [
+            { label: tr("جارية"), value: money(m.invoices.payable.current) },
+            { label: "1–30", value: money(m.invoices.payable.d1_30) },
+            { label: "31–60", value: money(m.invoices.payable.d31_60) },
+            { label: "61–90", value: money(m.invoices.payable.d61_90) },
+            { label: "+90", value: money(m.invoices.payable.over90) },
+            { label: tr("فواتير متأخرة السداد"), value: count(m.invoices.overduePurchases.length) },
+          ],
+        }} />
+    ) : failedCard(tr("ذمم دائنة"), "/financial"),
+    m.ledger ? (
+      <LiveKpi key="net" label={tr("ربح الشهر الحالي")} value={m.ledger.period.net} mode="signed"
+        previous={prevLedger ? prevLedger.net : null} previousLabel={tr("الشهر السابق")}
+        series={m.ledger.hasMonthlyData ? m.ledger.monthly.map((x) => x.net) : undefined}
+        seriesLabel={tr("صافي كل شهر — آخر 6 أشهر من القيود المرحلة")}
+        threshold={{ value: 0, when: "below" }}
+        alertText={m.ledger.period.net < 0 ? tr("الشهر خسارة: المصروفات أعلى من الإيرادات") : undefined}
+        reason={tr("هامش {0} من قيود مرحلة", pct(m.ledger.period.margin))}
+        source={{
+          href: "/accounting",
+          lines: [
+            { label: tr("إيرادات الشهر"), value: money(m.ledger.period.revenue) },
+            { label: tr("مصروفات الشهر"), value: money(m.ledger.period.expenses) },
+            { label: tr("قيود مرحلة في الدفاتر"), value: count(m.ledger.postedCount) },
+            { label: tr("قيود مسودة لا تؤثر"), value: count(m.ledger.draftCount) },
+          ],
+        }} />
+    ) : failedCard(tr("ربح الشهر الحالي"), "/accounting"),
+    m.crm ? (
+      <LiveKpi key="crm" label={tr("قيمة الفرص المرجحة")} value={m.crm.summary.weightedValue} mode="neutral"
+        reason={tr("{0} فرصة مفتوحة", count(m.crm.summary.openCount))}
+        source={{
+          href: "/crm",
+          lines: [
+            { label: tr("قيمة مفتوحة"), value: money(m.crm.summary.openValue) },
+            { label: tr("مكسوبة"), value: `${count(m.crm.summary.wonCount)} — ${money(m.crm.summary.wonValue)}` },
+            ...(m.crm.topOpen[0] ? [{ label: tr("أكبر فرصة مرجحة"), value: money(m.crm.topOpen[0].weighted) }] : []),
+          ],
+        }} />
+    ) : failedCard(tr("قيمة الفرص المرجحة"), "/crm"),
+    m.projects ? (
+      <LiveKpi key="projects" label={tr("مشاريع نشطة")} value={m.projects.activeCount} mode="neutral" format="number"
+        alertText={m.projects.overdueCount > 0 ? tr("{0} مشروع تجاوز موعده", count(m.projects.overdueCount)) : undefined}
+        reason={tr("متوسط التقدم {0}", pct(m.projects.avgProgress))}
+        source={{
+          href: "/projects",
+          lines: [
+            { label: tr("إجمالي المشاريع المسجلة"), value: count(m.projects.totalCount) },
+            { label: tr("متوسط التقدم"), value: pct(m.projects.avgProgress) },
+            { label: tr("تجاوزت الموعد"), value: count(m.projects.overdueCount) },
+          ],
+        }} />
+    ) : failedCard(tr("مشاريع نشطة"), "/projects"),
   ] : [];
 
   return (
@@ -292,8 +349,8 @@ export default function DashboardPage() {
 
       {isLoading || !m ? (
         <div className="space-y-4" aria-busy="true">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-32" />)}
           </div>
           <div className="grid gap-4 lg:grid-cols-12">
             <Skeleton className="h-64 lg:col-span-4" />
@@ -304,20 +361,8 @@ export default function DashboardPage() {
       ) : (
         <>
           {/* مؤشرات القرار */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-            {kpis.map((k) => (
-              <Link key={k.label} to={k.route}
-                className="group min-w-0 rounded-lg border bg-card p-3 shadow-[0_1px_2px_hsl(var(--foreground)/0.04)] transition-colors hover:border-primary/50">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="break-words text-[12px] font-medium leading-snug text-muted-foreground">{k.label}</span>
-                  <k.icon className="h-4 w-4 shrink-0 text-primary" />
-                </div>
-                <p className={`mt-1 break-words text-[19px] font-bold leading-snug tabular-nums ${k.tone ?? ""} ${k.failed ? "text-destructive" : ""}`}>
-                  {k.value}
-                </p>
-                <p className="break-words text-[11px] leading-snug text-muted-foreground">{k.sub}</p>
-              </Link>
-            ))}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {kpiCards}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-12">
@@ -366,19 +411,33 @@ export default function DashboardPage() {
                   text={tr("لا قيود مرحلة بإيرادات أو مصروفات في آخر 6 أشهر بعد؛ الرسم يظهر من أول قيد مرحل.")} />
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-sm bg-[hsl(174_72%_32%)]" />{tr("إيرادات الشهر")}
-                      <b className="tabular-nums">{money(m.ledger.period.revenue)}</b>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-sm bg-[hsl(24_85%_52%)]" />{tr("مصروفات الشهر")}
-                      <b className="tabular-nums">{money(m.ledger.period.expenses)}</b>
-                    </span>
-                    <span className="text-muted-foreground">
-                      {tr("{0} قيد مرحل في الدفاتر", count(m.ledger.postedCount))}
-                    </span>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <LiveKpi label={tr("إيرادات الشهر")} value={m.ledger.period.revenue} mode="inflow"
+                      previous={prevLedger ? prevLedger.revenue : null} previousLabel={tr("الشهر السابق")}
+                      series={m.ledger.monthly.map((x) => x.revenue)}
+                      seriesLabel={tr("إيرادات كل شهر — آخر 6 أشهر")}
+                      reason={tr("من حسابات الإيراد في القيود المرحلة فقط")}
+                      source={{ href: "/accounting", lines: [
+                        { label: tr("مصروفات الشهر"), value: money(m.ledger.period.expenses) },
+                        { label: tr("ربح الشهر الحالي"), value: money(m.ledger.period.net) },
+                        { label: tr("قيود مرحلة في الدفاتر"), value: count(m.ledger.postedCount) },
+                      ] }} />
+                    <LiveKpi label={tr("مصروفات الشهر")} value={m.ledger.period.expenses} mode="outflow" direction="lower-better"
+                      previous={prevLedger ? prevLedger.expenses : null} previousLabel={tr("الشهر السابق")}
+                      series={m.ledger.monthly.map((x) => x.expenses)}
+                      seriesLabel={tr("مصروفات كل شهر — آخر 6 أشهر")}
+                      alertText={m.ledger.period.expenses > m.ledger.period.revenue && m.ledger.period.expenses > 0
+                        ? tr("المصروفات أعلى من إيرادات الشهر") : undefined}
+                      reason={tr("من حسابات المصروف في القيود المرحلة فقط")}
+                      source={{ href: "/accounting", lines: [
+                        { label: tr("إيرادات الشهر"), value: money(m.ledger.period.revenue) },
+                        { label: tr("ربح الشهر الحالي"), value: money(m.ledger.period.net) },
+                        { label: tr("قيود مرحلة في الدفاتر"), value: count(m.ledger.postedCount) },
+                      ] }} />
                   </div>
+                  <p className="text-[12px] text-muted-foreground">
+                    {tr("{0} قيد مرحل في الدفاتر", count(m.ledger.postedCount))}
+                  </p>
                   <div dir="ltr" className="h-52 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={m.ledger.monthly} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>

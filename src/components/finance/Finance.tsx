@@ -20,6 +20,8 @@ import {
 } from "./calc";
 import { adaptInsertBody, bankInsertPayload, bankLabel, bankLedgerAccountId, txnDate } from "./bank";
 import { cogsJournalLines, stockByProduct, validateOutflow, warehouseQty, type Movement, type MovementKind } from "../inventory/calc";
+import { LiveKpi } from "../live/LiveKpi";
+import { lastMonths, monthlySums } from "../live/calc";
 
 type Row = Record<string, unknown>;
 type Loose = {
@@ -184,6 +186,34 @@ export default function Finance() {
     return [...ids];
   }, [banks, postable]);
   const stmts = useMemo(() => statements(accounts, entries, journalLines, cashIds), [accounts, entries, journalLines, cashIds]);
+
+  /* ملخص حي من فواتير/دفعات الشاشة نفسها: مفوتر ومحصّل الشهر الحالي
+     مقابل الشهر السابق بسلسلة 6 أشهر من التواريخ الحقيقية؛ شهر سابق
+     بلا صفوف = لا مقارنة بعد. المسودات والملغاة خارج المفوتر. */
+  const liveSummary = useMemo(() => {
+    const months = lastMonths(today, 6);
+    const issuedSales = sales.filter((i) => !["draft", "cancelled"].includes(str(i.status)));
+    const invoiced = monthlySums(
+      issuedSales.map((i) => ({ date: str(i.issue_date), amount: num(i.total) })), months);
+    const salesIds = new Set(sales.map((i) => str(i.id)));
+    const salesPayments = payments.filter((pay) => salesIds.has(str(pay.invoice_id)));
+    const collected = monthlySums(
+      salesPayments.map((pay) => ({ date: str(pay.payment_date), amount: num(pay.amount) })), months);
+    const last = months.length - 1;
+    return {
+      invoicedNow: invoiced.series[last],
+      invoicedPrev: invoiced.hasRows[last - 1] ? invoiced.series[last - 1] : null,
+      invoicedSeries: invoiced.series,
+      invoicedCount: issuedSales.filter((i) => str(i.issue_date).slice(0, 7) === months[last]).length,
+      collectedNow: collected.series[last],
+      collectedPrev: collected.hasRows[last - 1] ? collected.series[last - 1] : null,
+      collectedSeries: collected.series,
+      collectedCount: salesPayments.filter((pay) => str(pay.payment_date).slice(0, 7) === months[last]).length,
+      overdueSales: sales.filter((i) =>
+        deriveStatus({ status: str(i.status) as InvoiceStatus, total: num(i.total), due_date: str(i.due_date) || null },
+          paidBy.get(str(i.id)) ?? 0, today) === "overdue"),
+    };
+  }, [sales, payments, paidBy, today]);
 
   async function insertJournal(description: string, date: string, ref: string, lines: ReturnType<typeof issueJournalLines>) {
     // حارس إقفال الفترات (مرحلة 6): لا قيد مرحلاً بتاريخ داخل فترة مقفلة.
@@ -514,10 +544,21 @@ export default function Finance() {
 
   const agingCard = (title: string, b: ReturnType<typeof agingOf>) => (
     <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr(title)}</CardTitle></CardHeader>
-      <CardContent className="space-y-1 text-sm">
-        <p className="text-xl font-bold">{fmt(b.total)} {tr("ريال")}</p>
-        <p>{tr("جارية")}: {fmt(b.current)} · {tr("1-30 يوم")}: {fmt(b.d1_30)} · {tr("31-60 يوم")}: {fmt(b.d31_60)}</p>
-        <p>{tr("61-90 يوم")}: {fmt(b.d61_90)} · {tr("أكثر من 90 يوم")}: {fmt(b.over90)}</p>
+      <CardContent className="space-y-2 text-sm">
+        <p dir="ltr" style={{ unicodeBidi: "isolate" }}
+          className="flex items-baseline gap-1.5 whitespace-nowrap text-xl font-bold tabular-nums">
+          <span>{fmt(b.total)}</span>
+          <span className="text-[12px] font-medium text-muted-foreground">{tr("ريال")}</span>
+        </p>
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
+          {[[tr("جارية"), b.current], [tr("1-30 يوم"), b.d1_30], [tr("31-60 يوم"), b.d31_60],
+            [tr("61-90 يوم"), b.d61_90], [tr("أكثر من 90 يوم"), b.over90]].map(([l, v]) => (
+            <li key={String(l)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
+              <span className="break-words text-muted-foreground">{l}</span>
+              <span dir="ltr" style={{ unicodeBidi: "isolate" }} className="whitespace-nowrap font-semibold tabular-nums">{fmt(Number(v))}</span>
+            </li>
+          ))}
+        </ul>
       </CardContent></Card>
   );
 
@@ -535,9 +576,9 @@ export default function Finance() {
           return (
             <tr key={str(inv.id)} className="border-b align-top">
               <td className="py-2 font-semibold">{str(inv.number)}</td>
-              <td>{str(inv.partner_name)}</td><td><DateText value={str(inv.issue_date)} /></td><td>{str(inv.due_date) ? <DateText value={str(inv.due_date)} /> : "—"}</td>
-              <td>{fmt(num(inv.total))}</td><td>{fmt(paid)}</td>
-              <td>{fmt(remainingAmount(num(inv.total), paid))}</td>
+              <td>{str(inv.partner_name)}</td><td className="whitespace-nowrap"><DateText value={str(inv.issue_date)} className="whitespace-nowrap" /></td><td className="whitespace-nowrap">{str(inv.due_date) ? <DateText value={str(inv.due_date)} className="whitespace-nowrap" /> : "—"}</td>
+              <td dir="ltr" className="whitespace-nowrap tabular-nums">{fmt(num(inv.total))}</td><td dir="ltr" className="whitespace-nowrap tabular-nums">{fmt(paid)}</td>
+              <td dir="ltr" className="whitespace-nowrap tabular-nums">{fmt(remainingAmount(num(inv.total), paid))}</td>
               <td><Badge variant={status === "paid" ? "default" : status === "overdue" ? "destructive" : "secondary"}>{tr(STATUS_LABEL[status])}</Badge></td>
               <td><div className="flex flex-wrap gap-1">
                 {inv.status === "draft" && <Button size="sm" onClick={() => void issueInvoice(inv)}>{tr("إصدار وترحيل")}</Button>}
@@ -572,8 +613,48 @@ export default function Finance() {
       </tbody></table></div>
   );
 
+  const overdueSalesTotal = liveSummary.overdueSales
+    .reduce((sum, i) => sum + remainingAmount(num(i.total), paidBy.get(str(i.id)) ?? 0), 0);
   return (
     <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <LiveKpi label={tr("صافي الربح من الدفاتر")} value={stmts.income.net} mode="signed"
+          threshold={{ value: 0, when: "below" }}
+          alertText={stmts.income.net < 0 ? tr("الدفاتر خسارة: المصروفات أعلى من الإيرادات") : undefined}
+          reason={tr("إيرادات − مصروفات من القيود المرحلة، تراكمياً لا شهرياً")}
+          source={{ title: tr("حسابات الإيراد والمصروف المرحلة"), lines: [
+            { label: tr("إجمالي الإيرادات"), value: fmt(stmts.income.revenue) },
+            { label: tr("إجمالي المصروفات"), value: fmt(stmts.income.expenses) },
+            ...stmts.income.rows.slice(0, 6).map((r) => ({ label: r.name, value: fmt(r.balance) })),
+          ] }} />
+        <LiveKpi label={tr("مفوتر مبيعات الشهر")} value={liveSummary.invoicedNow} mode="inflow"
+          previous={liveSummary.invoicedPrev} previousLabel={tr("الشهر السابق")}
+          series={liveSummary.invoicedSeries} seriesLabel={tr("مفوتر كل شهر — آخر 6 أشهر")}
+          reason={tr("{0} فاتورة مبيعات مصدرة هذا الشهر، بلا مسودات", fmt(liveSummary.invoicedCount))}
+          source={{ lines: [
+            { label: tr("ذمم مدينة متبقية"), value: fmt(recvAging.total) },
+            { label: tr("فواتير مبيعات مصدرة كلها"), value: fmt(sales.filter((i) => !["draft", "cancelled"].includes(str(i.status))).length) },
+          ] }} />
+        <LiveKpi label={tr("محصّل الشهر")} value={liveSummary.collectedNow} mode="inflow"
+          previous={liveSummary.collectedPrev} previousLabel={tr("الشهر السابق")}
+          series={liveSummary.collectedSeries} seriesLabel={tr("محصّل كل شهر — آخر 6 أشهر")}
+          reason={tr("{0} دفعة تحصيل مسجلة هذا الشهر", fmt(liveSummary.collectedCount))}
+          source={{ lines: [
+            { label: tr("مفوتر مبيعات الشهر"), value: fmt(liveSummary.invoicedNow) },
+            { label: tr("ذمم مدينة متبقية"), value: fmt(recvAging.total) },
+          ] }} />
+        <LiveKpi label={tr("متبقي التحصيل")} value={recvAging.total} mode="neutral" direction="lower-better"
+          alertText={overdueSalesTotal > 0 ? tr("متأخر منه {0}", fmt(overdueSalesTotal)) : undefined}
+          reason={tr("ذمم مدينة بعد الدفعات المسجلة")}
+          source={{ lines: [
+            { label: tr("جارية"), value: fmt(recvAging.current) },
+            { label: "1-30", value: fmt(recvAging.d1_30) },
+            { label: "31-60", value: fmt(recvAging.d31_60) },
+            { label: "61-90", value: fmt(recvAging.d61_90) },
+            { label: tr("أكثر من 90 يوم"), value: fmt(recvAging.over90) },
+            { label: tr("فواتير متأخرة التحصيل"), value: fmt(liveSummary.overdueSales.length) },
+          ] }} />
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
         {agingCard("ذمم مدينة — أعمار الديون", recvAging)}
         {agingCard("ذمم دائنة — أعمار الديون", payAging)}

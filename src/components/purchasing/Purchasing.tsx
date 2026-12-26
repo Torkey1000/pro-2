@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import { db, findAccount, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { logAudit } from "@/lib/audit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,10 +18,10 @@ import {
   remainingAmount, validatePayment, type InvoiceStatus,
 } from "../finance/calc";
 import { adaptInsertBody, bankLabel, bankLedgerAccountId } from "../finance/bank";
-import { stockInJournalLines } from "../inventory/calc";
+import { pickCogsAccount, pickInventoryAccount, riyadhToday, stockInJournalLines } from "../inventory/calc";
 import {
-  derivePoStatus, receivedByLine, remainingToReceive, supplierBalance,
-  threeWayMatch, validateReceipt, type MatchStatus, type PoStatus,
+  derivePoStatus, normalizePoStatus, receivedByLine, remainingToReceive,
+  supplierBalance, threeWayMatch, validateReceipt, type MatchStatus, type PoStatus,
 } from "./calc";
 
 const PO_LABEL: Record<PoStatus, string> = {
@@ -63,7 +64,7 @@ export default function Purchasing() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [company, setCompany] = useState<Row | null>(null);
   const [saving, setSaving] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = riyadhToday(); // يوم الرياض لا UTC
 
   const [editSupplier, setEditSupplier] = useState("");
   const [supCode, setSupCode] = useState(""); const [supName, setSupName] = useState("");
@@ -101,15 +102,16 @@ export default function Purchasing() {
       db.from("chart_of_accounts").select("*").order("account_number", { ascending: true }),
       fetchCurrentCompany(),
     ]);
+    // كل مجموعة تُحدَّث إن نجح استعلامها وحده: فشل جزئي لا يصفّر المعروض.
+    if (!sup.error) setSuppliers(sup.data ?? []);
+    if (!po.error) setOrders(po.data ?? []);
+    if (!pol.error) setPoLines(pol.data ?? []);
+    if (!gr.error) setReceipts(gr.data ?? []);
+    if (!grl.error) setReceiptLines(grl.data ?? []);
     const firstError = sup.error || po.error || pol.error || gr.error || grl.error;
-    if (firstError) {
-      setMissing(isMissingTable(firstError));
-      setError(isMissingTable(firstError) ? null : firstError.message);
-    } else {
-      setMissing(false); setError(null);
-      setSuppliers(sup.data ?? []); setOrders(po.data ?? []); setPoLines(pol.data ?? []);
-      setReceipts(gr.data ?? []); setReceiptLines(grl.data ?? []);
-    }
+    setMissing(!!firstError && isMissingTable(firstError)
+      && !sup.data && !po.data && !pol.data && !gr.data && !grl.data);
+    setError(firstError && !isMissingTable(firstError) ? firstError.message : null);
     if (!inv.error) setInvoices((inv.data ?? []).filter((i) => i.kind === "purchase"));
     if (!il.error) setInvLines(il.data ?? []);
     if (!pay.error) setPayments(pay.data ?? []);
@@ -126,8 +128,8 @@ export default function Purchasing() {
     if (!accounts.length) return;
     setApAcc((v) => v || findAccount(accounts, ["2110", "2120"], ["ذمم", "مورد", "دائن"], ["liability"]));
     setGrniAcc((v) => v || findAccount(accounts, ["2130"], ["استلام", "بضاعة مستلمة", "GRNI"], ["liability"]));
-    setInvAcc((v) => v || findAccount(accounts, ["1140", "1150"], ["مخزون"], ["asset"]));
-    setExpenseAcc((v) => v || findAccount(accounts, ["5100", "5200"], ["مصروف", "تكلفة"], ["expense"]));
+    setInvAcc((v) => v || pickInventoryAccount(accounts)); // مخزون 1130 بالاسم أولاً لا 1140
+    setExpenseAcc((v) => v || pickCogsAccount(accounts)); // تكلفة بضاعة لا رواتب
     setVatAcc((v) => v || findAccount(accounts, ["2140", "2150"], ["ضريبة القيمة"], ["liability", "asset"]));
   }, [accounts]);
 
@@ -137,7 +139,7 @@ export default function Purchasing() {
   }))), [receiptLines]);
   const linesOfPo = useCallback((poId: string) => poLines.filter((l) => str(l.purchase_order_id) === poId), [poLines]);
   const poStatus = useCallback((po: Row): PoStatus => derivePoStatus(
-    str(po.status) as PoStatus,
+    normalizePoStatus(str(po.status)),
     linesOfPo(str(po.id)).map((l) => ({ id: str(l.id), quantity: num(l.quantity), unit_price: num(l.unit_price) })),
     received), [linesOfPo, received]);
   const supplierName = (id: string) => str(suppliers.find((s) => str(s.id) === id)?.name) || id;
@@ -219,6 +221,8 @@ export default function Purchasing() {
     if (res.error) {
       toast({ title: tr("فشل حفظ المورد"), description: res.error.message, variant: "destructive" }); return;
     }
+    await logAudit("المشتريات", "suppliers", editSupplier ? "تعديل مورد" : "إنشاء مورد",
+      `${supCode.trim()} — ${supName.trim()}`);
     toast({ title: tr("حُفظ المورد") });
     setEditSupplier(""); setSupCode(""); setSupName(""); setSupVat(""); setSupEmail(""); setSupPhone("");
     await load();
@@ -231,7 +235,7 @@ export default function Purchasing() {
     const totals = invoiceTotals(lines);
     setSaving(true);
     const { data: auth } = await db.auth.getUser();
-    const number = `PO-${new Date().getFullYear()}-${String(orders.length + 1).padStart(4, "0")}`;
+    const number = `PO-${today.slice(0, 4)}-${String(orders.length + 1).padStart(4, "0")}`;
     const res = await db.from("purchase_orders").insert({
       company_id: company?.id ?? null, number, supplier_id: poSupplier,
       warehouse_id: poWarehouse || null, order_date: poDate, expected_date: poExpected || null,
@@ -249,8 +253,17 @@ export default function Purchasing() {
       discount_percent: l.discount_percent, vat_rate: l.vat_rate,
     })));
     setSaving(false);
-    if (le.error) toast({ title: tr("فشل حفظ بنود أمر الشراء"), description: le.error.message, variant: "destructive" });
-    else toast({ title: submit ? tr("أُرسل أمر الشراء للاعتماد") : tr("حُفظ أمر الشراء مسودة") });
+    if (le.error) {
+      // فشل جزئي: الأمر بلا بنود، لا إشعار نجاح والمسودة تبقى للإصلاح.
+      await logAudit("المشتريات", "purchase_orders", "إنشاء أمر شراء فشل جزئياً",
+        `${number} — فشل البنود: ${le.error.message}`);
+      toast({ title: tr("حُفظ رأس أمر الشراء وفشلت بنوده؛ لم يُرسل للاعتماد"), description: le.error.message, variant: "destructive" });
+      await load();
+      return;
+    }
+    await logAudit("المشتريات", "purchase_orders",
+      submit ? "إنشاء أمر شراء وإرساله للاعتماد" : "إنشاء أمر شراء مسودة", number);
+    toast({ title: submit ? tr("أُرسل أمر الشراء للاعتماد") : tr("حُفظ أمر الشراء مسودة") });
     setPoDraft([emptyLine()]);
     await load();
   }
@@ -263,7 +276,11 @@ export default function Purchasing() {
     if (status === "rejected") body.rejection_reason = rejectReason.trim() || null;
     const res = await db.from("purchase_orders").update(body).eq("id", str(po.id));
     if (res.error) toast({ title: tr("فشل تحديث أمر الشراء"), description: res.error.message, variant: "destructive" });
-    else toast({ title: tr("حُدّث أمر الشراء") });
+    else {
+      await logAudit("المشتريات", "purchase_orders", `حالة أمر شراء: ${status}`,
+        `${str(po.number)}${status === "rejected" && rejectReason.trim() ? ` — ${rejectReason.trim()}` : ""}`);
+      toast({ title: tr("حُدّث أمر الشراء") });
+    }
     await load();
   }
 
@@ -294,7 +311,7 @@ export default function Purchasing() {
     }
     setSaving(true);
     const { data: auth } = await db.auth.getUser();
-    const number = `GRN-${new Date().getFullYear()}-${String(receipts.length + 1).padStart(4, "0")}`;
+    const number = `GRN-${today.slice(0, 4)}-${String(receipts.length + 1).padStart(4, "0")}`;
     const res = await db.from("goods_receipts").insert({
       company_id: company?.id ?? null, number, purchase_order_id: receiptPo,
       warehouse_id: warehouseId || null, receipt_date: today,
@@ -315,6 +332,7 @@ export default function Purchasing() {
       setSaving(false);
       toast({ title: tr("فشل حفظ بنود الاستلام"), description: le.error.message, variant: "destructive" }); return;
     }
+    const partialErrors: string[] = [];
     if (tracked.length) {
       const mv = await db.from("stock_movements").insert(tracked.map(({ line, qty }) => ({
         company_id: company?.id ?? null, product_id: str(line.product_id),
@@ -323,23 +341,35 @@ export default function Purchasing() {
         movement_date: today, source_type: "goods_receipt", source_id: receiptId,
         reference: number, created_by: auth.user?.id ?? null,
       })));
-      if (mv.error) toast({ title: tr("حُفظ الاستلام لكن فشلت إضافة المخزون"), description: mv.error.message, variant: "destructive" });
+      if (mv.error) partialErrors.push(`${tr("إضافة المخزون")}: ${mv.error.message}`);
       const amount = Math.round(tracked.reduce((s, { line, qty }) =>
         s + qty * num(line.unit_price) * (1 - num(line.discount_percent) / 100), 0) * 100) / 100;
       const journal = await insertJournal(
         `${tr("استلام بضاعة")} ${number} — ${str(po.number)}`, today, number,
         stockInJournalLines(amount, invAcc, grniAcc));
-      if (!journal.id) toast({ title: tr("حُفظ الاستلام لكن فشل قيده"), description: journal.error ?? undefined, variant: "destructive" });
-      else await db.from("goods_receipts").update({ journal_entry_id: journal.id }).eq("id", receiptId);
+      if (!journal.id) partialErrors.push(`${tr("قيد الاستلام")}: ${journal.error ?? ""}`);
+      else {
+        const link = await db.from("goods_receipts").update({ journal_entry_id: journal.id }).eq("id", receiptId);
+        if (link.error) partialErrors.push(`${tr("ربط القيد بالاستلام")}: ${link.error.message}`);
+      }
     }
     const newReceived = new Map(received);
     lines.forEach(({ line, qty }) => newReceived.set(str(line.id), (newReceived.get(str(line.id)) ?? 0) + qty));
     const status = derivePoStatus("approved",
       linesOfPo(receiptPo).map((l) => ({ id: str(l.id), quantity: num(l.quantity), unit_price: num(l.unit_price) })),
       newReceived);
-    await db.from("purchase_orders").update({ status, updated_at: new Date().toISOString() }).eq("id", receiptPo);
+    const statusRes = await db.from("purchase_orders")
+      .update({ status, updated_at: new Date().toISOString() }).eq("id", receiptPo);
+    if (statusRes.error) partialErrors.push(`${tr("حالة أمر الشراء")}: ${statusRes.error.message}`);
+    await logAudit("المشتريات", "goods_receipts", "استلام بضاعة",
+      `${number} — ${str(po.number)}${partialErrors.length ? ` — فشل جزئي: ${partialErrors.join("؛ ")}` : ""}`);
     setSaving(false); setReceiptQty({});
-    toast({ title: tr("سُجل الاستلام وأُضيف المخزون ورُحِّل قيده") });
+    // لا نجاح وهمي عند فشل جزئي (مخزون/قيد/حالة): إشعار فشل واحد مفصّل.
+    if (partialErrors.length) {
+      toast({ title: tr("حُفظ الاستلام مع فشل جزئي"), description: partialErrors.join("؛ "), variant: "destructive" });
+    } else {
+      toast({ title: tr("سُجل الاستلام وأُضيف المخزون ورُحِّل قيده") });
+    }
     await load();
   }
 
@@ -391,7 +421,7 @@ export default function Purchasing() {
     }
     setSaving(true);
     const { data: auth } = await db.auth.getUser();
-    const number = `PUR-${new Date().getFullYear()}-${String(invoices.length + 1).padStart(4, "0")}`;
+    const number = `PUR-${today.slice(0, 4)}-${String(invoices.length + 1).padStart(4, "0")}`;
     const res = await db.from("invoices").insert({
       company_id: company?.id ?? null, kind: "purchase", number,
       partner_name: str(supplier.name), partner_vat_number: str(supplier.vat_number) || null,
@@ -416,7 +446,14 @@ export default function Purchasing() {
       ...(invWarehouse ? { warehouse_id: invWarehouse } : {}),
       ...(l.po_line_id ? { purchase_order_line_id: l.po_line_id } : {}),
     })));
-    if (le.error) toast({ title: tr("فشل حفظ بنود فاتورة المورد"), description: le.error.message, variant: "destructive" });
+    if (le.error) {
+      // فشل جزئي: لا إصدار ولا إشعار نجاح فوق فاتورة بلا بنود.
+      setSaving(false);
+      toast({ title: tr("حُفظ رأس فاتورة المورد وفشلت بنودها؛ لم تُصدر"), description: le.error.message, variant: "destructive" });
+      await load();
+      return;
+    }
+    await logAudit("المشتريات", "invoices", "إنشاء فاتورة مورد", number);
     if (issue) {
       await issueSupplierInvoice({
         id: invoiceId, number, partner_name: str(supplier.name), issue_date: invDate,
@@ -531,6 +568,7 @@ export default function Purchasing() {
       setSaving(false);
       toast({ title: tr("فشل حفظ السداد"), description: res.error.message, variant: "destructive" }); return;
     }
+    let bankTxnError: string | null = null;
     if (res.data && payBank) {
       let body: Row = {
         company_id: company?.id ?? null, bank_account_id: payBank, txn_date: today,
@@ -542,23 +580,26 @@ export default function Purchasing() {
         const bt = await db.from("bank_transactions").insert(body).select("id").single();
         if (!bt.error) break;
         const next = adaptInsertBody(body, bt.error.message || "");
-        if (!next) {
-          toast({ title: tr("سُجل السداد لكن فشل قيده في حركة البنك"), description: bt.error.message, variant: "destructive" });
-          break;
-        }
+        if (!next) { bankTxnError = bt.error.message; break; }
         body = next;
       }
     }
     const newStatus = deriveStatus(
       { status: "issued", total: num(inv.total), due_date: str(inv.due_date) || null }, paid + payAmount);
     await db.from("invoices").update({ status: newStatus }).eq("id", str(inv.id));
+    await logAudit("المشتريات", "invoice_payments", "سداد فاتورة مورد",
+      `${str(inv.number)} — ${payAmount}${bankTxnError ? ` — فشل حركة البنك: ${bankTxnError}` : ""}`);
     setSaving(false); setPayFor(null); setPayAmount(0);
-    toast({ title: tr("سُجل السداد ورُحِّل قيده") });
+    if (bankTxnError) {
+      toast({ title: tr("سُجل السداد لكن فشل قيده في حركة البنك"), description: bankTxnError, variant: "destructive" });
+    } else {
+      toast({ title: tr("سُجل السداد ورُحِّل قيده") });
+    }
     await load();
   }
 
   if (loading) return <p className="py-8 text-center text-muted-foreground">{tr("جارٍ التحميل…")}</p>;
-  if (error) return (
+  if (error && !suppliers.length && !orders.length) return (
     <Alert variant="destructive"><AlertTitle>{tr("تعذر تحميل المشتريات")}</AlertTitle>
       <AlertDescription>{error}<Button variant="outline" size="sm" className="mt-3 block" onClick={() => void load()}>{tr("إعادة المحاولة")}</Button></AlertDescription></Alert>
   );
@@ -575,6 +616,10 @@ export default function Purchasing() {
 
   return (
     <div className="space-y-4">
+      {error && (
+        <Alert variant="destructive"><AlertTitle>{tr("تعذر تحديث جزء من بيانات المشتريات؛ المعروض آخر بيانات ناجحة")}</AlertTitle>
+          <AlertDescription>{error}<Button variant="outline" size="sm" className="mt-3 block" onClick={() => void load()}>{tr("إعادة المحاولة")}</Button></AlertDescription></Alert>
+      )}
       <div className="grid gap-4 md:grid-cols-3">
         <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("موردون نشطون")}</CardTitle></CardHeader>
           <CardContent><p className="text-xl font-bold">{fmt(suppliers.filter((s) => s.is_active !== false).length)}</p></CardContent></Card>
@@ -699,6 +744,7 @@ export default function Purchasing() {
                     <p className="text-muted-foreground">
                       {linesOfPo(str(po.id)).map((l) =>
                         `${str(l.description)}: ${fmt(received.get(str(l.id)) ?? 0)}/${fmt(num(l.quantity))} × ${fmt(num(l.unit_price))}`).join(" · ")}
+                      {str(po.purchase_request_id) && <>{" · "}{tr("محول من طلب شراء معتمد")}</>}
                       {str(po.rejection_reason) && <>{" · "}{tr("سبب الرفض")}: {str(po.rejection_reason)}</>}
                     </p>
                   </div>

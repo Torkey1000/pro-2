@@ -2,7 +2,8 @@ import { t as tr } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
-import { db, findAccount, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { db, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { logAudit } from "@/lib/audit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,8 +13,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Account } from "../accounting/ledger/calc";
 import {
-  adjustmentJournalLines, lowStock, outflowCost, stockByProduct, validateOutflow,
-  warehouseQty, type Movement, type MovementKind,
+  adjustmentJournalLines, lowStock, outflowCost, pickAdjustmentAccount,
+  pickCogsAccount, pickInventoryAccount, riyadhToday, stockByProduct,
+  syncProductName, validateOutflow, warehouseQty, type Movement, type MovementKind,
 } from "./calc";
 
 const KIND_LABEL: Record<MovementKind, string> = {
@@ -32,7 +34,7 @@ export default function Inventory() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [company, setCompany] = useState<Row | null>(null);
   const [saving, setSaving] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = riyadhToday(); // يوم الرياض لا UTC
 
   const [editId, setEditId] = useState("");
   const [sku, setSku] = useState(""); const [nameAr, setNameAr] = useState("");
@@ -61,14 +63,15 @@ export default function Inventory() {
       db.from("chart_of_accounts").select("*").order("account_number", { ascending: true }),
       fetchCurrentCompany(),
     ]);
+    // كل مجموعة تُحدَّث إن نجح استعلامها وحده: فشل جزئي لا يصفّر الملخص
+    // ولا يخفي منتجات/أرصدة ظاهرة (سبب اختفاء ملخص سابق بعد إنشاء مستودع).
+    if (!pr.error) setProducts(pr.data ?? []);
+    if (!wh.error) setWarehouses(wh.data ?? []);
+    if (!mv.error) setMovements(mv.data ?? []);
     const firstError = pr.error || wh.error || mv.error;
-    if (firstError) {
-      setMissing(isMissingTable(firstError));
-      setError(isMissingTable(firstError) ? null : firstError.message);
-    } else {
-      setMissing(false); setError(null);
-      setProducts(pr.data ?? []); setWarehouses(wh.data ?? []); setMovements(mv.data ?? []);
-    }
+    setMissing(!!firstError && isMissingTable(firstError)
+      && !pr.data && !wh.data && !mv.data);
+    setError(firstError && !isMissingTable(firstError) ? firstError.message : null);
     if (!acc.error) setAccounts((acc.data as unknown as Account[]) ?? []);
     setCompany(comp);
     setLoading(false);
@@ -77,9 +80,10 @@ export default function Inventory() {
 
   useEffect(() => {
     if (!accounts.length) return;
-    setInvAcc((v) => v || findAccount(accounts, ["1140", "1150"], ["مخزون"], ["asset"]));
-    setCogsAcc((v) => v || findAccount(accounts, ["5110", "5100"], ["تكلفة"], ["expense"]));
-    setAdjAcc((v) => v || findAccount(accounts, ["5190"], ["تسوية", "مصروف"], ["expense"]));
+    // افتراضيات بالاسم أولاً: مخزون 1130 لا 1140، وتكلفة بضاعة لا رواتب 5110.
+    setInvAcc((v) => v || pickInventoryAccount(accounts));
+    setCogsAcc((v) => v || pickCogsAccount(accounts));
+    setAdjAcc((v) => v || pickAdjustmentAccount(accounts));
   }, [accounts]);
 
   const stock = useMemo(() => stockByProduct(movements.map((m) => ({
@@ -112,7 +116,8 @@ export default function Inventory() {
     }
     setSaving(true);
     const body: Row = {
-      company_id: company?.id ?? null, sku: sku.trim(), name_ar: nameAr.trim(),
+      // name القديم NOT NULL في القاعدة الحية: يُزامَن دائماً مع name_ar.
+      company_id: company?.id ?? null, sku: sku.trim(), ...syncProductName(nameAr.trim()),
       name_en: nameEn.trim() || null, category: category.trim() || null,
       unit: unit.trim() || "قطعة", sale_price: salePrice, purchase_price: purchasePrice,
       min_stock: minStock, is_stock_tracked: tracked,
@@ -126,6 +131,8 @@ export default function Inventory() {
     if (res.error) {
       toast({ title: tr("فشل حفظ المنتج"), description: res.error.message, variant: "destructive" }); return;
     }
+    await logAudit("المخزون", "products", editId ? "تعديل صنف" : "إنشاء صنف",
+      `${sku.trim()} — ${nameAr.trim()}`);
     toast({ title: tr("حُفظ المنتج") });
     setEditId(""); setSku(""); setNameAr(""); setNameEn(""); setCategory("");
     setSalePrice(0); setPurchasePrice(0); setMinStock(0);
@@ -133,7 +140,7 @@ export default function Inventory() {
   }
 
   function editProduct(p: Row) {
-    setEditId(str(p.id)); setSku(str(p.sku)); setNameAr(str(p.name_ar));
+    setEditId(str(p.id)); setSku(str(p.sku)); setNameAr(str(p.name_ar) || str(p.name));
     setNameEn(str(p.name_en)); setCategory(str(p.category)); setUnit(str(p.unit) || "قطعة");
     setSalePrice(num(p.sale_price)); setPurchasePrice(num(p.purchase_price));
     setMinStock(num(p.min_stock)); setTracked(p.is_stock_tracked !== false);
@@ -141,7 +148,10 @@ export default function Inventory() {
   }
 
   async function toggleProduct(p: Row) {
-    await db.from("products").update({ is_active: p.is_active === false }).eq("id", str(p.id));
+    const res = await db.from("products").update({ is_active: p.is_active === false }).eq("id", str(p.id));
+    if (res.error) toast({ title: tr("فشل تحديث المنتج"), description: res.error.message, variant: "destructive" });
+    else await logAudit("المخزون", "products",
+      p.is_active === false ? "تفعيل صنف" : "تعطيل صنف", str(p.sku));
     await load();
   }
 
@@ -156,13 +166,17 @@ export default function Inventory() {
     if (res.error) {
       toast({ title: tr("فشل حفظ المستودع"), description: res.error.message, variant: "destructive" }); return;
     }
+    await logAudit("المخزون", "warehouses", "إنشاء مستودع", `${whCode.trim()} — ${whName.trim()}`);
     setWhCode(""); setWhName(""); setWhLocation("");
     toast({ title: tr("حُفظ المستودع") });
     await load();
   }
 
   async function toggleWarehouse(w: Row) {
-    await db.from("warehouses").update({ is_active: w.is_active === false }).eq("id", str(w.id));
+    const res = await db.from("warehouses").update({ is_active: w.is_active === false }).eq("id", str(w.id));
+    if (res.error) toast({ title: tr("فشل تحديث المستودع"), description: res.error.message, variant: "destructive" });
+    else await logAudit("المخزون", "warehouses",
+      w.is_active === false ? "تفعيل مستودع" : "تعطيل مستودع", str(w.code));
     await load();
   }
 
@@ -216,17 +230,25 @@ export default function Inventory() {
       setSaving(false);
       toast({ title: tr("فشل تسجيل الحركة"), description: res.error.message, variant: "destructive" }); return;
     }
+    let journalError: string | null = null;
     if (journalLines.length) {
       const journal = await insertJournal(journalDesc, mvDate, "ADJ", journalLines);
-      if (!journal.id) toast({ title: tr("سُجلت التسوية لكن فشل قيدها"), description: journal.error ?? undefined, variant: "destructive" });
+      if (!journal.id) journalError = journal.error ?? tr("قيد التسوية لم يُرحَّل");
     }
+    await logAudit("المخزون", "stock_movements", `حركة مخزون: ${mvKind}`,
+      `${str(product.sku)} × ${mvQty || mvCounted}${journalError ? ` — فشل القيد: ${journalError}` : ""}`);
     setSaving(false); setMvQty(0); setMvNotes("");
-    toast({ title: tr("سُجلت الحركة") });
+    // لا نجاح وهمي: فشل القيد وحده يُعرض فشلاً جزئياً بلا إشعار حفظ.
+    if (journalError) {
+      toast({ title: tr("سُجلت التسوية لكن فشل قيدها"), description: journalError, variant: "destructive" });
+    } else {
+      toast({ title: tr("سُجلت الحركة") });
+    }
     await load();
   }
 
   if (loading) return <p className="py-8 text-center text-muted-foreground">{tr("جارٍ التحميل…")}</p>;
-  if (error) return (
+  if (error && !products.length && !warehouses.length && !movements.length) return (
     <Alert variant="destructive"><AlertTitle>{tr("تعذر تحميل المخزون")}</AlertTitle>
       <AlertDescription>{error}<Button variant="outline" size="sm" className="mt-3 block" onClick={() => void load()}>{tr("إعادة المحاولة")}</Button></AlertDescription></Alert>
   );
@@ -237,6 +259,10 @@ export default function Inventory() {
 
   return (
     <div className="space-y-4">
+      {error && (
+        <Alert variant="destructive"><AlertTitle>{tr("تعذر تحديث جزء من بيانات المخزون؛ المعروض آخر بيانات ناجحة")}</AlertTitle>
+          <AlertDescription>{error}<Button variant="outline" size="sm" className="mt-3 block" onClick={() => void load()}>{tr("إعادة المحاولة")}</Button></AlertDescription></Alert>
+      )}
       <div className="grid gap-4 md:grid-cols-3">
         <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("قيمة المخزون بالمتوسط المرجح")}</CardTitle></CardHeader>
           <CardContent><p className="text-xl font-bold">{fmt(totalValue)} {tr("ريال")}</p></CardContent></Card>

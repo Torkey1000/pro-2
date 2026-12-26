@@ -343,15 +343,15 @@ export const PREOPENING_PLAN: { phase: BiText; items: BiText[] }[] = [
   ]},
 ];
 
-/* نموذج مشغّلين داخل حساب دخول واحد — توضيح تركي 2026-12-27:
-   دايموند ليفل يحتاج حساب دخول واحداً وموظفين لا يتجاوزون 4 حالياً.
-   الحساب المشترك لا يكون ثغرة تدقيق: كل عملية منسوبة لمشغّل برمز PIN
-   أو ملف مشغّل، والحساسة تتطلب PIN مدير. لا سعر ولا خطة اشتراك مفترضة؛
-   أسعار البذرة البرمجية ليست قرار تركي. */
+/* نموذج دخول المالك فقط — تصحيح تركي 2026-12-27:
+   الدخول لموظف واحد هو المالك، والبقية لا يستخدمون النظام حالياً إلا
+   لاحقاً عبر تطبيق/بوابة خدمة ذاتية لطلب إجازة أو سلفة أو خدمة.
+   حتى 4 سجلات موظفين حالياً بلا دخول، ولا PIN مشغّل الآن.
+   حدود العدد من اتفاقية العميل ديناميكياً لا ثابتاً في الكود، ولا سعر مفترض. */
 export const OPERATOR_MODEL = {
-  loginAccounts: 1, maxEmployeesNow: 4,
-  note: T("حساب دخول واحد للمنشأة، وحتى 4 سجلات موظفين حالياً، ولكل موظف ملف مشغّل ورمز PIN خاص؛ كل عملية تحمل المشغّل والوقت في التدقيق.",
-    "One establishment login, up to 4 employee records for now, each employee has an operator profile and own PIN; every operation carries operator and time in audit."),
+  loginAccounts: 1, maxEmployeesNow: 4, ownerOnlyLogin: true, operatorPinRequired: false,
+  note: T("الدخول للمالك فقط وينفذ العمليات الموجهة بنفسه؛ حتى 4 سجلات موظفين حالياً بلا دخول ولا PIN. لاحقاً بوابة خدمة ذاتية للموظف لطلب إجازة أو سلفة أو خدمة ببياناته فقط، يعتمدها المالك أو يرفضها بسبب.",
+    "Owner-only login executing guided operations; up to 4 employee records for now with no login and no PIN. Later, an employee self-service portal for leave, advance or service requests on own data only, approved or rejected with reason by the owner."),
   sensitive: ["close_day", "invoice_reversal", "price_change", "commission_change"] as const,
 };
 
@@ -359,7 +359,7 @@ export function validPin(pin: string): boolean {
   return /^\d{4,6}$/.test(pin.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)));
 }
 
-/** بصمة PIN للعرض/المقارنة المحلية في المحاكاة فقط؛ الحفظ الحقيقي بخادم وتجزئة قوية قبل البيانات الحقيقية. */
+/** بصمة PIN محفوظة لتصميم الخدمة الذاتية لاحقاً فقط؛ لا تُستخدم في دخول المالك الحالي. */
 export function pinFingerprint(operatorKey: string, pin: string): string {
   let h = 5381;
   const s = `${operatorKey}:${pin}`;
@@ -367,6 +367,20 @@ export function pinFingerprint(operatorKey: string, pin: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-export function requiresManagerPin(operationKey: string): boolean {
-  return (OPERATOR_MODEL.sensitive as readonly string[]).includes(operationKey);
+/** العمليات الحساسة يعتمدها المالك نفسه حالياً؛ لا PIN مدير منفصل. */
+export function requiresManagerPin(_operationKey: string): boolean {
+  return false;
 }
+
+export const EMPLOYEE_SELF_SERVICE_DESIGN: { title: BiText; items: BiText[] }[] = [
+  { title: T("بوابة/تطبيق موظف خدمة ذاتية — لاحقاً لا الآن", "Employee self-service portal/app — later, not now"), items: [
+    T("دخول موظف منفصل ببياناته فقط: ملفه وحضوره وإجازاته وسلفه وطلباته، لا عملاء ولا صندوق ولا رواتب غيره", "Separate employee login with own data only: profile, attendance, leave, advances and requests; no clients, drawer or others' pay"),
+    T("طلب إجازة: نوع وتواريخ وسبب ومرفق، يتحقق النظام من الرصيد والتعارض قبل الإرسال", "Leave request: type, dates, reason and attachment; system checks balance and conflicts before sending"),
+    T("طلب سلفة: مبلغ وسبب وخطة سداد مقترحة، يتحقق من سقف سياسة الشركة والسلف القائمة", "Advance request: amount, reason and proposed repayment; checks company policy cap and outstanding advances"),
+    T("طلب خدمة عام: شهادة راتب أو تعديل بيانات أو مستند، بوصف ومرفق", "General service request: salary certificate, data change or document, with description and attachment"),
+    T("يصل الطلب المالك في «يحتاج انتباهك» فيعتمد أو يرفض بسبب مكتوب، ويُشعر الموظف داخل البوابة", "Request reaches the owner in Needs Attention to approve or reject with a written reason; employee is notified in-portal"),
+    T("بعد الاعتماد فقط يؤثر الطلب: إجازة تخصم الرصيد، سلفة تنشئ التزاماً وخصماً مجدولاً في الرواتب، وكل ذلك بسجل تدقيق قبل/بعد", "Only after approval does it take effect: leave deducts balance, advance creates a liability and scheduled payroll deduction, all audit-logged before/after"),
+    T("إنفاذ خادمي RLS بمعرّف الموظف لا إخفاء شاشات، وحدود اتفاقية ديناميكية لمستخدمي الدخول منفصلة عن سجلات الموظفين", "Server-side RLS by employee id, not hidden screens; dynamic agreement limits for login users separate from employee records"),
+  ]},
+];
+
