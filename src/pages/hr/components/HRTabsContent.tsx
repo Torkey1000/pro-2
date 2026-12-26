@@ -1,8 +1,9 @@
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users2, Calculator } from "lucide-react";
+import { Users2, Calculator, Sparkles } from "lucide-react";
 import { EmployeeCostCalculator } from "@/components/hr/EmployeeCalculator";
 import EmployeeList from "@/components/hr/EmployeeList";
+import HRAutomation from "@/components/hr/automation/HRAutomation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 interface HRTabsContentProps {
@@ -18,7 +19,7 @@ export function HRTabsContent({
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-      <TabsList className="grid w-full grid-cols-2">
+      <TabsList className="grid w-full grid-cols-3">
         <TabsTrigger value="list" className="flex-1">
           <Users2 className="h-4 w-4 mr-2" />
           قائمة الموظفين
@@ -26,6 +27,10 @@ export function HRTabsContent({
         <TabsTrigger value="calculator" className="flex-1">
           <Calculator className="h-4 w-4 mr-2" />
           حاسبة التكاليف
+        </TabsTrigger>
+        <TabsTrigger value="automation" className="flex-1">
+          <Sparkles className="h-4 w-4 mr-2" />
+          الأتمتة والإجازات
         </TabsTrigger>
       </TabsList>
       <TabsContent value="list" className="space-y-4">
@@ -35,6 +40,9 @@ export function HRTabsContent({
       </TabsContent>
       <TabsContent value="calculator">
         <EmployeeCostCalculator />
+      </TabsContent>
+      <TabsContent value="automation">
+        <HRAutomation />
       </TabsContent>
     </Tabs>
   );
