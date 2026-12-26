@@ -29,6 +29,7 @@ export const transformPartnerData = (item: CompanyPartnerRecord): Partner => {
     }
   }
   
+  const text = (key: string) => typeof contactInfo[key] === 'string' || typeof contactInfo[key] === 'number' ? String(contactInfo[key]) : '';
   const phone = typeof contactInfo.phone === 'string' || typeof contactInfo.phone === 'number' ? String(contactInfo.phone) : '';
   const email = typeof contactInfo.email === 'string' || typeof contactInfo.email === 'number' ? String(contactInfo.email) : '';
   
@@ -38,13 +39,13 @@ export const transformPartnerData = (item: CompanyPartnerRecord): Partner => {
   return {
     id,
     name: item.name || '',
-    nationality: tr("غير محدد"),
-    identity_number: tr("غير محدد"),
+    nationality: text('nationality') || tr("غير محدد"),
+    identity_number: text('identity_number') || tr("غير محدد"),
     capital_amount: item.share_value || 0,
     capital_percentage: item.ownership_percentage || 0,
     contact_phone: phone,
     contact_email: email,
-    position: tr("شريك"),
+    position: text('position') || tr("شريك"),
     created_at: item.created_at
   };
 };

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PageHeader from "@/components/PageHeader";
+import { fetchCurrentCompany } from "@/lib/currentCompany";
 
 export default function ZakatPage() {
   const { toast } = useToast();
@@ -38,16 +39,7 @@ export default function ZakatPage() {
   const { data: companyInfo } = useQuery({
     queryKey: ['company_info'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('companies' as never)
-        .select('*')
-        .limit(1)
-        .maybeSingle();
-
-      if (error) {
-        return null;
-      }
-      return data;
+      return fetchCurrentCompany();
     }
   });
 

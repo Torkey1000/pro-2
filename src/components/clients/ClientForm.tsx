@@ -1,21 +1,22 @@
-import { t as tr, currentLocale } from '../../i18n';
-
-import React from 'react';
+import { t as tr } from '../../i18n';
+import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import useAutoSave from "@/hooks/useAutoSave";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 
-// Define the Client type here since it's not defined in @/types/database
-interface Client {
+export interface Client {
   id?: string;
   name?: string;
   email?: string;
   phone?: string;
+  type?: string;
+  vat_number?: string;
+  cr_number?: string;
+  contact_person?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -24,29 +25,27 @@ type ClientFormProps = {
   initialData?: Client;
   onSubmit?: (data: Client) => void;
   onSuccess?: () => void;
+  onCancel?: () => void;
 };
 
-const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSubmit, onSuccess }) => {
+/**
+ * نموذج عميل بحالة محلية فقط: الحفظ التلقائي القاعدي أثناء التعبئة كان
+ * يفشل ويعرض Autosave failed، فأزيل؛ الحفظ صريح بزر الحفظ في clients.
+ */
+const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSubmit, onSuccess, onCancel }) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [formData, setFormData] = useState<Partial<Client>>(initialData ?? { type: "company" });
+  const [saving, setSaving] = useState(false);
 
-const { formData, setFormData, isLoading } = useAutoSave<Partial<Client>>({
-  formType: "client_form",
-  initialData: initialData || {}
-});
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  // الحفظ الفعلي في clients (type مطلوب)؛ سابقاً لم يكن أي إدراج، فقط autosave يفشل.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData?.name?.trim()) {
+    if (!formData.name?.trim()) {
       toast({ variant: "destructive", title: tr("خطأ في البيانات"), description: tr("يرجى إدخال اسم العميل") });
       return;
     }
@@ -54,59 +53,64 @@ const { formData, setFormData, isLoading } = useAutoSave<Partial<Client>>({
       name: formData.name.trim(),
       email: formData.email || null,
       phone: formData.phone || null,
-      type: "company",
+      type: formData.type || "company",
+      vat_number: formData.vat_number || null,
+      cr_number: formData.cr_number || null,
+      contact_person: formData.contact_person || null,
     };
+    setSaving(true);
     const { error } = initialData?.id
       ? await supabase.from("clients").update(row).eq("id", initialData.id)
       : await supabase.from("clients").insert(row);
+    setSaving(false);
     if (error) {
       toast({ variant: "destructive", title: tr("خطأ في حفظ العميل"), description: error.message });
       return;
     }
     toast({ title: tr("تم حفظ العميل بنجاح") });
     await queryClient.invalidateQueries({ queryKey: ["clients"] });
-    onSubmit?.(formData as Client);
+    onSubmit?.({ ...formData, ...row } as Client);
     onSuccess?.();
   };
+
+  const field = (name: keyof Client, label: string, type = "text") => (
+    <div className="grid gap-2">
+      <Label htmlFor={name}>{tr(label)}</Label>
+      <Input id={name} name={name} type={type} value={(formData[name] as string) ?? ""} onChange={handleChange} />
+    </div>
+  );
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{tr("Client Information")}</CardTitle>
+        <CardTitle>{initialData?.id ? tr("تعديل العميل") : tr("عميل جديد")}</CardTitle>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid gap-2">
-            <Label htmlFor="name">{tr("Name")}</Label>
-            <Input
-              id="name"
-              name="name"
-              value={formData?.name || ""}
-              onChange={handleChange}
-            />
+          {field("name", "اسم العميل")}
+          <div className="grid gap-4 md:grid-cols-2">
+            {field("email", "البريد الإلكتروني", "email")}
+            {field("phone", "رقم الهاتف")}
+            {field("contact_person", "الشخص المسؤول")}
+            <div className="grid gap-2">
+              <Label htmlFor="type">{tr("النوع")}</Label>
+              <select id="type" name="type" className="h-10 rounded-md border bg-background px-2"
+                value={formData.type ?? "company"} onChange={(e) => setFormData((p) => ({ ...p, type: e.target.value }))}>
+                <option value="company">{tr("شركة")}</option>
+                <option value="individual">{tr("فرد")}</option>
+              </select>
+            </div>
+            {field("vat_number", "الرقم الضريبي")}
+            {field("cr_number", "السجل التجاري")}
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="email">{tr("Email")}</Label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              value={formData?.email || ""}
-              onChange={handleChange}
-            />
+          <div className="flex gap-2">
+            <Button type="submit" disabled={saving}>
+              {saving ? tr("جاري الحفظ...") : tr("حفظ العميل")}
+            </Button>
+            {onCancel && (
+              <Button type="button" variant="outline" onClick={onCancel}>{tr("إلغاء")}</Button>
+            )}
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="phone">{tr("Phone")}</Label>
-            <Input
-              id="phone"
-              name="phone"
-              value={formData?.phone || ""}
-              onChange={handleChange}
-            />
-          </div>
-          <Button type="submit" disabled={isLoading}>
-            {isLoading ? tr("جاري الحفظ...") : tr("حفظ العميل")}
-          </Button>
         </form>
       </CardContent>
     </Card>

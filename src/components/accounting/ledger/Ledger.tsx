@@ -203,7 +203,12 @@ export default function Ledger() {
 
   async function reverseEntry(entry: JournalEntry) {
     const { data: userData } = await db.auth.getUser();
-    const { data: reversal, error } = await insertEntry({
+    // مسودة عكسي صفرية متروكة من محاولة فاشلة سابقة (مثل JE-2026-0002):
+    // نعيد استخدامها بدل إنشاء مسودة جديدة كل مرة، دون حذف من القاعدة.
+    const orphan = entries.find((e) => e.status === "draft" && e.reversal_of === entry.id && linesOf(e.id).length === 0);
+    const { data: reversal, error } = orphan
+      ? { data: { id: orphan.id }, error: null }
+      : await insertEntry({
         entry_date: today,
         description: tr("قيد عكسي للقيد رقم {0}: {1}", entry.entry_no, entry.description),
         document_ref: entry.document_ref,
@@ -376,8 +381,11 @@ export default function Ledger() {
                   )}
                   <span className="flex-1" />
                   <span className="font-semibold">{fmt(t.debit)} {' '}{tr("ريال")}</span>
-                  {entry.status === "draft" && (
+                  {entry.status === "draft" && entryLines.length > 0 && (
                     <Button size="sm" onClick={() => void postEntry(entry)}>{tr("ترحيل")}</Button>
+                  )}
+                  {entry.status === "draft" && entryLines.length === 0 && (
+                    <Badge variant="outline">{tr("مسودة غير مكتملة بلا بنود")}</Badge>
                   )}
                   {entry.status === "posted" && (
                     <Button size="sm" variant="outline" onClick={() => void reverseEntry(entry)}>

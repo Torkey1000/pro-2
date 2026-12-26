@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import type { Address, CompanyInfo, JsonValue } from "@/types/database";
 import useAutoSave from "@/hooks/useAutoSave";
+import { fetchCurrentCompany } from "@/lib/currentCompany";
 
 export const useCompanyForm = () => {
   const [companyInfo, setCompanyInfo] = useState<CompanyInfo | null>(null);
@@ -24,15 +25,7 @@ export const useCompanyForm = () => {
       try {
         setLoading(true);
         
-        const { data, error } = await supabase
-          .from('companies' as never)
-          .select('*')
-          .limit(1)
-          .maybeSingle();
-        
-        if (error) {
-          throw error;
-        }
+        const data = await fetchCurrentCompany();
         
         if (data) {
           const row = data as unknown as Record<string, unknown>;

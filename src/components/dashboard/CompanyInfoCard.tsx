@@ -2,7 +2,7 @@ import { t as tr, currentLocale } from '../../i18n';
 
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompany } from "@/lib/currentCompany";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CompanyInfoRecord, Address } from "@/types/database";
 
@@ -20,16 +20,7 @@ const CompanyInfoCard: React.FC = () => {
       try {
         setLoading(true);
         
-        const { data, error } = await supabase
-          .from('companies' as never)
-          .select('*')
-          .limit(1)
-          .maybeSingle();
-
-        if (error) {
-          setCompany(null);
-          return;
-        }
+        const data = await fetchCurrentCompany();
 
         if (data) {
           const row = data as unknown as Record<string, unknown>;

@@ -82,10 +82,14 @@ export const isBalanced = (lines: JournalLineInput[]) => {
 
 /** بنود القيد العكسي: تبديل المدين والدائن في كل بند. */
 export function reversalLines(lines: JournalLineInput[]): JournalLineInput[] {
+  // لا ننشر السطر الأصلي: id/entry_id/created_at يجب ألا تُعاد، وإلا duplicate journal_lines_pkey.
   return lines.map((l) => ({
-    ...l,
+    account_id: l.account_id,
     debit: Number(l.credit) || 0,
     credit: Number(l.debit) || 0,
+    cost_center: l.cost_center ?? null,
+    project_id: l.project_id ?? null,
+    line_description: l.line_description ?? null,
   }));
 }
 

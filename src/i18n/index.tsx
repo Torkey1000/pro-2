@@ -46,7 +46,7 @@ export function t(source: string, ...vars: unknown[]): string {
   } else if (current === "ar" && !isArabic) {
     text = translation ?? source;
   } else if (current === "ar" && isArabic && translation && translation !== source && isShortLabel(source, translation)) {
-    text = `${source} · ${translation}`;
+    text = `${source} — ${translation}`;
   }
   vars.forEach((v, i) => { text = text.split(`{${i}}`).join(String(v ?? "")); });
   return text;
@@ -61,7 +61,7 @@ export function Bi({ ar, className = "" }: { ar: string; className?: string }) {
     <span className={`inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-0 ${className}`}>
       <span>{ar}</span>
       {en && en !== ar && isShortLabel(ar, en) && (
-        <span dir="ltr" className="text-[0.72em] font-normal opacity-60">· {en}</span>
+        <span dir="ltr" className="text-[0.72em] font-normal opacity-60">{en}</span>
       )}
     </span>
   );

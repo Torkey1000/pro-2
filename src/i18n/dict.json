@@ -1029,5 +1029,7 @@
  "ضريبة القيمة المضافة من الدفاتر المرحَّلة": "VAT from posted ledger",
  "صافي حساب ضريبة القيمة المضافة في القيود المرحَّلة فقط، وتختلف عن تقدير ضريبة الدخل اليدوي أدناه.": "Net VAT account balance from posted entries only; different from the manual income-tax estimate below.",
  "غير متاحة": "Unavailable",
- "الهاتف": "Phone"
+ "الهاتف": "Phone",
+ "تعديل العميل": "Edit client",
+ "مسودة غير مكتملة بلا بنود": "Incomplete draft with no lines"
 }
