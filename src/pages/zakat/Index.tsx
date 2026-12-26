@@ -221,7 +221,7 @@ export default function ZakatPage() {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-4">
 <PageHeader title={tr("الزكاة والضرائب")} description={tr("حساب وإدارة مستحقات الزكاة وضريبة الدخل")} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
@@ -241,7 +241,7 @@ export default function ZakatPage() {
             <Card className="mb-4">
               <CardContent className="pt-6">
                 <p className="text-sm text-muted-foreground">{tr("ضريبة القيمة المضافة من الدفاتر المرحَّلة")}</p>
-                <p className="text-2xl font-bold">
+                <p className="text-xl font-bold">
                   {vatFromLedger == null ? tr("غير متاحة") : `${vatFromLedger.toLocaleString(currentLocale())} ${tr("ريال")}`}
                 </p>
                 <p className="text-xs text-muted-foreground">{tr("صافي حساب ضريبة القيمة المضافة في القيود المرحَّلة فقط، وتختلف عن تقدير ضريبة الدخل اليدوي أدناه.")}</p>

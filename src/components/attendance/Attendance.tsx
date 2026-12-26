@@ -374,15 +374,15 @@ export default function Attendance() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-3">
-        <Card><CardHeader><CardTitle className="text-sm">{tr("جداول دوام نشطة")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("جداول دوام نشطة")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">
             {fmt(schedules.filter((s) => s.is_active !== false).length)}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("سجلات حضور اليوم")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">{fmt(todayRecords.length)}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("متأخرون اليوم")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("سجلات حضور اليوم")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">{fmt(todayRecords.length)}</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("متأخرون اليوم")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">
             {fmt(todayRecords.filter((r) => num(r.late_minutes) > 0).length)}</p></CardContent></Card>
       </div>
 
@@ -394,7 +394,7 @@ export default function Attendance() {
           <TabsTrigger value="summary">{tr("الملخص الشهري")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="schedules" className="space-y-6">
+        <TabsContent value="schedules" className="space-y-4">
           <Card><CardHeader><CardTitle>{editSchedule ? tr("تعديل جدول دوام") : tr("جدول دوام جديد")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">
@@ -478,7 +478,7 @@ export default function Attendance() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="records" className="space-y-6">
+        <TabsContent value="records" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("تسجيل يدوي")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">
@@ -544,8 +544,8 @@ export default function Attendance() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="qr" className="space-y-6">
-          <div className="grid gap-6 md:grid-cols-2">
+        <TabsContent value="qr" className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
             <Card><CardHeader><CardTitle>{tr("رمز QR للموظف")}</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid gap-4 md:grid-cols-2">
@@ -595,7 +595,7 @@ export default function Attendance() {
           </div>
         </TabsContent>
 
-        <TabsContent value="summary" className="space-y-6">
+        <TabsContent value="summary" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("الملخص الشهري وتغذية الرواتب")}</CardTitle></CardHeader>
             <CardContent className="space-y-4 text-sm">
               <div className="grid gap-4 md:grid-cols-3">

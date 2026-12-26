@@ -4,7 +4,7 @@ import Periods from "@/components/periods/Periods";
 
 export default function PeriodsPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={tr("إقفال الفترات")}
         description={tr("فتح وقفل فترات تمنع القيود المرحلة فيها وإقفال سنوي اختياري وتقارير فترة")}

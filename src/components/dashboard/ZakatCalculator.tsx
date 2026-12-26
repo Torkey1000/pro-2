@@ -1,4 +1,4 @@
-import { t as tr, currentLocale } from '../../i18n';
+import { t as tr, currentLocale, toLatinDigits } from '../../i18n';
 
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -132,7 +132,7 @@ export function ZakatCalculator({ companyInfo }: ZakatCalculatorProps) {
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">{tr("الرقم الضريبي")}</p>
-                <p className="font-medium">{companyInfo.tax_number || tr("غير متوفر")}</p>
+                <p className="font-medium">{companyInfo.tax_number ? toLatinDigits(companyInfo.tax_number) : tr("غير متوفر")}</p>
               </div>
             </div>
 

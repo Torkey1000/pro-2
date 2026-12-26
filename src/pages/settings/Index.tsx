@@ -15,7 +15,7 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("task-scheduler");
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader title={tr("الأدوات والإعدادات")} description={tr("أدوات مساعدة وسجل أنشطة النظام")} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">

@@ -82,8 +82,8 @@ export function LoanCalculator() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
           <CardContent className="pt-6">
             <div className="space-y-4">
@@ -177,7 +177,7 @@ export function LoanCalculator() {
                 <div className="grid grid-cols-1 gap-4">
                   <div className="border rounded-lg p-4">
                     <div className="text-sm text-muted-foreground">{tr("القسط الشهري")}</div>
-                    <div className="text-2xl font-bold">
+                    <div className="text-xl font-bold">
                       {formatCurrency(result.monthlyPayment)}
                     </div>
                   </div>
@@ -185,14 +185,14 @@ export function LoanCalculator() {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="border rounded-lg p-4">
                       <div className="text-sm text-muted-foreground">{tr("إجمالي المدفوعات")}</div>
-                      <div className="text-xl font-semibold">
+                      <div className="text-lg font-semibold">
                         {formatCurrency(result.totalPayment)}
                       </div>
                     </div>
                     
                     <div className="border rounded-lg p-4">
                       <div className="text-sm text-muted-foreground">{tr("إجمالي الفائدة")}</div>
-                      <div className="text-xl font-semibold">
+                      <div className="text-lg font-semibold">
                         {formatCurrency(result.totalInterest)}
                       </div>
                     </div>

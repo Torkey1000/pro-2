@@ -103,9 +103,9 @@ export function PartnersList() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold tracking-tight">{tr("الشركاء والمساهمين")}</h2>
+        <h2 className="text-lg font-bold">{tr("الشركاء والمساهمين")}</h2>
         <Button onClick={() => navigate("/partners/add")}>
           <Plus className="ms-2 h-4 w-4" /> {' '}{tr("إضافة شريك")}{' '}</Button>
       </div>
@@ -114,7 +114,7 @@ export function PartnersList() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">{tr("قائمة الشركاء")}</CardTitle>
+          <CardTitle className="text-lg">{tr("قائمة الشركاء")}</CardTitle>
         </CardHeader>
         <CardContent>
           <PartnersTable 

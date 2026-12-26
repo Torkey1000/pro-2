@@ -236,14 +236,14 @@ export default function Inventory() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-3">
-        <Card><CardHeader><CardTitle className="text-sm">{tr("قيمة المخزون بالمتوسط المرجح")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">{fmt(totalValue)} {tr("ريال")}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("منتجات نشطة")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">{fmt(products.filter((p) => p.is_active !== false).length)}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("تنبيهات الحد الأدنى")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">{fmt(alerts.length)}</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("قيمة المخزون بالمتوسط المرجح")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">{fmt(totalValue)} {tr("ريال")}</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("منتجات نشطة")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">{fmt(products.filter((p) => p.is_active !== false).length)}</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("تنبيهات الحد الأدنى")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">{fmt(alerts.length)}</p></CardContent></Card>
       </div>
       {alerts.length > 0 && (
         <Alert variant="destructive"><AlertTitle>{tr("منتجات عند الحد الأدنى أو دونه")}</AlertTitle>
@@ -260,7 +260,7 @@ export default function Inventory() {
           <TabsTrigger value="movements">{tr("الحركات")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="balances" className="space-y-6">
+        <TabsContent value="balances" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("رصيد كل منتج")}</CardTitle></CardHeader>
             <CardContent><div className="overflow-x-auto"><table className="w-full min-w-[800px] text-sm">
               <thead><tr className="border-b text-start">
@@ -286,7 +286,7 @@ export default function Inventory() {
               </tbody></table></div></CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="products" className="space-y-6">
+        <TabsContent value="products" className="space-y-4">
           <Card><CardHeader><CardTitle>{editId ? tr("تعديل منتج") : tr("منتج جديد")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">
@@ -336,7 +336,7 @@ export default function Inventory() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="warehouses" className="space-y-6">
+        <TabsContent value="warehouses" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("مستودع جديد")}</CardTitle></CardHeader>
             <CardContent className="grid items-end gap-4 md:grid-cols-4">
               <div className="space-y-1"><Label>{tr("رمز المستودع")}</Label>
@@ -364,7 +364,7 @@ export default function Inventory() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="movements" className="space-y-6">
+        <TabsContent value="movements" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("حركة مخزون يدوية")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">

@@ -1,4 +1,4 @@
-import { t as tr, currentLocale } from '../../i18n';
+import { t as tr, currentLocale, toLatinDigits } from '../../i18n';
 
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,20 +117,20 @@ const CompanyInfoCard: React.FC = () => {
         <div className="grid gap-1">
           <div className="flex justify-between py-1 border-b">
             <span className="text-sm text-muted-foreground">{tr("السجل التجاري")}</span>
-            <span className="text-sm font-medium">{company.commercial_registration}</span>
+            <span className="text-sm font-medium">{toLatinDigits(company.commercial_registration)}</span>
           </div>
           <div className="flex justify-between py-1 border-b">
             <span className="text-sm text-muted-foreground">{tr("البريد الإلكتروني")}</span>
-            <span className="text-sm font-medium">{company.unified_national_number}</span>
+            <span className="text-sm font-medium">{toLatinDigits(company.unified_national_number)}</span>
           </div>
           <div className="flex justify-between py-1 border-b">
             <span className="text-sm text-muted-foreground">{tr("الهاتف")}</span>
-            <span className="text-sm font-medium">{company.social_insurance_number}</span>
+            <span className="text-sm font-medium">{toLatinDigits(company.social_insurance_number)}</span>
           </div>
           <div className="flex justify-between py-1">
             <span className="text-sm text-muted-foreground">{tr("الرقم الضريبي")}</span>
             <span className="text-sm font-medium">
-              {company.tax_number}
+              {toLatinDigits(company.tax_number)}
             </span>
           </div>
         </div>

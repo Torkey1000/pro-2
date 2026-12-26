@@ -1,6 +1,8 @@
-import { t as tr, currentLocale } from '../../i18n';
+import { t as tr, currentLocale, toLatinDigits } from '../../i18n';
 
-import React from "react";
+import React, { useState } from "react";
+import Employee360Dialog from "./employee360/Employee360Dialog";
+import type { Row } from "@/lib/ops";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatSalary } from "@/utils/formatters";
 import type { Database } from "@/integrations/supabase/types";
@@ -18,6 +20,7 @@ interface EmployeeTableProps {
 
 const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) => {
   const navigate = useNavigate();
+  const [profileEmployee, setProfileEmployee] = useState<EmployeeRow | null>(null);
 
   const handleDelete = async (id: string) => {
     if (confirm(tr("هل أنت متأكد من رغبتك في حذف هذا الموظف؟"))) {
@@ -40,6 +43,10 @@ const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) =>
 
   return (
     <div className="overflow-x-auto">
+      <Employee360Dialog
+        employee={profileEmployee as unknown as Row | null}
+        onClose={() => setProfileEmployee(null)}
+      />
       <Table>
         <TableHeader>
           <TableRow>
@@ -63,7 +70,7 @@ const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) =>
             employees.map((employee) => (
               <TableRow key={employee.id}>
                 <TableCell className="font-medium">{employee.name || tr("غير محدد")}</TableCell>
-                <TableCell>{employee.identity_number || tr("غير محدد")}</TableCell>
+                <TableCell>{employee.identity_number ? toLatinDigits(employee.identity_number) : tr("غير محدد")}</TableCell>
                 <TableCell>{employee.position || tr("غير محدد")}</TableCell>
                 <TableCell>{employee.department || tr("غير محدد")}</TableCell>
                 <TableCell>{formatDate(employee.joining_date)}</TableCell>
@@ -71,8 +78,8 @@ const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) =>
                 <TableCell>{getEmployeeTypeDisplay(employee.employee_type)}</TableCell>
                 <TableCell>
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => navigate(`/hr/employees/${employee.id}`)}>
-                      <Eye className="h-4 w-4 me-1" /> {' '}{tr("عرض")}{' '}</Button>
+                    <Button variant="outline" size="sm" onClick={() => setProfileEmployee(employee)}>
+                      <Eye className="h-4 w-4 me-1" /> {' '}{tr("ملف الموظف 360")}{' '}</Button>
                     <Button variant="outline" size="sm" onClick={() => navigate(`/hr/employees/edit/${employee.id}`)}>
                       <Pencil className="h-4 w-4 me-1" /> {' '}{tr("تعديل")}{' '}</Button>
                     {onDelete && (

@@ -293,16 +293,16 @@ export default function Ledger() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-3">
-        <Card><CardHeader><CardTitle className="text-sm">{tr("حسابات الشجرة")}</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">{fmt(accounts.length)}</CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("قيود مرحَّلة")}</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("حسابات الشجرة")}</CardTitle></CardHeader>
+          <CardContent className="text-xl font-bold">{fmt(accounts.length)}</CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("قيود مرحَّلة")}</CardTitle></CardHeader>
+          <CardContent className="text-xl font-bold">
             {fmt(entries.filter((e) => e.status === "posted").length)}
           </CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("ميزان المراجعة")}</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("ميزان المراجعة")}</CardTitle></CardHeader>
+          <CardContent className="text-xl font-bold">
             {tb.balanced ? tr("متوازن") : tr("غير متوازن")}
             <span className="block text-sm font-normal text-muted-foreground">
               {' '}{tr("مدين")}{' '}{fmt(tb.totalDebit)} {' '}{tr("/ دائن")}{' '}{fmt(tb.totalCredit)}
@@ -437,7 +437,7 @@ export default function Ledger() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>{tr("ميزان المراجعة (من القيود المرحَّلة)")}</CardTitle></CardHeader>
           <CardContent>

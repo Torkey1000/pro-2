@@ -1,8 +1,8 @@
-import { t as tr, currentLocale } from '../i18n';
+import { t as tr, currentLocale, currentLang, toLatinDigits } from '../i18n';
 
 import { JournalEntry } from "@/types/database";
 import { format } from "date-fns";
-import { ar } from "date-fns/locale";
+import { ar, enGB } from "date-fns/locale";
 
 export const calculateTotals = (entry: Partial<JournalEntry>) => {
   const amount = Number(entry.amount) || 0;
@@ -49,10 +49,10 @@ export const formatEntryDate = (dateString?: string): string => {
   if (!dateString) return "-";
   
   try {
-    return format(new Date(dateString), "dd MMM yyyy", { locale: ar });
+    return format(new Date(dateString), "dd MMM yyyy", { locale: currentLang() === "ar" ? ar : enGB });
   } catch (error) {
     console.error("Error formatting date:", error);
-    return dateString;
+    return toLatinDigits(dateString);
   }
 };
 

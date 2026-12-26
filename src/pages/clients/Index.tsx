@@ -16,7 +16,7 @@ export default function ClientsPage() {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <PageHeader title={tr("العملاء")} description={tr("قائمة العملاء وبيانات التواصل والفوترة")} action={<Button onClick={() => setActiveTab("new")} className="gap-2">
             <Plus className="h-4 w-4" />
             {' '}{tr("عميل جديد")}{' '}</Button>} />

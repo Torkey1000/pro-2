@@ -46,7 +46,7 @@ const useAutoSave = <T extends object>({
       
       // تحديث طابع الوقت للحفظ الأخير
       const now = new Date();
-      setLastSaved(now.toLocaleTimeString());
+      setLastSaved(now.toLocaleTimeString(currentLocale()));
       
       return true;
     } catch (error) {

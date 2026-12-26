@@ -58,6 +58,9 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
     { id: "gosi_certificate", label: tr("شهادة التأمينات الاجتماعية") },
     { id: "saudization_certificate", label: tr("شهادة السعودة") },
     { id: "bank_certificate", label: tr("شهادة بنكية") },
+    { id: "qiwa", label: tr("قوى — رخصة عمل وتوثيق عقود") },
+    { id: "medical_insurance", label: tr("تأمين طبي") },
+    { id: "contract", label: tr("عقد") },
     { id: "other", label: tr("أخرى") }
   ];
 
@@ -222,7 +225,7 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
       <div className="space-y-2">
         <div className="flex items-center mb-6">
           <FilePlus className="h-5 w-5 ms-2" />
-          <h2 className="text-xl font-semibold">{tr("إضافة مستند جديد")}</h2>
+          <h2 className="text-lg font-semibold">{tr("إضافة مستند جديد")}</h2>
         </div>
 
         <div className="space-y-4">

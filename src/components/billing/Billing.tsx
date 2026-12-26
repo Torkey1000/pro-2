@@ -189,7 +189,7 @@ export default function Billing() {
   if (loading) return <p className="text-sm text-muted-foreground">{tr("جارٍ التحميل…")}</p>;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Alert>
         <ShieldAlert className="h-4 w-4" />
         <AlertTitle>{tr("بلا بوابة دفع — سداد يدوي فقط")}</AlertTitle>
@@ -272,7 +272,7 @@ export default function Billing() {
             <Card key={plan.code}>
               <CardHeader><CardTitle>{tr(plan.nameAr)}</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <p className="text-2xl font-bold">{formatCurrency(plan.annualPrice)}
+                <p className="text-xl font-bold">{formatCurrency(plan.annualPrice)}
                   <span className="text-sm font-normal text-muted-foreground"> {tr("سنوياً قبل الضريبة")}</span></p>
                 <p>{tr("شامل الضريبة")}: {formatCurrency(totals.total)}</p>
                 <ul className="space-y-1 text-muted-foreground">

@@ -18,7 +18,7 @@ export function PartnersCapitalInfo({ totalCapital, partnersCount }: CapitalInfo
           <DollarSign className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{formatNumber(totalCapital)} {' '}{tr("ريال")}</div>
+          <div className="text-xl font-bold">{formatNumber(totalCapital)} {' '}{tr("ريال")}</div>
           <p className="text-xs text-muted-foreground">
             {' '}{tr("إجمالي رأس مال الشركة المسجل")}{' '}</p>
         </CardContent>
@@ -30,7 +30,7 @@ export function PartnersCapitalInfo({ totalCapital, partnersCount }: CapitalInfo
           <Users className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{partnersCount}</div>
+          <div className="text-xl font-bold">{partnersCount}</div>
           <p className="text-xs text-muted-foreground">
             {' '}{tr("إجمالي عدد الشركاء والمساهمين")}{' '}</p>
         </CardContent>

@@ -325,7 +325,7 @@ export default function Assets() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           [tr("أصول نشطة"), fmt(totals.activeCount)],
@@ -335,7 +335,7 @@ export default function Assets() {
         ].map(([label, value]) => (
           <Card key={label}><CardContent className="pt-6">
             <p className="text-sm text-muted-foreground">{label}</p>
-            <p className="text-2xl font-bold">{value}</p>
+            <p className="text-xl font-bold">{value}</p>
           </CardContent></Card>
         ))}
       </div>
@@ -348,7 +348,7 @@ export default function Assets() {
           <TabsTrigger value="disposal">{tr("استبعاد بيع أو إتلاف")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="register" className="space-y-6">
+        <TabsContent value="register" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("إضافة أصل ثابت")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -491,7 +491,7 @@ export default function Assets() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="disposal" className="space-y-6">
+        <TabsContent value="disposal" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("استبعاد أصل بيعاً أو إتلافاً")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

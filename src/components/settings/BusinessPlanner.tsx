@@ -109,7 +109,7 @@ export function BusinessPlanner() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
           <TabsTrigger value="goals" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
@@ -273,7 +273,7 @@ export function BusinessPlanner() {
             <CardContent className="pt-6">
               <div className="text-center py-6">
                 <LineChart className="h-16 w-16 mx-auto text-muted-foreground" />
-                <h3 className="text-xl font-medium mt-4">{tr("التخطيط الاستراتيجي")}</h3>
+                <h3 className="text-lg font-medium mt-4">{tr("التخطيط الاستراتيجي")}</h3>
                 <p className="text-muted-foreground mt-2">
                   {' '}{tr("سيتم توفير أدوات التخطيط الاستراتيجي والتحليل في التحديثات القادمة")}{' '}</p>
               </div>

@@ -4,7 +4,7 @@ import Purchasing from "@/components/purchasing/Purchasing";
 
 export default function PurchasingPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={tr("المشتريات")}
         description={tr("موردون وأوامر شراء واستلام ومطابقة ثلاثية وسداد بقيود تلقائية")}

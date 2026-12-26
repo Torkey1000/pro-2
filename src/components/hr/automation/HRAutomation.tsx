@@ -215,7 +215,7 @@ export default function HRAutomation() {
         ].map((kpi) => (
           <Card key={kpi.label}>
             <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">{kpi.label}</CardTitle></CardHeader>
-            <CardContent><p className="text-2xl font-bold">{kpi.value}</p></CardContent>
+            <CardContent><p className="text-xl font-bold">{kpi.value}</p></CardContent>
           </Card>
         ))}
       </div>

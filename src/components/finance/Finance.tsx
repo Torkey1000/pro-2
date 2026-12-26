@@ -513,9 +513,9 @@ export default function Finance() {
   );
 
   const agingCard = (title: string, b: ReturnType<typeof agingOf>) => (
-    <Card><CardHeader><CardTitle className="text-sm">{tr(title)}</CardTitle></CardHeader>
+    <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr(title)}</CardTitle></CardHeader>
       <CardContent className="space-y-1 text-sm">
-        <p className="text-2xl font-bold">{fmt(b.total)} {tr("ريال")}</p>
+        <p className="text-xl font-bold">{fmt(b.total)} {tr("ريال")}</p>
         <p>{tr("جارية")}: {fmt(b.current)} · {tr("1-30 يوم")}: {fmt(b.d1_30)} · {tr("31-60 يوم")}: {fmt(b.d31_60)}</p>
         <p>{tr("61-90 يوم")}: {fmt(b.d61_90)} · {tr("أكثر من 90 يوم")}: {fmt(b.over90)}</p>
       </CardContent></Card>
@@ -573,7 +573,7 @@ export default function Finance() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-2">
         {agingCard("ذمم مدينة — أعمار الديون", recvAging)}
         {agingCard("ذمم دائنة — أعمار الديون", payAging)}
@@ -586,7 +586,7 @@ export default function Finance() {
           <TabsTrigger value="statements">{tr("القوائم المالية")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="invoices" className="space-y-6">
+        <TabsContent value="invoices" className="space-y-4">
           <Card>
             <CardHeader><CardTitle>{tr("فاتورة جديدة")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
@@ -690,7 +690,7 @@ export default function Finance() {
             <CardContent>{invoiceTable(purchases)}</CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="banks" className="space-y-6">
+        <TabsContent value="banks" className="space-y-4">
           {bankError && (
             <Alert variant="destructive"><AlertTitle>{tr("تعذر تحميل الحسابات البنكية أو حركاتها")}</AlertTitle>
               <AlertDescription>{bankError}
@@ -749,9 +749,9 @@ export default function Finance() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="statements" className="space-y-6">
+        <TabsContent value="statements" className="space-y-4">
           <p className="text-sm text-muted-foreground">{tr("كل القوائم من القيود المرحَّلة فقط، والمسودات لا تؤثر.")}</p>
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             <Card><CardHeader><CardTitle>{tr("قائمة الدخل")}</CardTitle></CardHeader>
               <CardContent className="space-y-1 text-sm">
                 {stmts.income.rows.map((r) => <p key={r.name} className="flex justify-between border-b py-1"><span>{r.name}</span><span>{fmt(r.balance)}</span></p>)}

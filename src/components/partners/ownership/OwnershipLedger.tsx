@@ -238,7 +238,7 @@ export default function OwnershipLedger() {
   if (loading) return <p className="text-sm text-muted-foreground">{tr("جارٍ تحميل سجل الحصص…")}</p>;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {tablesMissing && (
         <Alert>
           <AlertTitle>{tr("سجل الحصص غير مفعّل بعد")}</AlertTitle>
@@ -248,20 +248,20 @@ export default function OwnershipLedger() {
       )}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-        <Card><CardHeader><CardTitle className="text-sm">{tr("إجمالي الحصص")}</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">{fmt(totalShares)}</CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("نسبة المؤسسين")}</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">{foundersPct === null ? "—" : `${fmt(foundersPct)}%`}</CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("أكبر شريك")}</CardTitle></CardHeader>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("إجمالي الحصص")}</CardTitle></CardHeader>
+          <CardContent className="text-xl font-bold">{fmt(totalShares)}</CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("نسبة المؤسسين")}</CardTitle></CardHeader>
+          <CardContent className="text-xl font-bold">{foundersPct === null ? "—" : `${fmt(foundersPct)}%`}</CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("أكبر شريك")}</CardTitle></CardHeader>
           <CardContent className="text-lg font-bold">
             {holdings[0] ? `${partnerName(holdings[0].partnerId)} (${fmt(holdings[0].percentage)}%)` : "—"}
           </CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("الأحداث / اكتمال المستندات")}</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("الأحداث / اكتمال المستندات")}</CardTitle></CardHeader>
+          <CardContent className="text-xl font-bold">
             {events.length} / {docsComplete === null ? "—" : `${fmt(docsComplete)}%`}
           </CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("مجموع النسب")}</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("مجموع النسب")}</CardTitle></CardHeader>
+          <CardContent className="text-xl font-bold">
             {currentReport.totalShares > 0 ? `${fmt(currentReport.percentageSum)}%` : "—"}
             <span className="block text-sm font-normal text-muted-foreground">
               {currentReport.isComplete ? tr("مكتمل 100%") : tr("غير مكتمل بعد")}

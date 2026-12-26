@@ -122,7 +122,7 @@ export default function JobInfo({
         <div className="mt-4 p-4 bg-muted rounded-lg">
           <div className="flex justify-between items-center">
             <Label>{tr("إجمالي الراتب")}</Label>
-            <span className="text-xl font-bold">
+            <span className="text-lg font-bold">
               {(baseSalary + housingAllowance + transportationAllowance).toLocaleString(currentLocale())} {' '}{tr("ريال")}{' '}</span>
           </div>
         </div>

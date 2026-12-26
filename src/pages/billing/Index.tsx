@@ -4,7 +4,7 @@ import Billing from "@/components/billing/Billing";
 
 export default function BillingPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={tr("اشتراك الشركة والفوترة")}
         description={tr("خطط سنوية وتجربة وحدود استخدام وفواتير اشتراك بسداد يدوي بلا بوابة دفع")}

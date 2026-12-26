@@ -1,4 +1,4 @@
-import { t as tr, currentLocale } from '../../i18n';
+import { t as tr, currentLocale, toLatinDigits } from '../../i18n';
 
 import { Partner } from "@/types/database";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -52,7 +52,7 @@ export function PartnersTable({ partners, onDelete, onUploadDocument, loading }:
             <TableRow key={partner.id}>
               <TableCell className="font-medium">{partner.name}</TableCell>
               <TableCell>{partner.nationality}</TableCell>
-              <TableCell>{partner.identity_number}</TableCell>
+              <TableCell>{toLatinDigits(partner.identity_number)}</TableCell>
               <TableCell>{formatNumber(partner.capital_amount)} {' '}{tr("ريال")}</TableCell>
               <TableCell>{formatPercentage(partner.capital_percentage)}</TableCell>
               <TableCell>{partner.position}</TableCell>

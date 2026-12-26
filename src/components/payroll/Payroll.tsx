@@ -669,15 +669,15 @@ export default function Payroll() {
   }) : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-3">
-        <Card><CardHeader><CardTitle className="text-sm">{tr("هياكل رواتب نشطة")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">{fmt(activeStructures.length)}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("آخر مسير: صافي الرواتب")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("هياكل رواتب نشطة")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">{fmt(activeStructures.length)}</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("آخر مسير: صافي الرواتب")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">
             {latestRun ? `${fmt(num(latestRun.total_net))} ${tr("ريال")}` : "—"}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("مسيرات بانتظار الاعتماد")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("مسيرات بانتظار الاعتماد")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">
             {fmt(runs.filter((r) => r.status === "pending_approval").length)}</p></CardContent></Card>
       </div>
 
@@ -690,7 +690,7 @@ export default function Payroll() {
           <TabsTrigger value="settings">{tr("إعدادات التأمينات")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="structures" className="space-y-6">
+        <TabsContent value="structures" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("هيكل راتب موظف")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">
@@ -750,7 +750,7 @@ export default function Payroll() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="components" className="space-y-6">
+        <TabsContent value="components" className="space-y-4">
           <Card><CardHeader><CardTitle>{editComponent ? tr("تعديل مكون") : tr("مكون راتب جديد")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">
@@ -845,7 +845,7 @@ export default function Payroll() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="runs" className="space-y-6">
+        <TabsContent value="runs" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("إنشاء مسير شهري")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">
@@ -980,7 +980,7 @@ export default function Payroll() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="eos" className="space-y-6">
+        <TabsContent value="eos" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("حساب مكافأة نهاية الخدمة")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">
@@ -1043,7 +1043,7 @@ export default function Payroll() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="settings" className="space-y-6">
+        <TabsContent value="settings" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("نسب التأمينات الاجتماعية القابلة للتعديل")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">

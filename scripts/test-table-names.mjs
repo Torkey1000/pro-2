@@ -17,7 +17,7 @@ const created = new Set([...migrations.matchAll(/create table if not exists publ
 const legacy = new Set(["auto_saves", "capital", "capital_history", "capital_management",
   "cash_flow", "chart_of_accounts", "clients", "companies", "company_documents",
   "company_partners", "employees", "financials", "journal_entries", "notifications",
-  "projects", "salary_records", "zakat_calculations"]);
+  "projects", "project_tasks", "salary_records", "zakat_calculations"]);
 // حاويات تخزين تُفتح بـ storage.from لا جداول.
 const buckets = new Set(["documents", "employee-photos", "employee-files",
   "employee-documents"]);

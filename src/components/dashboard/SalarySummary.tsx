@@ -172,12 +172,12 @@ export function SalarySummary({ data, isLoading }: SalarySummaryProps) {
           <div className="flex flex-col items-center p-4 bg-muted rounded-lg">
             <DollarSign className="h-8 w-8 mb-2 text-primary" />
             <span className="text-sm text-muted-foreground">{tr("إجمالي الرواتب")}</span>
-            <span className="text-xl font-bold mt-1 dir-ltr">{total_salaries.toLocaleString(currentLocale())} {' '}{tr("ريال")}</span>
+            <span className="text-lg font-bold mt-1 dir-ltr">{total_salaries.toLocaleString(currentLocale())} {' '}{tr("ريال")}</span>
           </div>
           <div className="flex flex-col items-center p-4 bg-muted rounded-lg">
             <Users className="h-8 w-8 mb-2 text-primary" />
             <span className="text-sm text-muted-foreground">{tr("عدد الموظفين")}</span>
-            <span className="text-xl font-bold mt-1">{employees_count}</span>
+            <span className="text-lg font-bold mt-1">{employees_count}</span>
           </div>
         </div>
 

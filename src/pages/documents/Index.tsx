@@ -13,11 +13,11 @@ export default function DocumentsPage() {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <PageHeader title={tr("المستندات والتراخيص")} description={tr("إدارة مستندات الشركة وتراخيصها وتواريخ انتهائها")} action={<Button onClick={() => setActiveTab("add")}>
             <Plus className="ms-2 h-4 w-4" /> {' '}{tr("إضافة مستند")}{' '}</Button>} />
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="list" className="flex-1">
               <FileText className="h-4 w-4 ms-2" />

@@ -19,6 +19,12 @@ let current: Lang = typeof window === "undefined" ? "ar" : initialLang();
 export function currentLang(): Lang { return current; }
 export function currentLocale(): string { return current === "ar" ? "ar-SA-u-nu-latn" : "en-GB"; }
 
+/** أرقام لاتينية 0123 دائماً: يحوّل الأرقام العربية المشرقية/الفارسية في أي قيمة معروضة (هاتف/سجل/تاريخ مخزّن). */
+export function toLatinDigits(value: unknown): string {
+  return String(value ?? "").replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 /** تسمية قصيرة تستحق ثنائية عربي/إنجليزي في وضع العربية (عناوين وأزرار وتبويبات ورؤوس جداول). */
 function isShortLabel(source: string, translation: string): boolean {
   if (source.length > 42 || translation.length > 48) return false;
@@ -48,7 +54,7 @@ export function t(source: string, ...vars: unknown[]): string {
   } else if (current === "ar" && isArabic && translation && translation !== source && isShortLabel(source, translation)) {
     text = `${source} — ${translation}`;
   }
-  vars.forEach((v, i) => { text = text.split(`{${i}}`).join(String(v ?? "")); });
+  vars.forEach((v, i) => { text = text.split(`{${i}}`).join(toLatinDigits(v)); });
   return text;
 }
 
@@ -75,7 +81,7 @@ export function formatCurrency(value: number): string {
 }
 export function formatDate(value: string | Date): string {
   const d = typeof value === "string" ? new Date(value) : value;
-  return Number.isNaN(d.getTime()) ? String(value) : new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium" }).format(d);
+  return Number.isNaN(d.getTime()) ? toLatinDigits(value) : new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium" }).format(d);
 }
 
 interface Ctx { lang: Lang; setLang: (l: Lang) => void; toggle: () => void; }
@@ -87,7 +93,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   current = lang;
   useEffect(() => {
     current = lang;
-    document.documentElement.lang = lang;
+    document.documentElement.lang = lang === "ar" ? "ar-SA-u-nu-latn" : "en-GB";
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     document.title = t("عين المتكاملة — نظام إدارة الشركة");
     try { localStorage.setItem(KEY, lang); } catch { /* ignore */ }
@@ -104,7 +110,7 @@ export function LanguageToggle({ className = "" }: { className?: string }) {
   const { lang, toggle } = useLanguage();
   return (
     <button type="button" onClick={toggle} aria-label={lang === "ar" ? "Switch to English only" : "التبديل إلى عربي / English"} title={lang === "ar" ? "English only" : "عربي / English"}
-      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-accent ${className}`}>
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[13px] font-semibold transition-colors hover:bg-accent ${className}`}>
       <span aria-hidden>🌐</span>{lang === "ar" ? "عربي / English" : "English"}
     </button>
   );

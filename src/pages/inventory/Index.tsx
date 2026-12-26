@@ -4,7 +4,7 @@ import Inventory from "@/components/inventory/Inventory";
 
 export default function InventoryPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={tr("المخزون")}
         description={tr("منتجات ومستودعات وحركات وتقييم بالمتوسط المرجح وتنبيه حد أدنى")}

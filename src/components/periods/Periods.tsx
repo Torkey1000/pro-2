@@ -195,7 +195,7 @@ export default function Periods() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Alert>
         <AlertTitle>{tr("أثر قفل الفترة")}</AlertTitle>
         <AlertDescription>
@@ -210,7 +210,7 @@ export default function Periods() {
           <TabsTrigger value="annual">{tr("إقفال سنوي")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="periods" className="space-y-6">
+        <TabsContent value="periods" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("فتح فترة جديدة")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -293,7 +293,7 @@ export default function Periods() {
                     ].map(([label, value]) => (
                       <div key={label} className="rounded-lg border p-3">
                         <p className="text-sm text-muted-foreground">{label}</p>
-                        <p className="text-xl font-bold">{value}</p>
+                        <p className="text-lg font-bold">{value}</p>
                       </div>
                     ))}
                   </div>
@@ -322,7 +322,7 @@ export default function Periods() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="annual" className="space-y-6">
+        <TabsContent value="annual" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("إقفال سنوي اختياري إلى الأرباح المحتجزة")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <p className="text-sm text-muted-foreground">

@@ -46,7 +46,7 @@ export function CompanyInfoForm() {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="md:col-span-2">
             <CompanyLogoUpload 
               initialLogoUrl={typeof formData?.metadata?.logo_url === 'string' ? formData.metadata.logo_url : undefined} 

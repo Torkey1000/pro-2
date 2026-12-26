@@ -346,7 +346,7 @@ export default function Crm() {
     || str(a.due_date).localeCompare(str(b.due_date)));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {(alerts.overdue > 0 || alerts.today > 0) && (
         <Alert variant={alerts.overdue > 0 ? "destructive" : "default"}>
           <AlertTitle>{tr("تنبيه متابعات ومهام")}</AlertTitle>
@@ -366,7 +366,7 @@ export default function Crm() {
         ].map(([label, value]) => (
           <Card key={label}><CardContent className="pt-6">
             <p className="text-sm text-muted-foreground">{label}</p>
-            <p className="text-2xl font-bold">{value}</p>
+            <p className="text-xl font-bold">{value}</p>
           </CardContent></Card>
         ))}
       </div>
@@ -378,7 +378,7 @@ export default function Crm() {
           <TabsTrigger value="activities">{tr("المتابعات والمهام")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="opportunities" className="space-y-6">
+        <TabsContent value="opportunities" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("فرصة جديدة")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -442,7 +442,7 @@ export default function Crm() {
           </div>
         </TabsContent>
 
-        <TabsContent value="quotes" className="space-y-6">
+        <TabsContent value="quotes" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("عرض سعر جديد")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -537,7 +537,7 @@ export default function Crm() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="activities" className="space-y-6">
+        <TabsContent value="activities" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("متابعة أو مهمة جديدة")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

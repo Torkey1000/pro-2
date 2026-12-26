@@ -21,7 +21,7 @@ export function CapitalStats({
         <TrendingUp className="h-10 w-10 text-blue-500 me-4" />
         <div>
           <p className="text-sm text-muted-foreground">{tr("إجمالي رأس المال")}</p>
-          <p className="text-xl font-bold">{formatNumber(totalCapital)} {' '}{tr("ريال")}</p>
+          <p className="text-lg font-bold">{formatNumber(totalCapital)} {' '}{tr("ريال")}</p>
         </div>
       </div>
       
@@ -29,7 +29,7 @@ export function CapitalStats({
         <Users className="h-10 w-10 text-green-500 me-4" />
         <div>
           <p className="text-sm text-muted-foreground">{tr("رأس مال الأفراد")}</p>
-          <p className="text-xl font-bold">{formatNumber(individualCapital)} {' '}{tr("ريال")}</p>
+          <p className="text-lg font-bold">{formatNumber(individualCapital)} {' '}{tr("ريال")}</p>
           <p className="text-xs text-muted-foreground">
             {totalCapital > 0 ? 
               `${((individualCapital / totalCapital) * 100).toFixed(1)}%` : 
@@ -42,7 +42,7 @@ export function CapitalStats({
         <Building className="h-10 w-10 text-purple-500 me-4" />
         <div>
           <p className="text-sm text-muted-foreground">{tr("رأس مال الشركات")}</p>
-          <p className="text-xl font-bold">{formatNumber(corporateCapital)} {' '}{tr("ريال")}</p>
+          <p className="text-lg font-bold">{formatNumber(corporateCapital)} {' '}{tr("ريال")}</p>
           <p className="text-xs text-muted-foreground">
             {totalCapital > 0 ? 
               `${((corporateCapital / totalCapital) * 100).toFixed(1)}%` : 

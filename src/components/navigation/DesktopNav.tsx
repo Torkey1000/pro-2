@@ -33,7 +33,7 @@ export function DesktopNav({ menuItems, groupedMenuItems, isActive, user }: Desk
     <nav className="hidden md:flex flex-col h-full bg-card">
       <div className="p-4 border-b flex items-center">
         <img src="/logo-color.png" alt="Logo" className="h-8" />
-        <span className="font-bold text-xl mr-2">نظام الشركة</span>
+        <span className="font-bold text-lg mr-2">نظام الشركة</span>
       </div>
       
       <div className="flex-1 overflow-auto p-2">

@@ -177,7 +177,7 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PersonalInfo
         name={employee.name}
         identityNumber={employee.identityNumber}

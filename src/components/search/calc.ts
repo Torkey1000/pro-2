@@ -173,7 +173,7 @@ export function searchAll(
     }
   }
   return hits
-    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, "ar"))
+    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, "ar-SA-u-nu-latn"))
     .slice(0, maxResults);
 }
 

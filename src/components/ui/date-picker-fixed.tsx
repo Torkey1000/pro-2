@@ -57,7 +57,7 @@ export function DatePicker({
             selected={date}
             onSelect={setDate}
             initialFocus
-            locale={ar}
+            locale={currentLang() === "ar" ? ar : enGB}
           />
         </PopoverContent>
       </Popover>

@@ -25,7 +25,7 @@ export function HRDashboardCards({
           <Users2 className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{totalEmployees}</div>
+          <div className="text-xl font-bold">{totalEmployees}</div>
           <p className="text-xs text-muted-foreground">
             +{newEmployeesCount} {' '}{tr("موظف جديد هذا الشهر")}{' '}</p>
         </CardContent>
@@ -36,7 +36,7 @@ export function HRDashboardCards({
           <Calculator className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{formatNumber(totalSalaries)} {' '}{tr("ريال")}</div>
+          <div className="text-xl font-bold">{formatNumber(totalSalaries)} {' '}{tr("ريال")}</div>
           <p className="text-xs text-muted-foreground">
             {' '}{tr("تم تحديث التكاليف آخر مرة اليوم")}{' '}</p>
         </CardContent>
@@ -47,7 +47,7 @@ export function HRDashboardCards({
           <FileText className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{formatNumber(totalGosi)} {' '}{tr("ريال")}</div>
+          <div className="text-xl font-bold">{formatNumber(totalGosi)} {' '}{tr("ريال")}</div>
           <p className="text-xs text-muted-foreground">
             {' '}{tr("مستحقات التأمينات الشهرية")}{' '}</p>
         </CardContent>

@@ -22,7 +22,7 @@ export default function HRPage() {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <HRPageHeader
           isDialogOpen={isDialogOpen}
           setIsDialogOpen={setIsDialogOpen}

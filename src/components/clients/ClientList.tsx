@@ -1,4 +1,4 @@
-import { t as tr, currentLocale } from '../../i18n';
+import { t as tr, currentLocale, toLatinDigits } from '../../i18n';
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -158,9 +158,9 @@ export default function ClientList() {
                     </Badge>
                   </TableCell>
                   <TableCell>{client.email || "-"}</TableCell>
-                  <TableCell dir="ltr">{client.phone || "-"}</TableCell>
-                  <TableCell dir="ltr">{client.vat_number || "-"}</TableCell>
-                  <TableCell dir="ltr">{client.cr_number || "-"}</TableCell>
+                  <TableCell dir="ltr">{toLatinDigits(client.phone || "-")}</TableCell>
+                  <TableCell dir="ltr">{toLatinDigits(client.vat_number || "-")}</TableCell>
+                  <TableCell dir="ltr">{toLatinDigits(client.cr_number || "-")}</TableCell>
                   <TableCell>{client.contact_person || "-"}</TableCell>
                   <TableCell className="min-w-[72px] text-center">
                     <DropdownMenu>

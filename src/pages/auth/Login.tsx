@@ -84,7 +84,7 @@ export default function LoginPage() {
       <div className="absolute end-4 top-4"><LanguageToggle /></div>
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1 text-center">
-          <CardTitle className="text-2xl">{tr("تسجيل الدخول")}</CardTitle>
+          <CardTitle className="text-xl">{tr("تسجيل الدخول")}</CardTitle>
           <CardDescription>{tr("أدخل بريدك الإلكتروني وكلمة المرور للدخول إلى النظام")}</CardDescription>
         </CardHeader>
         <CardContent>

@@ -15,7 +15,7 @@ export const RegistrationFields: React.FC<RegistrationFieldsProps> = ({
   handleInputChange
 }) => {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div className="space-y-2">
         <Label htmlFor="commercial_registration">{tr("رقم السجل التجاري")}</Label>
         <Input
@@ -35,7 +35,7 @@ export const RegistrationFields: React.FC<RegistrationFieldsProps> = ({
           name="establishment_date"
           value={formData?.establishment_date || ''}
           onChange={handleInputChange}
-          placeholder={tr("مثال: ١٤٤٢/٠٧/١٥")}
+          placeholder={tr("مثال: 1442/07/15")}
         />
       </div>
       

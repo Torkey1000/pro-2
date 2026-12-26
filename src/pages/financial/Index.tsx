@@ -4,7 +4,7 @@ import Finance from "@/components/finance/Finance";
 
 export default function FinancialPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={tr("الفواتير والمال")}
         description={tr("فواتير وذمم وبنوك وقوائم من الدفاتر المرحَّلة")}

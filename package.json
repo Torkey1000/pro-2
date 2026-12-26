@@ -27,7 +27,11 @@
     "test:investor": "node --experimental-strip-types scripts/test-investor.mjs",
     "test:tenant": "node --experimental-strip-types scripts/test-tenant.mjs",
     "test:billing": "node --experimental-strip-types scripts/test-billing.mjs",
-    "test:tables": "node scripts/test-table-names.mjs"
+    "test:tables": "node scripts/test-table-names.mjs",
+    "test:numerals": "node scripts/test-latin-numerals.mjs",
+    "test:dashboard": "node --experimental-strip-types scripts/test-dashboard.mjs",
+    "test:documents": "node --experimental-strip-types scripts/test-documents.mjs",
+    "test:employee360": "node --experimental-strip-types scripts/test-employee360.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

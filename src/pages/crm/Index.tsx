@@ -4,7 +4,7 @@ import Crm from "@/components/crm/Crm";
 
 export default function CrmPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={tr("علاقات العملاء CRM")}
         description={tr("فرص بمراحل واحتمالية وقيمة وعروض أسعار وتحويل فاتورة أو مشروع ومتابعات ومهام")}

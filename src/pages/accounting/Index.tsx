@@ -35,7 +35,7 @@ export default function AccountingPage() {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-4">
       <PageHeader title={tr("المحاسبة")} description={tr("الدفاتر المزدوجة وشجرة الحسابات وميزان المراجعة")} />
       <Tabs defaultValue="ledger">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">

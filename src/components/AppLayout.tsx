@@ -97,30 +97,30 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <Link to="/dashboard" className="flex items-center gap-3 px-5 py-5">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+      <Link to="/dashboard" className="flex items-center gap-2.5 px-4 py-4">
+        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
           <Eye className="h-5 w-5" />
         </span>
         <span className="leading-tight">
-          <span className="block font-bold">{tr("عين المتكاملة")}</span>
+          <span className="block text-[15px] font-bold leading-tight">{tr("عين المتكاملة")}</span>
           <span className="block text-xs text-muted-foreground">{tr("نظام إدارة الشركة")}</span>
         </span>
       </Link>
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-4">
+      <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 pb-3">
         {(investorOnly
           ? GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.href === "/investor") }))
               .filter((g) => g.items.length)
           : GROUPS).map((g) => (
           <div key={g.title}>
-            <p className="px-2 pb-2 text-xs font-semibold text-muted-foreground"><Bi ar={g.title} /></p>
+            <p className="px-2 pb-1.5 text-[11px] font-semibold text-muted-foreground"><Bi ar={g.title} /></p>
             <div className="space-y-1">
               {g.items.map((item) => (
                 <NavLink key={item.href} to={item.href}
                   className={({ isActive }) => cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                    "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors",
                     isActive ? "bg-primary text-primary-foreground shadow-sm"
                              : "text-foreground/80 hover:bg-accent hover:text-foreground")}>
-                  <item.icon className="h-5 w-5 shrink-0" />
+                  <item.icon className="h-[18px] w-[18px] shrink-0" />
                   <Bi ar={item.label} />
                 </NavLink>
               ))}
@@ -146,26 +146,26 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen w-full bg-background">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-e bg-card lg:block">{sidebar}</aside>
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-e bg-card lg:block">{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 start-0 w-72 bg-card shadow-xl">{sidebar}</aside>
+          <aside className="absolute inset-y-0 start-0 w-64 bg-card shadow-xl">{sidebar}</aside>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-40 flex h-14 items-center gap-2.5 border-b bg-card/90 px-4 backdrop-blur sm:px-5">
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label={tr("فتح القائمة")}>
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
           <Building2 className="h-5 w-5 text-primary" />
-          <span className="font-semibold"><Bi ar={TITLES[location.pathname] ?? "عين المتكاملة"} /></span>
+          <span className="text-[15px] font-semibold"><Bi ar={TITLES[location.pathname] ?? "عين المتكاملة"} /></span>
           <span className="ms-auto" />
           {!investorOnly && <GlobalSearch />}
           <span className="hidden text-xs text-muted-foreground xl:block" dir="ltr">{userEmail}</span>
         <LanguageToggle />
         </header>
-        <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-6 p-4 sm:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-4 p-4 sm:p-5">{children}</main>
       </div>
     </div>
   );

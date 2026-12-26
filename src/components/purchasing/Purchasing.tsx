@@ -573,14 +573,14 @@ export default function Purchasing() {
     s + remainingAmount(num(i.total), paidBy.get(str(i.id)) ?? 0), 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-3">
-        <Card><CardHeader><CardTitle className="text-sm">{tr("موردون نشطون")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">{fmt(suppliers.filter((s) => s.is_active !== false).length)}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("أوامر بانتظار الاعتماد")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">{fmt(orders.filter((o) => o.status === "pending_approval").length)}</p></CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-sm">{tr("ذمم دائنة للموردين")}</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">{fmt(totalPayable)} {tr("ريال")}</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("موردون نشطون")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">{fmt(suppliers.filter((s) => s.is_active !== false).length)}</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("أوامر بانتظار الاعتماد")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">{fmt(orders.filter((o) => o.status === "pending_approval").length)}</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-[13px] font-medium text-muted-foreground">{tr("ذمم دائنة للموردين")}</CardTitle></CardHeader>
+          <CardContent><p className="text-xl font-bold">{fmt(totalPayable)} {tr("ريال")}</p></CardContent></Card>
       </div>
 
       <Tabs defaultValue="orders">
@@ -592,7 +592,7 @@ export default function Purchasing() {
           <TabsTrigger value="payments">{tr("السداد")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="suppliers" className="space-y-6">
+        <TabsContent value="suppliers" className="space-y-4">
           <Card><CardHeader><CardTitle>{editSupplier ? tr("تعديل مورد") : tr("مورد جديد")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-3">
@@ -641,7 +641,7 @@ export default function Purchasing() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="orders" className="space-y-6">
+        <TabsContent value="orders" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("أمر شراء جديد")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">
@@ -704,7 +704,7 @@ export default function Purchasing() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="receipts" className="space-y-6">
+        <TabsContent value="receipts" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("استلام بضاعة")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-3">
@@ -750,7 +750,7 @@ export default function Purchasing() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="invoices" className="space-y-6">
+        <TabsContent value="invoices" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("فاتورة مورد جديدة")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-4">
@@ -828,7 +828,7 @@ export default function Purchasing() {
             </CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="payments" className="space-y-6">
+        <TabsContent value="payments" className="space-y-4">
           <Card><CardHeader><CardTitle>{tr("سداد فواتير الموردين")}</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm">
               {openInvoices.length === 0 && <p className="text-muted-foreground">{tr("لا فواتير مصدرة بانتظار السداد.")}</p>}

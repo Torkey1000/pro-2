@@ -166,7 +166,7 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
               <PopoverContent className="w-auto p-0" align="start">
                 <Calendar
                   mode="single"
-                  locale={ar}
+                  locale={currentLang() === "ar" ? ar : enGB}
                   selected={projectData.start_date ? new Date(projectData.start_date) : undefined}
                   onSelect={(date) => handleDateSelect("start_date", date)}
                   initialFocus
@@ -194,7 +194,7 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
               <PopoverContent className="w-auto p-0" align="start">
                 <Calendar
                   mode="single"
-                  locale={ar}
+                  locale={currentLang() === "ar" ? ar : enGB}
                   selected={projectData.end_date ? new Date(projectData.end_date) : undefined}
                   onSelect={(date) => handleDateSelect("end_date", date)}
                   initialFocus

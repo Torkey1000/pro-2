@@ -145,7 +145,7 @@ export default function SalaryForm({ employee, onSuccess }: SalaryFormProps) {
           <div className="mt-4">
             <div className="flex justify-between items-center">
               <Label>{tr("إجمالي الراتب")}</Label>
-              <span className="text-xl font-bold">
+              <span className="text-lg font-bold">
                 {calculateTotalSalary().toLocaleString(currentLocale())} {' '}{tr("ريال")}{' '}</span>
             </div>
           </div>
