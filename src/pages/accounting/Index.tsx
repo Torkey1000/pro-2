@@ -8,6 +8,8 @@ import JournalEntryTable from "./components/JournalEntryTable";
 import JournalEntryDialog from "./components/JournalEntryDialog";
 import JournalEntryImportExport from "./components/JournalEntryImportExport";
 import { useJournalEntries } from "./hooks/useJournalEntries";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import Ledger from "@/components/accounting/ledger/Ledger";
 import type { JournalEntry } from "@/types/database";
 
 export default function AccountingPage() {
@@ -32,6 +34,15 @@ export default function AccountingPage() {
 
   return (
     <AppLayout>
+      <Tabs defaultValue="ledger" dir="rtl">
+        <TabsList className="mb-4">
+          <TabsTrigger value="ledger">الدفاتر</TabsTrigger>
+          <TabsTrigger value="legacy">القيود السابقة</TabsTrigger>
+        </TabsList>
+        <TabsContent value="ledger">
+          <Ledger />
+        </TabsContent>
+        <TabsContent value="legacy">
       <Card>
         <CardHeader>
           <CardTitle className="flex justify-between items-center">
@@ -62,6 +73,8 @@ export default function AccountingPage() {
           />
         </CardContent>
       </Card>
+        </TabsContent>
+      </Tabs>
     </AppLayout>
   );
 }

@@ -1,0 +1,427 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  entryTotals,
+  isBalanced,
+  reversalLines,
+  trialBalance,
+  validateEntry,
+  type Account,
+  type JournalEntry,
+  type JournalLine,
+  type JournalLineInput,
+} from "./calc";
+
+const TYPE_LABEL: Record<string, string> = {
+  asset: "أصول", liability: "خصوم", equity: "حقوق ملكية", revenue: "إيرادات", expense: "مصروفات",
+};
+const STATUS_LABEL: Record<string, string> = {
+  draft: "مسودة", posted: "مرحَّل", reversed: "معكوس",
+};
+
+/* الجداول الجديدة ليست في أنواع Supabase المولدة بعد، فنستخدم عميلاً غير مقيد بالأنواع. */
+type LooseClient = {
+  from: (table: string) => {
+    select: (cols: string) => {
+      order: (col: string, opts: { ascending: boolean }) => Promise<{ data: unknown; error: { message: string } | null }>;
+    };
+    insert: (values: Record<string, unknown> | Record<string, unknown>[]) => {
+      select: (cols: string) => {
+        single: () => Promise<{ data: { id: string } | null; error: { message: string } | null }>;
+      };
+    } & Promise<{ error: { message: string } | null }>;
+    update: (values: Record<string, unknown>) => {
+      eq: (col: string, val: string) => Promise<{ error: { message: string } | null }>;
+    };
+  };
+  auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> };
+};
+const db = supabase as unknown as LooseClient;
+const fmt = (n: number) => n.toLocaleString("ar-SA", { maximumFractionDigits: 2 });
+
+interface DraftLine extends JournalLineInput { key: number }
+let lineKey = 0;
+const emptyLine = (): DraftLine => ({ key: ++lineKey, account_id: "", debit: 0, credit: 0, cost_center: "" });
+
+export default function Ledger() {
+  const { toast } = useToast();
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [lines, setLines] = useState<JournalLine[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [tablesMissing, setTablesMissing] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const [entryDate, setEntryDate] = useState(today);
+  const [description, setDescription] = useState("");
+  const [documentRef, setDocumentRef] = useState("");
+  const [draftLines, setDraftLines] = useState<DraftLine[]>([emptyLine(), emptyLine()]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [acc, ent, lin] = await Promise.all([
+      db.from("chart_of_accounts").select("*").order("code", { ascending: true }),
+      db.from("journal_entries_v2").select("*").order("entry_no", { ascending: false }),
+      db.from("journal_lines").select("*").order("created_at", { ascending: true }),
+    ]);
+    if (acc.error || ent.error || lin.error) {
+      setTablesMissing(true);
+    } else {
+      setTablesMissing(false);
+      setAccounts((acc.data as Account[]) ?? []);
+      setEntries((ent.data as JournalEntry[]) ?? []);
+      setLines((lin.data as JournalLine[]) ?? []);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const postable = useMemo(
+    () => accounts.filter((a) => a.is_postable && a.is_active),
+    [accounts],
+  );
+  const totals = entryTotals(draftLines);
+  const balanced = isBalanced(draftLines);
+  const tb = useMemo(() => trialBalance(accounts, entries, lines), [accounts, entries, lines]);
+  const linesOf = useCallback(
+    (entryId: string) => lines.filter((l) => l.entry_id === entryId),
+    [lines],
+  );
+  const accountName = useCallback(
+    (id: string) => {
+      const a = accounts.find((x) => x.id === id);
+      return a ? `${a.code} — ${a.name_ar}` : id;
+    },
+    [accounts],
+  );
+
+  const setLine = (key: number, patch: Partial<DraftLine>) =>
+    setDraftLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+
+  async function createEntry(post: boolean) {
+    const clean: JournalLineInput[] = draftLines.map((l) => ({
+      account_id: l.account_id,
+      debit: Number(l.debit) || 0,
+      credit: Number(l.credit) || 0,
+      cost_center: l.cost_center || null,
+    }));
+    const errors = validateEntry(clean, accounts);
+    if (!description.trim()) errors.unshift("اكتب وصف القيد");
+    if (errors.length) {
+      toast({ title: "لا يمكن حفظ القيد", description: errors[0], variant: "destructive" });
+      return;
+    }
+    setSaving(true);
+    const { data: userData } = await db.auth.getUser();
+    const { data: entry, error } = await db
+      .from("journal_entries_v2")
+      .insert({
+        entry_date: entryDate,
+        description: description.trim(),
+        document_ref: documentRef.trim() || null,
+        status: "draft",
+        created_by: userData.user?.id ?? null,
+      })
+      .select("id")
+      .single();
+    if (error || !entry) {
+      setSaving(false);
+      toast({ title: "فشل إنشاء القيد", description: error?.message, variant: "destructive" });
+      return;
+    }
+    const { error: linesError } = await db
+      .from("journal_lines")
+      .insert(clean.map((l) => ({ ...l, entry_id: entry.id })));
+    if (linesError) {
+      setSaving(false);
+      toast({ title: "فشل حفظ بنود القيد", description: linesError.message, variant: "destructive" });
+      await load();
+      return;
+    }
+    if (post) {
+      const { error: postError } = await db
+        .from("journal_entries_v2")
+        .update({ status: "posted", posted_by: userData.user?.id ?? null })
+        .eq("id", entry.id);
+      if (postError) {
+        toast({ title: "حُفظ مسودة ولم يُرحَّل", description: postError.message, variant: "destructive" });
+      } else {
+        toast({ title: "رُحِّل القيد", description: "القيد المرحَّل مقفل، وتصحيحه بقيد عكسي فقط." });
+      }
+    } else {
+      toast({ title: "حُفظ القيد مسودة" });
+    }
+    setSaving(false);
+    setDescription("");
+    setDocumentRef("");
+    setDraftLines([emptyLine(), emptyLine()]);
+    await load();
+  }
+
+  async function postEntry(entry: JournalEntry) {
+    const errors = validateEntry(linesOf(entry.id), accounts);
+    if (errors.length) {
+      toast({ title: "لا يمكن الترحيل", description: errors[0], variant: "destructive" });
+      return;
+    }
+    const { data: userData } = await db.auth.getUser();
+    const { error } = await db
+      .from("journal_entries_v2")
+      .update({ status: "posted", posted_by: userData.user?.id ?? null })
+      .eq("id", entry.id);
+    if (error) toast({ title: "فشل الترحيل", description: error.message, variant: "destructive" });
+    else toast({ title: `رُحِّل القيد رقم ${entry.entry_no}` });
+    await load();
+  }
+
+  async function reverseEntry(entry: JournalEntry) {
+    const { data: userData } = await db.auth.getUser();
+    const { data: reversal, error } = await db
+      .from("journal_entries_v2")
+      .insert({
+        entry_date: today,
+        description: `قيد عكسي للقيد رقم ${entry.entry_no}: ${entry.description}`,
+        document_ref: entry.document_ref,
+        status: "draft",
+        reversal_of: entry.id,
+        created_by: userData.user?.id ?? null,
+      })
+      .select("id")
+      .single();
+    if (error || !reversal) {
+      toast({ title: "فشل إنشاء القيد العكسي", description: error?.message, variant: "destructive" });
+      return;
+    }
+    const { error: linesError } = await db
+      .from("journal_lines")
+      .insert(reversalLines(linesOf(entry.id)).map((l) => ({ ...l, entry_id: reversal.id })));
+    if (linesError) {
+      toast({ title: "فشل حفظ بنود العكسي", description: linesError.message, variant: "destructive" });
+      await load();
+      return;
+    }
+    const { error: postError } = await db
+      .from("journal_entries_v2")
+      .update({ status: "posted", posted_by: userData.user?.id ?? null })
+      .eq("id", reversal.id);
+    if (postError) {
+      toast({ title: "أُنشئ العكسي مسودة ولم يُرحَّل", description: postError.message, variant: "destructive" });
+      await load();
+      return;
+    }
+    await db
+      .from("journal_entries_v2")
+      .update({ status: "reversed", reversed_by: reversal.id })
+      .eq("id", entry.id);
+    toast({ title: "عُكس القيد", description: "صُفِّر أثره المحاسبي وبقي موثقاً." });
+    await load();
+  }
+
+  if (loading) return <p className="py-8 text-center text-muted-foreground">جارٍ التحميل…</p>;
+
+  if (tablesMissing) {
+    return (
+      <Alert>
+        <AlertTitle>الدفاتر غير مفعّلة بعد</AlertTitle>
+        <AlertDescription>
+          جداول الأساس المحاسبي (شجرة الحسابات والقيود المزدوجة) لم تُطبَّق على قاعدة البيانات بعد.
+          بعد تطبيق الهجرة ستظهر هنا شجرة الحسابات والقيود وميزان المراجعة.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  return (
+    <div dir="rtl" className="space-y-6">
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card><CardHeader><CardTitle className="text-sm">حسابات الشجرة</CardTitle></CardHeader>
+          <CardContent className="text-2xl font-bold">{fmt(accounts.length)}</CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-sm">قيود مرحَّلة</CardTitle></CardHeader>
+          <CardContent className="text-2xl font-bold">
+            {fmt(entries.filter((e) => e.status === "posted").length)}
+          </CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-sm">ميزان المراجعة</CardTitle></CardHeader>
+          <CardContent className="text-2xl font-bold">
+            {tb.balanced ? "متوازن" : "غير متوازن"}
+            <span className="block text-sm font-normal text-muted-foreground">
+              مدين {fmt(tb.totalDebit)} / دائن {fmt(tb.totalCredit)}
+            </span>
+          </CardContent></Card>
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle>قيد محاسبي جديد (مزدوج متوازن)</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="space-y-2">
+              <Label>تاريخ القيد</Label>
+              <Input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>الوصف</Label>
+              <Input value={description} onChange={(e) => setDescription(e.target.value)}
+                placeholder="مثال: إيراد مشروع شبكات — دفعة أولى" />
+            </div>
+            <div className="space-y-2">
+              <Label>مرجع المستند (اختياري)</Label>
+              <Input value={documentRef} onChange={(e) => setDocumentRef(e.target.value)}
+                placeholder="رقم فاتورة / سند" />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {draftLines.map((l) => (
+              <div key={l.key} className="grid items-end gap-2 md:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+                <div className="space-y-1">
+                  <Label>الحساب</Label>
+                  <select className="h-10 w-full rounded-md border bg-background px-2"
+                    value={l.account_id} onChange={(e) => setLine(l.key, { account_id: e.target.value })}>
+                    <option value="">اختر الحساب…</option>
+                    {postable.map((a) => (
+                      <option key={a.id} value={a.id}>{a.code} — {a.name_ar}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label>مدين</Label>
+                  <Input type="number" min="0" step="0.01" value={l.debit || ""}
+                    onChange={(e) => setLine(l.key, { debit: Number(e.target.value) || 0 })} />
+                </div>
+                <div className="space-y-1">
+                  <Label>دائن</Label>
+                  <Input type="number" min="0" step="0.01" value={l.credit || ""}
+                    onChange={(e) => setLine(l.key, { credit: Number(e.target.value) || 0 })} />
+                </div>
+                <div className="space-y-1">
+                  <Label>مركز تكلفة / مشروع</Label>
+                  <Input value={l.cost_center ?? ""}
+                    onChange={(e) => setLine(l.key, { cost_center: e.target.value })}
+                    placeholder="اختياري" />
+                </div>
+                <Button type="button" variant="ghost"
+                  onClick={() => setDraftLines((p) => p.filter((x) => x.key !== l.key))}
+                  disabled={draftLines.length <= 2}>حذف</Button>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline"
+              onClick={() => setDraftLines((p) => [...p, emptyLine()])}>إضافة بند</Button>
+            <span className={balanced ? "font-semibold text-green-600" : "font-semibold text-destructive"}>
+              مدين {fmt(totals.debit)} / دائن {fmt(totals.credit)}
+              {balanced ? " — متوازن" : " — غير متوازن"}
+            </span>
+            <span className="flex-1" />
+            <Button type="button" variant="secondary" disabled={saving || !balanced}
+              onClick={() => void createEntry(false)}>حفظ مسودة</Button>
+            <Button type="button" disabled={saving || !balanced}
+              onClick={() => void createEntry(true)}>حفظ وترحيل</Button>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            لا يُحفظ ولا يُرحَّل قيد غير متوازن. القيد المرحَّل مقفل عن التعديل والحذف، وتصحيحه بقيد عكسي موثق.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>القيود</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          {entries.length === 0 && <p className="text-muted-foreground">لا قيود بعد.</p>}
+          {entries.map((entry) => {
+            const entryLines = linesOf(entry.id);
+            const t = entryTotals(entryLines);
+            return (
+              <div key={entry.id} className="rounded-md border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold">قيد رقم {entry.entry_no}</span>
+                  <Badge variant={entry.status === "posted" ? "default" : "secondary"}>
+                    {STATUS_LABEL[entry.status]}
+                  </Badge>
+                  <span className="text-sm text-muted-foreground">{entry.entry_date}</span>
+                  {entry.document_ref && (
+                    <span className="text-sm text-muted-foreground">مستند: {entry.document_ref}</span>
+                  )}
+                  <span className="flex-1" />
+                  <span className="font-semibold">{fmt(t.debit)} ريال</span>
+                  {entry.status === "draft" && (
+                    <Button size="sm" onClick={() => void postEntry(entry)}>ترحيل</Button>
+                  )}
+                  {entry.status === "posted" && (
+                    <Button size="sm" variant="outline" onClick={() => void reverseEntry(entry)}>
+                      قيد عكسي
+                    </Button>
+                  )}
+                </div>
+                <p className="mt-1">{entry.description}</p>
+                <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+                  {entryLines.map((l) => (
+                    <li key={l.id}>
+                      {accountName(l.account_id)}
+                      {l.cost_center ? ` (${l.cost_center})` : ""} —
+                      {Number(l.debit) > 0 ? ` مدين ${fmt(Number(l.debit))}` : ` دائن ${fmt(Number(l.credit))}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle>ميزان المراجعة (من القيود المرحَّلة)</CardTitle></CardHeader>
+          <CardContent>
+            {tb.rows.length === 0 ? (
+              <p className="text-muted-foreground">لا قيود مرحَّلة بعد.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead><tr className="border-b text-right">
+                  <th className="py-2">الحساب</th><th>مدين</th><th>دائن</th><th>الرصيد</th>
+                </tr></thead>
+                <tbody>
+                  {tb.rows.map((r) => (
+                    <tr key={r.account.id} className="border-b">
+                      <td className="py-2">{r.account.code} — {r.account.name_ar}</td>
+                      <td>{fmt(r.debit)}</td><td>{fmt(r.credit)}</td><td>{fmt(r.balance)}</td>
+                    </tr>
+                  ))}
+                  <tr className="font-bold">
+                    <td className="py-2">المجموع</td>
+                    <td>{fmt(tb.totalDebit)}</td><td>{fmt(tb.totalCredit)}</td>
+                    <td>{tb.balanced ? "متوازن" : "غير متوازن"}</td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>شجرة الحسابات</CardTitle></CardHeader>
+          <CardContent>
+            <ul className="space-y-1 text-sm">
+              {accounts.map((a) => (
+                <li key={a.id} className={a.is_postable ? "" : "font-bold"}>
+                  <span dir="ltr">{a.code}</span> — {a.name_ar}
+                  <span className="text-muted-foreground"> ({TYPE_LABEL[a.account_type]})</span>
+                  {!a.is_active && <Badge variant="secondary" className="mr-2">غير نشط</Badge>}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
