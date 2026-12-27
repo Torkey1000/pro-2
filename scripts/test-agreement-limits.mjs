@@ -205,6 +205,8 @@ for (const needle of [
   "revoke all on public.company_entitlements from public, anon, authenticated",
   "عين المتكاملة", "النظام بالكامل مفتوح لتجربة كل ميزة وخاصية",
   "to_regclass('public.employees')", "information_schema.columns",
+  // بوابة الاستحقاق على company_id uuid فقط وباستثناء لكل جدول
+  "data_type = 'uuid'", "entitlement gate for % skipped",
 ]) assert.ok(sql.includes(needle), needle);
 // لا حذف ولا سياسة مفتوحة ولا إنشاء مستأجر ولا سعر بذرة
 assert.ok(!/create policy \w+_delete/.test(sql));

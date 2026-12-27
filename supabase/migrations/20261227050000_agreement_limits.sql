@@ -151,60 +151,53 @@ alter table public.company_entitlements
   add column if not exists notes text,
   add column if not exists created_at timestamptz default now(),
   add column if not exists updated_at timestamptz default now();
-create unique index if not exists company_entitlements_unique_idx
-  on public.company_entitlements
-  (company_id, module_key, coalesce(feature_key, ''), effective_from);
+do $$ begin
+  create unique index if not exists company_entitlements_unique_idx
+    on public.company_entitlements
+    (company_id, module_key, coalesce(feature_key, ''), effective_from);
+exception when others then
+  raise notice 'company_entitlements_unique_idx skipped: %', sqlerrm;
+end $$;
 create index if not exists company_entitlements_company_idx
   on public.company_entitlements (company_id, module_key, effective_from desc);
 
 -- مفاتيح خارجية فقط إن وُجدت جداولها، وبمنع حذف التاريخ (restrict).
+-- كل إضافة محروسة باستثناء: صف يتيم في جدول سابق لا يُفشل الهجرة.
 do $$
+declare
+  fk record;
 begin
-  if to_regclass('public.companies') is not null
-     and not exists (select 1 from pg_constraint
-                     where conname = 'company_agreements_company_fk') then
-    alter table public.company_agreements
-      add constraint company_agreements_company_fk
-      foreign key (company_id) references public.companies(id)
-      on delete restrict;
-  end if;
-  if to_regclass('public.companies') is not null
-     and not exists (select 1 from pg_constraint
-                     where conname = 'agreement_change_requests_company_fk') then
-    alter table public.agreement_change_requests
-      add constraint agreement_change_requests_company_fk
-      foreign key (company_id) references public.companies(id)
-      on delete restrict;
-  end if;
-  if not exists (select 1 from pg_constraint
-                 where conname = 'agreement_change_requests_agreement_fk') then
-    alter table public.agreement_change_requests
-      add constraint agreement_change_requests_agreement_fk
-      foreign key (agreement_id) references public.company_agreements(id)
-      on delete restrict;
-  end if;
-  if to_regclass('public.companies') is not null
-     and not exists (select 1 from pg_constraint
-                     where conname = 'company_entitlements_company_fk') then
-    alter table public.company_entitlements
-      add constraint company_entitlements_company_fk
-      foreign key (company_id) references public.companies(id)
-      on delete restrict;
-  end if;
-  if not exists (select 1 from pg_constraint
-                 where conname = 'company_entitlements_agreement_fk') then
-    alter table public.company_entitlements
-      add constraint company_entitlements_agreement_fk
-      foreign key (agreement_id) references public.company_agreements(id)
-      on delete restrict;
-  end if;
-  if to_regclass('auth.users') is not null
-     and not exists (select 1 from pg_constraint
-                     where conname = 'company_agreements_approved_by_fk') then
-    alter table public.company_agreements
-      add constraint company_agreements_approved_by_fk
-      foreign key (approved_by) references auth.users(id) on delete set null;
-  end if;
+  for fk in
+    select * from (values
+      ('company_agreements', 'company_agreements_company_fk',
+       'company_id', 'public.companies', 'restrict', true),
+      ('agreement_change_requests', 'agreement_change_requests_company_fk',
+       'company_id', 'public.companies', 'restrict', true),
+      ('agreement_change_requests', 'agreement_change_requests_agreement_fk',
+       'agreement_id', 'public.company_agreements', 'restrict', false),
+      ('company_entitlements', 'company_entitlements_company_fk',
+       'company_id', 'public.companies', 'restrict', true),
+      ('company_entitlements', 'company_entitlements_agreement_fk',
+       'agreement_id', 'public.company_agreements', 'restrict', false),
+      ('company_agreements', 'company_agreements_approved_by_fk',
+       'approved_by', 'auth.users', 'set null', true)
+    ) as f(tbl, conname, col, ref, act, need_ref)
+  loop
+    if fk.need_ref and to_regclass(fk.ref) is null then
+      continue;
+    end if;
+    if exists (select 1 from pg_constraint where conname = fk.conname) then
+      continue;
+    end if;
+    begin
+      execute format(
+        'alter table public.%I add constraint %I foreign key (%I) '
+        || 'references %s(id) on delete %s',
+        fk.tbl, fk.conname, fk.col, fk.ref, fk.act);
+    exception when others then
+      raise notice '% skipped: %', fk.conname, sqlerrm;
+    end;
+  end loop;
 end $$;
 
 create index if not exists company_agreements_company_idx
@@ -526,7 +519,9 @@ begin
        and exists (select 1 from information_schema.columns
                    where table_schema = 'public'
                      and table_name = rec.table_name
-                     and column_name = 'company_id') then
+                     and column_name = 'company_id'
+                     and data_type = 'uuid') then
+      begin
       -- تفعيل RLS فقط إن وُجدت سياسة سماحية أصلاً، حتى لا يُقفل
       -- جدول مفتوح القسم لانعدام سياساته لا لإغلاق قسمه.
       if exists (select 1 from pg_policies
@@ -545,6 +540,10 @@ begin
         || 'with check (public.company_module_enabled(company_id, %L))',
         rec.table_name || '_entitlement_gate', rec.table_name,
         rec.module_key, rec.module_key);
+      exception when others then
+        raise notice 'entitlement gate for % skipped: %',
+          rec.table_name, sqlerrm;
+      end;
     end if;
   end loop;
 end $$;
@@ -676,8 +675,13 @@ begin
         col, '%عين المتكاملة%', col, '%Ain Integrated%');
     end if;
   end loop;
-  execute 'select coalesce(array_agg(id), ''{}'') from public.companies where '
-    || pred into ids;
+  begin
+    execute 'select coalesce(array_agg(id::uuid), ''{}'') from public.companies where '
+      || pred into ids;
+  exception when others then
+    raise notice 'بذرة عين متخطاة: %', sqlerrm;
+    return;
+  end;
   if coalesce(array_length(ids, 1), 0) <> 1 then
     raise notice 'صف شركة عين المتكاملة غير وحيد أو غائب (%); البذرة متخطاة',
       coalesce(array_length(ids, 1), 0);
@@ -703,6 +707,9 @@ begin
         updated_at = now()
     where id = agr_id;
   end if;
+  if exists (select 1 from pg_indexes
+             where schemaname = 'public'
+               and indexname = 'company_entitlements_unique_idx') then
   insert into public.company_entitlements (
     company_id, agreement_id, module_key, feature_key, enabled,
     effective_from, notes)
@@ -718,6 +725,24 @@ begin
                effective_from)
   do update set enabled = true, agreement_id = excluded.agreement_id,
                 notes = excluded.notes, updated_at = now();
+  else
+    -- بلا الفهرس الفريد: إدراج الناقص فقط دون on conflict.
+    insert into public.company_entitlements (
+      company_id, agreement_id, module_key, feature_key, enabled,
+      effective_from, notes)
+    select ain_id, agr_id, m, null, true, current_date,
+           'استحقاق كامل داخلي لشركة عين'
+    from unnest(array[
+      'dashboard', 'assistant', 'accounting', 'financial_reports',
+      'zakat_tax', 'fixed_assets', 'period_closing', 'partners', 'clients',
+      'crm', 'projects', 'inventory', 'purchasing', 'salon', 'hr', 'payroll',
+      'attendance', 'documents', 'investor_portal', 'billing', 'governance',
+      'settings']) as m
+    where not exists (select 1 from public.company_entitlements e
+                      where e.company_id = ain_id and e.module_key = m
+                        and e.feature_key is null
+                        and e.effective_from = current_date);
+  end if;
 end $$;
 
 -- RLS عضوية صارمة بلا حذف وبلا company_id فارغ؛ إن غابت دوال
@@ -823,7 +848,9 @@ create table if not exists public.branches (
 alter table public.branches enable row level security;
 do $$
 begin
-  if not exists (select 1 from pg_policies where schemaname = 'public'
+  if to_regprocedure('public.is_company_member(uuid)') is null then
+    raise notice 'branches policy skipped: is_company_member missing';
+  elsif not exists (select 1 from pg_policies where schemaname = 'public'
       and tablename = 'branches' and policyname = 'branches_member_all') then
     execute $p$
       create policy branches_member_all on public.branches

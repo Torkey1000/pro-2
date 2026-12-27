@@ -38,7 +38,9 @@ begin
   if exists (select 1 from information_schema.columns
              where table_schema = 'public' and table_name = 'products'
                and column_name = 'name') then
-    -- المرجع name_ar؛ وإن غاب عُبئ من name القديم أولاً.
+    -- المرجع name_ar؛ يُنشأ إن غاب حتى لا تفشل المزامنة، وإن غاب
+    -- محتواه عُبئ من name القديم أولاً.
+    execute 'alter table public.products add column if not exists name_ar text';
     execute 'update public.products set name_ar = name
              where name_ar is null and name is not null';
     execute 'update public.products set name = name_ar
@@ -70,21 +72,24 @@ begin
   if exists (select 1 from information_schema.columns
              where table_schema = 'public' and table_name = 'stock_movements'
                and column_name = 'movement_type') then
-    execute 'update public.stock_movements set kind = movement_type
+    execute 'alter table public.stock_movements add column if not exists kind text';
+    -- ::text في المقارنة والإسناد: movement_type أو kind قد يكون enum
+    -- لا يحتوي كل القيم، والمقارنة الحرفية المباشرة تفشل 22P02.
+    execute 'update public.stock_movements set kind = movement_type::text
              where kind is null
-               and movement_type in (''in'',''out'',''transfer_out'',''transfer_in'',''adjustment'')';
-    execute 'update public.stock_movements set movement_type = kind
-             where kind is not null and movement_type is distinct from kind';
+               and movement_type::text in (''in'',''out'',''transfer_out'',''transfer_in'',''adjustment'')';
+    execute 'update public.stock_movements set movement_type = kind::text
+             where kind is not null and movement_type::text is distinct from kind::text';
     execute 'alter table public.stock_movements alter column movement_type drop not null';
     execute $fn$
       create or replace function public.stock_movements_sync_type()
       returns trigger language plpgsql as $body$
       begin
         if new.kind is null and new.movement_type is not null then
-          new.kind := new.movement_type;
+          new.kind := new.movement_type::text;
         end if;
         if new.kind is not null then
-          new.movement_type := new.kind;
+          new.movement_type := new.kind::text;
         end if;
         return new;
       end $body$
@@ -99,7 +104,9 @@ end $$;
 -- ===== 4) ربط أمر الشراء بطلب الشراء المحوَّل منه =====
 do $$
 begin
-  if exists (select 1 from information_schema.tables
+  if to_regclass('public.purchase_orders') is null then
+    raise notice 'purchase_orders missing: purchase_request_id skipped';
+  elsif exists (select 1 from information_schema.tables
              where table_schema = 'public' and table_name = 'purchase_requests') then
     alter table public.purchase_orders
       add column if not exists purchase_request_id uuid
@@ -136,66 +143,150 @@ exception when others then
 end $$;
 
 -- ===== 2) توحيد حالة أمر الشراء بين الواجهة والقيد =====
--- تطبيع القيم القديمة المعروفة إلى القيم الموحدة السبع.
-update public.purchase_orders set status = case status
-    when 'pending' then 'pending_approval'
-    when 'submitted' then 'pending_approval'
-    when 'sent' then 'pending_approval'
-    when 'awaiting_approval' then 'pending_approval'
-    when 'partial' then 'partially_received'
-    when 'partially' then 'partially_received'
-    when 'completed' then 'received'
-    when 'closed' then 'received'
-    when 'fulfilled' then 'received'
-    when 'canceled' then 'cancelled'
-    when 'void' then 'cancelled'
-    else status
-  end
-where status in ('pending','submitted','sent','awaiting_approval',
-  'partial','partially','completed','closed','fulfilled','canceled','void');
-
--- إسقاط قيد الحالة القديم (أياً كانت قيمه) وإعادة إنشائه موحداً؛ إن بقيت
--- قيم مجهولة في صفوف قائمة يُوسَّع القيد ليشملها بدل حذفها أو إفشال الكل.
+-- واعية بالنوع: status الحي نصي بقيد check، لكن إن كان enum في بيئة
+-- أخرى فالمقارنة الحرفية بقيم لا يحتويها تفشل 22P02؛ عندها تُضاف
+-- القيم الموحدة إلى الـenum ويُطبَّع بـ status::text ولا قيد check.
 do $$
 declare
   extra text;
+  col_type text;
+  col_udt text;
+  col_udt_schema text;
+  v text;
 begin
+  if to_regclass('public.purchase_orders') is null then
+    raise notice 'purchase_orders missing: status unification skipped';
+    return;
+  end if;
+  select data_type, udt_name, udt_schema
+    into col_type, col_udt, col_udt_schema
+    from information_schema.columns
+   where table_schema = 'public' and table_name = 'purchase_orders'
+     and column_name = 'status';
+  if not found then
+    raise notice 'purchase_orders.status missing: status unification skipped';
+    return;
+  end if;
+  if col_type = 'USER-DEFINED' then
+    foreach v in array array['draft','pending_approval','approved',
+      'rejected','partially_received','received','cancelled']
+    loop
+      if not exists (select 1 from pg_enum e
+                     join pg_type ty on ty.oid = e.enumtypid
+                     join pg_namespace n on n.oid = ty.typnamespace
+                     where n.nspname = col_udt_schema
+                       and ty.typname = col_udt
+                       and e.enumlabel = v) then
+        begin
+          execute format('alter type %I.%I add value %L',
+                         col_udt_schema, col_udt, v);
+        exception when others then
+          raise notice 'purchase_orders status enum value % skipped: %', v, sqlerrm;
+        end;
+      end if;
+    end loop;
+    -- قيم قديمة ليست في الـenum لا يمكن أن توجد في صفوفه أصلاً،
+    -- فالتطبيع هنا يغطي ما هو موجود فعلاً فقط وبأمان ::text.
+    execute format(
+      'update public.purchase_orders set status = (case status::text '
+      || 'when ''pending'' then ''pending_approval'' '
+      || 'when ''submitted'' then ''pending_approval'' '
+      || 'when ''sent'' then ''pending_approval'' '
+      || 'when ''awaiting_approval'' then ''pending_approval'' '
+      || 'when ''partial'' then ''partially_received'' '
+      || 'when ''partially'' then ''partially_received'' '
+      || 'when ''completed'' then ''received'' '
+      || 'when ''closed'' then ''received'' '
+      || 'when ''fulfilled'' then ''received'' '
+      || 'when ''canceled'' then ''cancelled'' '
+      || 'when ''void'' then ''cancelled'' '
+      || 'else status::text end)::%I.%I '
+      || 'where status::text in (''pending'',''submitted'',''sent'','
+      || '''awaiting_approval'',''partial'',''partially'',''completed'','
+      || '''closed'',''fulfilled'',''canceled'',''void'')',
+      col_udt_schema, col_udt);
+    raise notice 'purchase_orders.status is enum %.%: values ensured, no check constraint',
+      col_udt_schema, col_udt;
+    return;
+  end if;
+  -- تطبيع القيم القديمة المعروفة إلى القيم الموحدة السبع.
+  update public.purchase_orders set status = case status::text
+      when 'pending' then 'pending_approval'
+      when 'submitted' then 'pending_approval'
+      when 'sent' then 'pending_approval'
+      when 'awaiting_approval' then 'pending_approval'
+      when 'partial' then 'partially_received'
+      when 'partially' then 'partially_received'
+      when 'completed' then 'received'
+      when 'closed' then 'received'
+      when 'fulfilled' then 'received'
+      when 'canceled' then 'cancelled'
+      when 'void' then 'cancelled'
+      else status::text
+    end
+  where status::text in ('pending','submitted','sent','awaiting_approval',
+    'partial','partially','completed','closed','fulfilled','canceled','void');
+  -- إسقاط قيد الحالة القديم (أياً كانت قيمه) وإعادة إنشائه موحداً؛ إن
+  -- بقيت قيم مجهولة في صفوف قائمة يُوسَّع القيد ليشملها بدل حذفها.
   alter table public.purchase_orders
     drop constraint if exists purchase_orders_status_check;
-  select string_agg(quote_literal(status), ',') into extra
-  from (select distinct status from public.purchase_orders
+  select string_agg(quote_literal(status::text), ',') into extra
+  from (select distinct status::text as status from public.purchase_orders
         where status is not null
-          and status not in ('draft','pending_approval','approved','rejected',
+          and status::text not in ('draft','pending_approval','approved','rejected',
             'partially_received','received','cancelled')) s;
   if extra is null then
     alter table public.purchase_orders add constraint purchase_orders_status_check
-      check (status in ('draft','pending_approval','approved','rejected',
+      check (status::text in ('draft','pending_approval','approved','rejected',
         'partially_received','received','cancelled'));
   else
     raise notice 'purchase_orders: قيم حالة قديمة مجهولة أُبقيت في القيد: %', extra;
     execute 'alter table public.purchase_orders add constraint purchase_orders_status_check '
-      || 'check (status in (''draft'',''pending_approval'',''approved'',''rejected'','
+      || 'check (status::text in (''draft'',''pending_approval'',''approved'',''rejected'','
       || '''partially_received'',''received'',''cancelled'',' || extra || '))';
   end if;
 end $$;
 
 -- ===== 3) نسبة company_id للصفوف اليتيمة (سبب اختفاء الملخص) =====
 -- أولاً من الجداول المرتبطة، بلا أي تخمين.
-update public.stock_movements m set company_id = p.company_id
-from public.products p
-where m.product_id = p.id and m.company_id is null and p.company_id is not null;
-update public.stock_movements m set company_id = w.company_id
-from public.warehouses w
-where m.warehouse_id = w.id and m.company_id is null and w.company_id is not null;
-update public.purchase_order_lines l set company_id = po.company_id
-from public.purchase_orders po
-where l.purchase_order_id = po.id and l.company_id is null and po.company_id is not null;
-update public.goods_receipts g set company_id = po.company_id
-from public.purchase_orders po
-where g.purchase_order_id = po.id and g.company_id is null and po.company_id is not null;
-update public.goods_receipt_lines l set company_id = g.company_id
-from public.goods_receipts g
-where l.goods_receipt_id = g.id and l.company_id is null and g.company_id is not null;
+do $$
+begin
+  if to_regclass('public.stock_movements') is not null
+     and to_regclass('public.products') is not null then
+    execute 'update public.stock_movements m set company_id = p.company_id
+             from public.products p
+             where m.product_id = p.id and m.company_id is null
+               and p.company_id is not null';
+  end if;
+  if to_regclass('public.stock_movements') is not null
+     and to_regclass('public.warehouses') is not null then
+    execute 'update public.stock_movements m set company_id = w.company_id
+             from public.warehouses w
+             where m.warehouse_id = w.id and m.company_id is null
+               and w.company_id is not null';
+  end if;
+  if to_regclass('public.purchase_order_lines') is not null
+     and to_regclass('public.purchase_orders') is not null then
+    execute 'update public.purchase_order_lines l set company_id = po.company_id
+             from public.purchase_orders po
+             where l.purchase_order_id = po.id and l.company_id is null
+               and po.company_id is not null';
+  end if;
+  if to_regclass('public.goods_receipts') is not null
+     and to_regclass('public.purchase_orders') is not null then
+    execute 'update public.goods_receipts g set company_id = po.company_id
+             from public.purchase_orders po
+             where g.purchase_order_id = po.id and g.company_id is null
+               and po.company_id is not null';
+  end if;
+  if to_regclass('public.goods_receipt_lines') is not null
+     and to_regclass('public.goods_receipts') is not null then
+    execute 'update public.goods_receipt_lines l set company_id = g.company_id
+             from public.goods_receipts g
+             where l.goods_receipt_id = g.id and l.company_id is null
+               and g.company_id is not null';
+  end if;
+end $$;
 do $$
 begin
   if exists (select 1 from information_schema.tables
@@ -216,16 +307,27 @@ declare
   single_company uuid;
   t text;
 begin
+  if to_regclass('public.users_companies') is null then
+    raise notice 'company_id backfill skipped: users_companies missing';
+    return;
+  end if;
   select count(distinct company_id) into member_companies
-  from public.users_companies where status = 'active';
+  from public.users_companies where status::text = 'active';
   if member_companies = 1 then
     select distinct company_id into single_company
-    from public.users_companies where status = 'active';
+    from public.users_companies where status::text = 'active';
     foreach t in array array['warehouses','products','stock_movements','suppliers',
       'purchase_orders','purchase_order_lines','goods_receipts','goods_receipt_lines']
     loop
-      execute format('update public.%I set company_id = $1 where company_id is null', t)
-        using single_company;
+      if to_regclass('public.' || t) is not null
+         and exists (select 1 from information_schema.columns
+                     where table_schema = 'public' and table_name = t
+                       and column_name = 'company_id') then
+        execute format('update public.%I set company_id = $1 where company_id is null', t)
+          using single_company;
+      else
+        raise notice 'company_id backfill: % missing or without company_id, skipped', t;
+      end if;
     end loop;
   else
     raise notice 'company_id backfill skipped: % شركات عضوة نشطة', member_companies;

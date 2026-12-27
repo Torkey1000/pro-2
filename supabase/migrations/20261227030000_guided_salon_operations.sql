@@ -54,8 +54,11 @@ grant execute on function public.my_primary_company_id() to authenticated;
 
 -- ===== توسيع أدوار العضوية: كاشير/حلاق/مدير فرع =====
 -- جدول الأدوار الفعلي في هذا المشروع هو users_companies (مرحلة 11
--- و20261227010000) ولا يوجد user_roles في الهجرات؛ يُوسَّع الأول،
--- ويُتحقق من الثاني دفاعياً إن ظهر لاحقاً. لا يُسقط قيد قائم إلا بعد
+-- و20261227010000)، ويوجد حياً user_roles وعموده role من نوع enum
+-- app_role لا يحتوي member (فشل التطبيق الأول 22P02 عند مقارنته
+-- حرفياً)؛ الكتلة واعية بالنوع: عدّ بـ role::text، وتوسيع قيم
+-- الـenum نفسه لعمود enum، وقيد check لعمود نصي فقط. لا يُسقط قيد
+-- قائم إلا بعد
 -- التأكد أن لا صفوف حالية خارج القائمة الموسعة، وإلا تُرك كما هو
 -- بملاحظة بدل إفشال الهجرة أو تضييق أدوار قائمة.
 do $$
@@ -63,8 +66,15 @@ declare
   allowed constant text :=
     '''owner'',''admin'',''member'',''hr'',''accountant'',''project_manager'','
     || '''employee'',''viewer'',''cashier'',''barber'',''branch_manager''';
+  allowed_values constant text[] := array['owner','admin','member','hr',
+    'accountant','project_manager','employee','viewer','cashier','barber',
+    'branch_manager'];
   t text;
+  v text;
   outside_count bigint;
+  col_type text;
+  col_udt text;
+  col_udt_schema text;
 begin
   foreach t in array array['users_companies', 'user_roles']
   loop
@@ -72,13 +82,19 @@ begin
       raise notice 'role expansion: table % does not exist, skipped', t;
       continue;
     end if;
-    if not exists (select 1 from information_schema.columns
-                   where table_schema = 'public' and table_name = t
-                     and column_name = 'role') then
+    select data_type, udt_name, udt_schema
+      into col_type, col_udt, col_udt_schema
+      from information_schema.columns
+     where table_schema = 'public' and table_name = t
+       and column_name = 'role';
+    if not found then
       raise notice 'role expansion: %.role column missing, skipped', t;
       continue;
     end if;
-    execute format('select count(*) from public.%I where role is not null and role not in (%s)',
+    -- role::text دائماً: عمود enum (مثل user_roles.role من نوع app_role
+    -- الذي لا يحتوي member) يفشل بمقارنة حرفية مباشرة 22P02، بينما
+    -- التحويل لنص يجعل العدّ آمناً أياً كان نوع العمود.
+    execute format('select count(*) from public.%I where role is not null and role::text not in (%s)',
                    t, allowed)
       into outside_count;
     if outside_count > 0 then
@@ -86,9 +102,37 @@ begin
         t, outside_count;
       continue;
     end if;
+    if col_type = 'USER-DEFINED' then
+      -- عمود enum: الـenum نفسه هو القيد، فلا قيد check فوقه. تُضاف
+      -- القيم الموسعة الناقصة إلى النوع حتى تقبل الأدوار الجديدة
+      -- (cashier/barber/branch_manager وغيرها) إدراجاً فعلياً. إضافة
+      -- قيمة enum لا تُستعمل في نفس المعاملة هنا، وكل إضافة محروسة
+      -- باستثناء حتى لا تُفشل الهجرة إن رفضتها بيئة أقدم؛ عندها يبقى
+      -- العمود على قيمه الحالية وتُنشأ جداول الصالون بعد هذه الكتلة.
+      foreach v in array allowed_values
+      loop
+        if not exists (select 1 from pg_enum e
+                       join pg_type ty on ty.oid = e.enumtypid
+                       join pg_namespace n on n.oid = ty.typnamespace
+                       where n.nspname = col_udt_schema
+                         and ty.typname = col_udt
+                         and e.enumlabel = v) then
+          begin
+            execute format('alter type %I.%I add value %L',
+                           col_udt_schema, col_udt, v);
+          exception when others then
+            raise notice 'role expansion: adding enum value % to %.% skipped: %',
+              v, col_udt_schema, col_udt, sqlerrm;
+          end;
+        end if;
+      end loop;
+      raise notice 'role expansion: %.role is enum %.%, values ensured, no check constraint added',
+        t, col_udt_schema, col_udt;
+      continue;
+    end if;
     begin
       execute format('alter table public.%I drop constraint if exists %I', t, t || '_role_check');
-      execute format('alter table public.%I add constraint %I check (role in (%s))',
+      execute format('alter table public.%I add constraint %I check (role::text in (%s))',
                      t, t || '_role_check', allowed);
     exception when others then
       raise notice 'role expansion for % skipped: %', t, sqlerrm;

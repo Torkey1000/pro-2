@@ -133,7 +133,14 @@ assert.ok(/add column if not exists purchase_request_id/.test(fixCode), "عمو�
 assert.ok(fixCode.includes("purchase_orders_request_uidx"), "فهرس فريد يمنع تحويلاً مكرراً");
 // 3) نسبة company_id: من المرتبط ثم شركة عضوة واحدة فقط
 assert.ok(fixCode.includes("count(distinct company_id)"), "شرط الشركة العضوة الواحدة");
-assert.ok(fixCode.includes("status = 'active'"), "عضوية نشطة فقط في النسبة");
+assert.ok(fixCode.includes("status::text = 'active'"), "عضوية نشطة فقط في النسبة");
+// انحدار enum: حالة أمر الشراء وحركة المخزون بمقارنات ::text وكتلة
+// واعية بالنوع، حتى لا يتكرر فشل 22P02 إن كان العمود enum.
+assert.ok(fixCode.includes("case status::text"), "تطبيع حالة بـ status::text");
+assert.ok(fixCode.includes("col_type = 'USER-DEFINED'"), "حالة أمر شراء واعية بنوع enum");
+assert.ok(fixCode.includes("movement_type::text in"), "حركة مخزون بمقارنة ::text");
+assert.ok(!/where status in \('pending'/.test(fixCode),
+  "لا مقارنة حرفية مباشرة مع عمود status");
 
 // الواجهات: name=name_ar، يوم الرياض، تدقيق، تحويل مرتبط، لا نجاح وهمي
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");

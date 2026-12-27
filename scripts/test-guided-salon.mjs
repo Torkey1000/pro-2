@@ -79,6 +79,13 @@ for (const t of ["guided_operation_runs", "salon_day_sessions", "salon_bookings"
 assert.ok(mig.includes("is_company_member(company_id)"));
 assert.ok(!/create policy[^;]*for delete/i.test(mig));
 for (const r of ["cashier", "barber", "branch_manager"]) assert.ok(mig.includes(r), r);
+// انحدار فشل 22P02 حياً: user_roles.role enum app_role بلا member؛
+// العدّ بـ role::text وتوسيع قيم الـenum، لا مقارنة حرفية مباشرة.
+assert.ok(mig.includes("role::text not in"), "عدّ الأدوار بـ role::text");
+assert.ok(mig.includes("col_type = 'USER-DEFINED'"), "كتلة أدوار واعية بنوع enum");
+assert.ok(mig.includes("add value"), "توسيع قيم enum بالأدوار الجديدة");
+assert.ok(!/where role is not null and role not in/.test(mig),
+  "لا مقارنة حرفية مباشرة مع عمود role enum");
 
 // واجهة: مسار وتنقل ومحاكاة موسومة وPIN، بلا أرقام عربية مشرقية في النصوص
 const ui = fs.readFileSync("src/components/salon/SalonOperations.tsx", "utf8")
