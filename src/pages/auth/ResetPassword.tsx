@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { submitNewPassword, withTimeout } from "@/lib/resetPasswordSubmit";
 
 type PageState = "checking" | "ready" | "invalid" | "done";
 
@@ -36,6 +37,9 @@ export default function ResetPasswordPage() {
   const [detail, setDetail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const consumedRef = useRef(false);
+  // جلسة قائمة من verify/الرابط: عند الإرسال updateUser مباشرة بلا انتظار جلسة
+  const sessionRef = useRef<unknown | null>(null);
+  const timerRef = useRef<number | null>(null);
 
   // جلسة الاستعادة تأتي في الرابط. لا نعتمد على اكتشاف العميل التلقائي
   // وحده: قد يستهلك الـhash ويفشل التحقق الشبكي، أو يصل الرابط بشكل
@@ -50,7 +54,9 @@ export default function ResetPasswordPage() {
       setDetail(message);
       setState((c) => (c === "ready" || c === "done" ? c : "invalid"));
     };
-    const ready = () => {
+    const ready = (session?: unknown | null) => {
+      if (session) sessionRef.current = session;
+      if (timerRef.current) { window.clearTimeout(timerRef.current); timerRef.current = null; }
       if (mounted) setState((c) => (c === "done" ? c : "ready"));
     };
 
@@ -60,7 +66,7 @@ export default function ResetPasswordPage() {
     }
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) ready();
+      if (session) ready(session);
     });
 
     // مهلة سخية لشبكة جوال بطيئة؛ لا حكم «منتهٍ» بعد 3 ثوانٍ
@@ -73,12 +79,13 @@ export default function ResetPasswordPage() {
         });
       }
     }, 15000);
+    timerRef.current = timer;
 
     (async () => {
       // getSession تنتظر تهيئة العميل واكتشافه التلقائي للرابط
-      const { data } = await supabase.auth.getSession();
+      const { data } = await withTimeout(supabase.auth.getSession(), 5000, "getSession").catch(() => ({ data: { session: null } }));
       if (!mounted) return;
-      if (data.session) { ready(); return; }
+      if (data.session) { ready(data.session); return; }
       if (consumedRef.current) return;
       consumedRef.current = true;
 
@@ -88,20 +95,20 @@ export default function ResetPasswordPage() {
           access_token: link.accessToken,
           refresh_token: link.refreshToken,
         });
-        if (s.session) ready();
+        if (s.session) ready(s.session);
         else fail(e?.message ?? "setSession returned no session");
       } else if (link.tokenHash && link.type) {
         const { data: s, error: e } = await supabase.auth.verifyOtp({
           token_hash: link.tokenHash,
           type: link.type,
         });
-        if (s.session) ready();
+        if (s.session) ready(s.session);
         else fail(e?.message ?? "verifyOtp returned no session");
       } else if (link.code) {
         // PKCE: ينجح فقط من المتصفح الذي بدأ الطلب (code_verifier عنده).
         // رابط أُرسل من لوحة Supabase لا يملكه، فيظهر الخطأ الحقيقي.
         const { data: s, error: e } = await supabase.auth.exchangeCodeForSession(link.code);
-        if (s.session) ready();
+        if (s.session) ready(s.session);
         else fail(e?.message ?? "exchangeCodeForSession returned no session");
       }
       // بلا بيانات رابط وبلا جلسة: المهلة أعلاه تحسم بعد 15 ثانية
@@ -129,15 +136,17 @@ export default function ResetPasswordPage() {
 
     setSubmitting(true);
     try {
-      const { error: updateError } = await supabase.auth.updateUser({ password });
-      if (updateError) {
-        setError(arabicErrorMessage(updateError.message));
-        return;
-      }
+      // الجلسة قائمة من verify: updateUser مباشرة، لا انتظار جلسة استعادة
+      await submitNewPassword(supabase.auth, password, {
+        hasKnownSession: Boolean(sessionRef.current),
+      });
       setState("done");
       window.setTimeout(() => navigate("/dashboard", { replace: true }), 2000);
-    } catch {
-      setError(tr("تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى."));
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      console.error("[reset-password] submit", message);
+      setDetail(message);
+      setError(arabicErrorMessage(message));
     } finally {
       setSubmitting(false);
     }
@@ -209,9 +218,10 @@ export default function ResetPasswordPage() {
                 />
               </div>
               {error && (
-                <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                  {error}
-                </p>
+                <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  <p>{error}</p>
+                  {detail && <p dir="ltr" className="mt-1 break-words text-xs opacity-80">{detail}</p>}
+                </div>
               )}
               <Button type="submit" className="w-full" disabled={submitting}>
                 {submitting ? tr("جارٍ تعيين كلمة المرور…") : tr("تعيين كلمة المرور")}

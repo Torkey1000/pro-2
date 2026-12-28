@@ -12,6 +12,35 @@ const SUPABASE_PUBLISHABLE_KEY =
 // implicit صراحة: روابط لوحة Supabase (دعوة/استعادة) تأتي ببيانات الجلسة
 // في الـhash، وPKCE يحتاج code_verifier في متصفح من بدأ الطلب فلا يعمل
 // مع روابط أرسلها مسؤول من اللوحة إلى جوال العميل.
+// قفل مصادقة بمهلة: updateUser في auth-js يطلب القفل بلا مهلة (-1)،
+// فإذا أمسكه تبويب آخر (تبويبات كثيرة على الجوال) علّق تعيين كلمة المرور
+// للأبد بلا طلب PUT. هنا ننتظر القفل 3 ثوانٍ كحد أقصى ثم ننفذ بدونه
+// بدل التعليق الصامت.
+async function boundedAuthLock<R>(
+  name: string,
+  acquireTimeout: number,
+  fn: () => Promise<R>,
+): Promise<R> {
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  if (!locks) return fn();
+  if (acquireTimeout === 0) {
+    return locks.request(name, { mode: "exclusive", ifAvailable: true }, async (lock) => {
+      if (!lock) throw new Error(`Acquiring lock "${name}" immediately failed`);
+      return fn();
+    });
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    return await locks.request(name, { mode: "exclusive", signal: controller.signal }, async () => fn());
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") return fn();
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { flowType: "implicit", detectSessionInUrl: true },
+  auth: { flowType: "implicit", detectSessionInUrl: true, lock: boundedAuthLock },
 });

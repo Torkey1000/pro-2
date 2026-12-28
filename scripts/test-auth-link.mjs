@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { authLinkType, authLinkDestination, parseAuthLink, isAuthLink } from "../src/lib/authLink.ts";
+import { submitNewPassword } from "../src/lib/resetPasswordSubmit.ts";
 let pass = 0, fail = 0;
 const ok = (name, cond) => { cond ? pass++ : fail++; console.log(`${cond ? "✓" : "✗"} ${name}`); };
 
@@ -43,6 +44,33 @@ ok("لا حكم منتهٍ بعد 3 ثوانٍ", !reset.includes("}, 3000)") && 
 ok("تبادل PKCE مرة واحدة ولا يطغى على ready", reset.includes("consumedRef") && reset.includes('c === "ready"'));
 const client = readFileSync("src/integrations/supabase/client.ts", "utf8");
 ok("العميل implicit لروابط اللوحة", client.includes('flowType: "implicit"') && client.includes("detectSessionInUrl: true"));
+
+// محاكاة جلسة قائمة من verify: updateUser مباشرة بلا getSession
+let updateCalls = 0;
+await submitNewPassword({
+  getSession: async () => { throw new Error("getSession must not be called"); },
+  updateUser: async ({ password }) => { updateCalls++; return { error: password.length >= 6 ? null : { message: "weak" } }; },
+}, "abc123", { hasKnownSession: true });
+ok("جلسة قائمة: updateUser مباشرة بلا انتظار جلسة", updateCalls === 1);
+let timeoutMsg = "";
+try {
+  await submitNewPassword({
+    getSession: async () => ({ data: { session: {} }, error: null }),
+    updateUser: () => new Promise(() => {}),
+  }, "abc123", { hasKnownSession: true, updateTimeoutMs: 50 });
+} catch (e) { timeoutMsg = e.message; }
+ok("تعليق updateUser: مهلة وخطأ حقيقي لا صمت", timeoutMsg.includes("updateUser timeout"));
+let noSessionMsg = "";
+try {
+  await submitNewPassword({
+    getSession: async () => ({ data: { session: null }, error: null }),
+    updateUser: async () => ({ error: null }),
+  }, "abc123", { hasKnownSession: false });
+} catch (e) { noSessionMsg = e.message; }
+ok("بلا جلسة: خطأ صريح", noSessionMsg.includes("no recovery session"));
+ok("قفل المصادقة بمهلة لا تعليق أبدي", client.includes("boundedAuthLock") && client.includes("controller.abort()"));
+ok("الإرسال يستخدم submitNewPassword بجلسة معروفة", reset.includes("submitNewPassword(supabase.auth") && reset.includes("hasKnownSession"));
+ok("مؤقت الانتهاء يُلغى عند الجاهزية", reset.includes("timerRef") && reset.includes("clearTimeout(timerRef.current)"));
 
 console.log(`\n${pass}/${pass + fail} ناجح`);
 process.exit(fail ? 1 : 0);
