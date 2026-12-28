@@ -10,6 +10,8 @@ import { useLanguage } from "@/i18n";
 import { db, findAccount, insertJournal, num, str } from "@/lib/ops";
 import type { Account } from "@/components/accounting/ledger/calc";
 import { logAudit } from "@/lib/audit";
+import { nextSequentialNumber } from "@/components/finance/invoiceCompliance";
+import { zatcaQrBase64 } from "@/components/finance/calc";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import GuidedOperation, { type GuidedResult } from "@/components/guided/GuidedOperation";
 import {
@@ -108,7 +110,10 @@ export default function SalonOperations() {
       } else if (op.key === "invoice_pay") {
         // عملية حقيقية: فاتورة مصدرة + دفع + قيد مرحّل متوازن.
         const total = num(v.total); const vat = vatFromInclusive(total);
-        const number = `INV-${Date.now().toString().slice(-8)}`;
+        const invRes = await db.from("invoices").select("number,company_id");
+        const number = nextSequentialNumber("INV", new Date().getFullYear(),
+          ((invRes.data ?? []) as Record<string, unknown>[])
+            .filter((i) => !i.company_id || i.company_id === companyId).map((i) => str(i.number)));
         const accRes = await db.from("chart_of_accounts").select("*");
         const accounts = ((accRes.data ?? []) as unknown as (Account & { company_id?: string })[])
           .filter((a) => !a.company_id || a.company_id === companyId);
@@ -121,7 +126,7 @@ export default function SalonOperations() {
             "Not executed: chart of accounts not ready. Apply the chart seed migration or check Accounting."));
         } else {
           const res = await db.from("invoices").insert({
-            company_id: companyId, kind: "sales", number,
+            company_id: companyId, kind: "sales", number, document_type: "simplified",
             partner_name: v.client_name || "عميل صالون",
             issue_date: new Date().toISOString().slice(0, 10), status: "issued",
             subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total,
@@ -149,7 +154,13 @@ export default function SalonOperations() {
               ...(vat.vat > 0 ? [{ account_id: vatAcc, debit: 0, credit: vat.vat }] : []),
             ];
             const journal = await insertJournal(`فاتورة صالون ${number}`, today, number, lines);
-            if (journal.id) await db.from("invoices").update({ journal_entry_id: journal.id }).eq("id", invId);
+            const comp = await fetchCurrentCompany();
+            const issueTime = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Riyadh", hour12: false });
+            const qr = zatcaQrBase64({ number, issue_date: today, issue_time: issueTime,
+              seller: { name: str(comp?.name) || "المنشأة", vat_number: str(comp?.vat_number) || str(comp?.tax_number) },
+              buyer: { name: v.client_name || "عميل صالون", vat_number: "" }, lines: [],
+              totals: { subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total } });
+            await db.from("invoices").update({ journal_entry_id: journal.id, zatca_qr: qr, issue_time: issueTime }).eq("id", invId);
             outcome.push(journal.error
               ? T(`حُفظت الفاتورة ${number} مصدرة ومدفوعة؛ تعذر ترحيل القيد: ${journal.error}`,
                   `Invoice ${number} issued and paid; journal posting failed: ${journal.error}`)
