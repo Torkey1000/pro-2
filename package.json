@@ -44,7 +44,9 @@
     "test:data-protection": "node --experimental-strip-types scripts/test-data-protection.mjs",
     "test:trial-platform": "node --experimental-strip-types scripts/test-trial-platform.mjs",
     "test:landing": "node --experimental-strip-types scripts/test-landing.mjs",
-    "test:boot": "node scripts/test-boot.mjs"
+    "test:boot": "node scripts/test-boot.mjs",
+    "test:trial-ui": "node scripts/test-trial-ui.mjs",
+    "test:auth-link": "node --experimental-strip-types scripts/test-auth-link.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

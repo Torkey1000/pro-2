@@ -1,4 +1,4 @@
-import { t as tr, currentLocale, LanguageToggle } from '../../i18n';
+import { t as tr, BiStack, LanguageToggle } from '../../i18n';
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +44,16 @@ export default function ResetPasswordPage() {
     if (params.has("error") || hashParams.has("error")) {
       setState("invalid");
       return;
+    }
+
+    // رابط PKCE (?code=…): تبادل الرمز بجلسة صراحة، فالاكتشاف التلقائي للـhash فقط
+    const code = params.get("code");
+    if (code) {
+      supabase.auth.exchangeCodeForSession(code).then(({ data, error }) => {
+        if (!mounted) return;
+        if (data.session) setState((c) => (c === "done" ? c : "ready"));
+        else if (error) setState("invalid");
+      });
     }
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -105,7 +115,7 @@ export default function ResetPasswordPage() {
       <div className="absolute end-4 top-4"><LanguageToggle /></div>
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1 text-center">
-          <CardTitle className="text-xl">{tr("تعيين كلمة مرور جديدة")}</CardTitle>
+          <CardTitle className="text-xl"><BiStack center ar="تعيين كلمة مرور جديدة" /></CardTitle>
           <CardDescription>{tr("اختر كلمة مرور جديدة لحسابك في النظام")}</CardDescription>
         </CardHeader>
         <CardContent>

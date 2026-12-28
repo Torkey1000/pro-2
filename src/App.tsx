@@ -8,6 +8,7 @@ import AppLayout from "./components/AppLayout";
 import RequireAuth from "./components/auth/RequireAuth";
 import { t as tr, useLanguage } from "./i18n";
 import { routeLoaders } from "./lib/routePreload";
+import { authLinkDestination } from "./lib/authLink";
 
 
 
@@ -100,15 +101,15 @@ function PageSkeleton() {
   );
 }
 
-/** رابط استعادة وصل إلى أي صفحة غير صفحة التعيين يُحوَّل إليها مع الحفاظ على بيانات الرابط. */
-function RecoveryRedirect() {
+/** رابط دعوة/استعادة وصل إلى أي صفحة (الجذر أو /try أو /login) يُحوَّل
+    لصفحة تعيين كلمة المرور مع الحفاظ على بيانات الرابط، لا للتجربة أبداً. */
+function AuthLinkRedirect() {
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
-    if (location.pathname !== "/auth/reset-password" && location.hash.includes("type=recovery")) {
-      navigate(`/auth/reset-password${location.hash}`, { replace: true });
-    }
-  }, [location.hash, location.pathname, navigate]);
+    const dest = authLinkDestination(location.pathname, location.search, location.hash);
+    if (dest) navigate(dest, { replace: true });
+  }, [location.hash, location.pathname, location.search, navigate]);
   return null;
 }
 
@@ -120,7 +121,7 @@ function App() {
         <Toaster />
         <Sonner />
         <BrowserRouter>
-          <RecoveryRedirect />
+          <AuthLinkRedirect />
           <Suspense fallback={<div className="flex min-h-screen items-center justify-center">{tr("جارٍ التحميل…")}</div>}>
             <Routes>
               <Route path="/" element={<LandingPage />} />
@@ -130,6 +131,7 @@ function App() {
               <Route path="/try" element={<TrialSignupPage />} />
               <Route path="/auth/trial" element={<Navigate to="/try" replace />} />
               <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/auth/accept-invite" element={<ResetPasswordPage />} />
               <Route element={<ProtectedShell />}>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/accounting" element={<AccountingPage />} />

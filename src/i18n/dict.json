@@ -2867,6 +2867,7 @@
  "تصدير البيانات وتنبيه انتهاء الاشتراك وطلب التجديد": "Data export, subscription expiry alerts and renewal requests",
  "تنبيه: ينتهي اشتراكك قريباً، راجع التجديد": "Alert: your subscription expires soon, review renewal",
  "جرّب النظام مجاناً": "Try the system free",
+ "حساب مستقل معزول لشركتك لمدة {0} يوماً، بلا بطاقة دفع. الحدود: {1} مستخدمين و{2} موظفين.": "An isolated account for your company for {0} days, no payment card. Limits: {1} users and {2} employees.",
  "حساب مستقل معزول لشركتك لمدة": "An isolated independent account for your company for",
  "يوماً، بلا بطاقة دفع.": "days, no payment card.",
  "الحدود:": "Limits:",

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { authLinkType } from "@/lib/authLink";
 
 interface LoginLocationState {
   from?: { pathname?: string; search?: string };
@@ -47,6 +48,7 @@ export default function LoginPage() {
 
   // من لديه جلسة أصلاً لا يحتاج صفحة الدخول
   useEffect(() => {
+    if (authLinkType(window.location.search, window.location.hash)) return;
     let mounted = true;
     supabase.auth.getSession().then(({ data }) => {
       if (mounted && data.session) {

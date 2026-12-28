@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { LANDING_PLANS, LANDING_ROUTES, landingDestination } from "@/lib/landing";
+import { authLinkType } from "@/lib/authLink";
 
 /**
  * صفحة هبوط/دخول عامة احترافية: تستعرض النظام وآليته وخطط الاشتراك،
@@ -45,6 +46,8 @@ export default function LandingPage() {
 
   // مسجل الدخول لا يحتاج صفحة الاستعراض: للوحة مباشرة
   useEffect(() => {
+    // رابط دعوة/استعادة: لا سباق نحو اللوحة، صفحة تعيين كلمة المرور أولاً
+    if (authLinkType(window.location.search, window.location.hash)) return;
     let mounted = true;
     supabase.auth.getSession().then(({ data }) => {
       const dest = landingDestination(Boolean(data.session));

@@ -75,6 +75,21 @@ export function Bi({ ar, className = "" }: { ar: string; className?: string }) {
   );
 }
 
+/** تسمية ثنائية مكدّسة: العربية سطراً والإنجليزية أصغر تحتها، بلا تداخل اتجاهات على الجوال. */
+export function BiStack({ ar, center = false, className = "" }: { ar: string; center?: boolean; className?: string }) {
+  const { lang } = useLanguage();
+  if (lang === "en") return <span className={className}>{translations[ar] ?? ar}</span>;
+  const en = translations[ar];
+  return (
+    <span className={`flex flex-col gap-0.5 leading-snug ${center ? "items-center text-center" : "items-start text-start"} ${className}`}>
+      <span>{ar}</span>
+      {en && en !== ar && (
+        <span dir="ltr" className="text-[0.72em] font-normal opacity-60">{en}</span>
+      )}
+    </span>
+  );
+}
+
 export function formatNumber(value: number, opts?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(currentLocale(), opts).format(value);
 }
