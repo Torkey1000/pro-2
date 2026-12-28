@@ -1,6 +1,6 @@
 import { t as tr, currentLocale, LanguageToggle } from '../../i18n';
 import { useEffect, useState, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -123,7 +123,10 @@ export default function LoginPage() {
               {submitting ? tr("جارٍ تسجيل الدخول…") : tr("تسجيل الدخول")}
             </Button>
             <p className="text-center text-sm text-muted-foreground">
-              {' '}{tr("الدخول للمستخدمين المسجلين فقط. لإنشاء حساب أو استعادة كلمة المرور تواصل مع مسؤول النظام.")}{' '}</p>
+              {' '}{tr("جديد؟")} <Link className="underline" to="/auth/trial">{tr("جرّب النظام مجاناً 14 يوماً")}</Link>{' '}</p>
+            <p className="text-center text-sm text-muted-foreground">
+              <Link className="underline" to="/">{tr("استعرض النظام وخطط الاشتراك")}</Link>
+            </p>
           </form>
         </CardContent>
       </Card>

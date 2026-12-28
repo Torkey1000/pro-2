@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import AppLayout from "./components/AppLayout";
 import RequireAuth from "./components/auth/RequireAuth";
@@ -57,7 +57,10 @@ const DocumentsPage = lazy(routeLoaders["/documents"] as () => Promise<{ default
 const SettingsPage = lazy(routeLoaders["/settings"] as () => Promise<{ default: ComponentType }>);
 const GovernancePage = lazy(routeLoaders["/governance"] as () => Promise<{ default: ComponentType }>);
 const SalonPage = lazy(routeLoaders["/salon"] as () => Promise<{ default: ComponentType }>);
+const LandingPage = lazy(() => import("./pages/Landing"));
 const LoginPage = lazy(() => import("./pages/auth/Login"));
+const TrialSignupPage = lazy(() => import("./pages/auth/TrialSignup"));
+const PlatformPage = lazy(() => import("./pages/platform/Index"));
 const ResetPasswordPage = lazy(() => import("./pages/auth/ResetPassword"));
 const NotFoundPage = lazy(() => import("./pages/NotFound"));
 
@@ -120,10 +123,12 @@ function App() {
           <RecoveryRedirect />
           <Suspense fallback={<div className="flex min-h-screen items-center justify-center">{tr("جارٍ التحميل…")}</div>}>
             <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/welcome" element={<LandingPage />} />
               <Route path="/auth/login" element={<LoginPage />} />
+              <Route path="/auth/trial" element={<TrialSignupPage />} />
               <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
               <Route element={<ProtectedShell />}>
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/accounting" element={<AccountingPage />} />
               <Route path="/hr" element={<HRPage />} />
@@ -146,6 +151,7 @@ function App() {
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/governance" element={<GovernancePage />} />
               <Route path="/salon" element={<SalonPage />} />
+              <Route path="/platform" element={<PlatformPage />} />
               <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Routes>

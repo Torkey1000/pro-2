@@ -1,0 +1,14 @@
+import assert from "node:assert";
+import { LANDING_PLANS, LANDING_ROUTES, landingDestination } from "../src/lib/landing.ts";
+let n=0; const ok=(c,m)=>{assert.ok(c,m);n++;};
+const trial=LANDING_PLANS.find(p=>p.id==="trial");
+ok(trial.trialDays===14&&trial.priceSar===0,"trial 14 days free");
+ok(trial.limits.loginUsers===3&&trial.limits.employees===10&&trial.limits.branches===1,"trial limits");
+ok(LANDING_PLANS.filter(p=>p.id!=="trial").every(p=>p.priceSar===null),"no invented prices: price on request");
+ok(LANDING_PLANS.length===4&&new Set(LANDING_PLANS.map(p=>p.id)).size===4,"four distinct plans");
+ok(LANDING_PLANS.every(p=>p.features.length>=3),"each plan features");
+assert.equal(LANDING_ROUTES.trial,"/auth/trial");n++;
+assert.equal(LANDING_ROUTES.login,"/auth/login");n++;
+assert.equal(landingDestination(true),"/dashboard");n++;
+assert.equal(landingDestination(false),null);n++;
+console.log(`landing: ${n}/${n} ok`);

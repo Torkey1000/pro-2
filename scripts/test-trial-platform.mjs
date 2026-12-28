@@ -1,0 +1,22 @@
+import assert from "node:assert";
+import { TRIAL_DAYS, canStartTrial, isPlatformOwner, platformTransition,
+  trialEndsAt, trialState, validateTrialSignup } from "../src/lib/trial.ts";
+let n=0; const ok=(c,m)=>{assert.ok(c,m);n++;};
+assert.equal(TRIAL_DAYS,14);n++;
+assert.deepEqual(validateTrialSignup({companyName:"شركة تجربة",email:"a@b.sa",password:"123456789012",tenantType:"company"}),[]);n++;
+ok(validateTrialSignup({companyName:"",email:"x",password:"short",tenantType:"x"}).length===4,"invalid");
+assert.equal(trialEndsAt("2026-12-28T00:00:00Z"),"2027-01-11T00:00:00.000Z");n++;
+let s=trialState("trial","2027-01-11T00:00:00Z","2026-12-28T00:00:00Z");
+ok(s.status==="trial"&&s.daysLeft===14&&!s.readOnly,"trial countdown");
+s=trialState("trial","2026-12-27T00:00:00Z","2026-12-28T00:00:00Z");
+ok(s.status==="expired"&&s.readOnly&&s.alert,"expired read-only no delete");
+ok(trialState("suspended",null,"2026-12-28").readOnly,"suspended read-only");
+ok(!trialState("active",null,"2026-12-28").readOnly,"active writable");
+ok(canStartTrial(0,0)&&!canStartTrial(1,0)&&!canStartTrial(0,3),"abuse limits");
+assert.equal(platformTransition("expired","extend_trial"),"trial");n++;
+assert.equal(platformTransition("trial","activate_paid"),"active");n++;
+assert.equal(platformTransition("active","suspend"),"suspended");n++;
+assert.equal(platformTransition("suspended","resume"),"active");n++;
+assert.equal(platformTransition("active","extend_trial"),null);n++;
+ok(isPlatformOwner(true)&&!isPlatformOwner("owner"),"platform owner separate");
+console.log(`trial-platform: ${n}/${n} ok`);
