@@ -6,6 +6,7 @@ import './index.css'
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from './i18n'
+import ErrorBoundary from './components/ErrorBoundary'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,9 +20,9 @@ const queryClient = new QueryClient({
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <LanguageProvider><QueryClientProvider client={queryClient}>
+    <ErrorBoundary><LanguageProvider><QueryClientProvider client={queryClient}>
       <App />
       <Toaster />
-    </QueryClientProvider></LanguageProvider>
+    </QueryClientProvider></LanguageProvider></ErrorBoundary>
   </React.StrictMode>,
 )

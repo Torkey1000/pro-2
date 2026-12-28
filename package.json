@@ -43,7 +43,8 @@
     "test:tenant-separation": "node --experimental-strip-types scripts/test-tenant-separation.mjs",
     "test:data-protection": "node --experimental-strip-types scripts/test-data-protection.mjs",
     "test:trial-platform": "node --experimental-strip-types scripts/test-trial-platform.mjs",
-    "test:landing": "node --experimental-strip-types scripts/test-landing.mjs"
+    "test:landing": "node --experimental-strip-types scripts/test-landing.mjs",
+    "test:boot": "node scripts/test-boot.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

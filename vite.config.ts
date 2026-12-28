@@ -26,15 +26,9 @@ export default defineConfig(({ mode }) => ({
       output: {
         // حزم بائع مستقرة قابلة للتخزين: تنزيل القسم لا يعيد تنزيل
         // React/Supabase/Radix، وExcel/PDF/الرسوم لا تدخل التحميل الأول.
-        manualChunks(id: string) {
-          if (!id.includes("node_modules")) return undefined;
-          if (/[\\/](xlsx|jspdf|jspdf-autotable|html2canvas|file-saver)[\\/]/.test(id)) return "vendor-export";
-          if (/[\\/](recharts|d3-[^\\/]+)[\\/]/.test(id)) return "vendor-charts";
-          if (id.includes("@supabase")) return "vendor-supabase";
-          if (id.includes("@radix-ui")) return "vendor-radix";
-          if (/[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) return "vendor-react";
-          return undefined;
-        },
+        // لا manualChunks: تقسيم البائع يدوياً خلق استيراداً دائرياً
+        // (vendor-charts تستورد React قبل تهيئته) فصارت الصفحة بيضاء
+        // رغم 200. تقسيم Rollup الطبيعي مع lazy routes آمن ومقاس.
       },
     },
   },
