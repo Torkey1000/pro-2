@@ -97,7 +97,7 @@ const diamondEnt = resolveEntitlements(entitlements, DIAMOND, today);
 assert.equal(diamondEnt.configured, true);
 assert.equal(diamondEnt.modules.salon, true);
 assert.equal(diamondEnt.modules.inventory, false); // مغلق عند دايموند
-assert.equal(diamondEnt.modules.crm, false); // غير مفعَّل صراحة = مغلق
+assert.equal(diamondEnt.modules.crm, true); // بلا إغلاق صريح = مفتوح؛ صف الصالون لا يغلق البقية
 assert.equal(diamondEnt.modules.dashboard, true); // أساسي
 assert.equal(diamondEnt.modules.billing, true); // أساسي
 const ainEnt = resolveEntitlements(entitlements, AIN, today,
@@ -121,7 +121,7 @@ const groups = [{ title: "الأعمال", items: [
   { title: "الشركة", items: [{ href: "/hr" }, { href: "/billing" }] }];
 assert.deepEqual(filterNavGroups(groups, diamondEnt)
   .flatMap((g) => g.items.map((i) => i.href)),
-  ["/salon", "/hr", "/billing"]);
+  ["/salon", "/crm", "/hr", "/billing"]);
 assert.deepEqual(filterNavGroups(groups, ainEnt)
   .flatMap((g) => g.items.map((i) => i.href)),
   ["/salon", "/inventory", "/crm", "/hr", "/billing"]);

@@ -408,15 +408,14 @@ export function resolveEntitlements(
   const configured = mine.some((r) => entitlementStarted(r, today));
   const modules = {} as Record<ModuleKey, boolean>;
   for (const key of MODULE_KEYS) {
-    if (CORE_MODULES.includes(key) || !configured) {
-      modules[key] = true;
-      continue;
-    }
+    if (CORE_MODULES.includes(key)) { modules[key] = true; continue; }
     const effective = mine
       .filter((r) => r.moduleKey === key && entitlementEffective(r, today))
       .sort((a, b) => day(b.effectiveFrom ?? "").localeCompare(
         day(a.effectiveFrom ?? "")));
-    modules[key] = effective[0]?.enabled === true;
+    // صف واحد (كالصالون عند الإنشاء) لا يغلق بقية الأقسام:
+    // الافتراضي مفتوح، والإغلاق صريح فقط من مالك النظام.
+    modules[key] = effective.length ? effective[0].enabled === true : true;
   }
   return { configured, modules };
 }

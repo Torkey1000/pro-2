@@ -114,7 +114,7 @@ export function LiveKpi(props: LiveKpiProps) {
   const labelSub = labelParts.length > 1 && /[A-Za-z]/.test(labelParts.slice(1).join(" — "))
     ? labelParts.slice(1).join(" — ") : null;
   const labelBlock = (
-    <span className="block min-w-0">
+    <span className="block w-full min-w-0">
       <span className="block break-words text-[12px] font-medium leading-snug text-muted-foreground">
         {labelSub ? labelMain : label}
       </span>
@@ -200,7 +200,7 @@ export function LiveKpi(props: LiveKpiProps) {
 
   const body = (
     <>
-      <span className="flex items-start justify-between gap-3">
+      <span className="flex flex-col items-start gap-1.5">
         {labelBlock}
         {word && (
           <span className={`shrink-0 whitespace-nowrap rounded-full border px-1.5 py-px text-[11px] font-semibold ${TONE_TEXT[parts.tone]}`}>

@@ -45,6 +45,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // من لديه جلسة أصلاً لا يحتاج صفحة الدخول
   useEffect(() => {
@@ -62,7 +64,21 @@ export default function LoginPage() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    setError(null);
+    setError(null); setNotice(null);
+    if (forgot) {
+      setSubmitting(true);
+      const { error: e } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/auth/reset-password`,
+      });
+      setSubmitting(false);
+      if (e && /rate limit|too many/i.test(e.message)) {
+        setError(tr("تجاوز حد إرسال البريد مؤقتاً. انتظر ساعة ثم حاول مرة أخرى."));
+      } else {
+        // رد عام دائماً: لا يكشف وجود الحساب من عدمه
+        setNotice(tr("إن كان هذا البريد مسجلاً، وصلك رابط تعيين كلمة مرور جديدة. افتح أحدث رسالة مرة واحدة."));
+      }
+      return;
+    }
     setSubmitting(true);
     try {
       const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -87,7 +103,7 @@ export default function LoginPage() {
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1 text-center">
           <CardTitle className="text-xl">{tr("تسجيل الدخول")}</CardTitle>
-          <CardDescription>{tr("أدخل بريدك الإلكتروني وكلمة المرور للدخول إلى النظام")}</CardDescription>
+          <CardDescription>{forgot ? tr("أدخل بريدك المسجل وسنرسل رابط تعيين كلمة مرور جديدة") : tr("أدخل بريدك الإلكتروني وكلمة المرور للدخول إلى النظام")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -104,7 +120,7 @@ export default function LoginPage() {
                 placeholder={tr("name@company.com")}
               />
             </div>
-            <div className="space-y-2">
+            {!forgot && (<div className="space-y-2">
               <Label htmlFor="password">{tr("كلمة المرور")}</Label>
               <Input
                 id="password"
@@ -116,15 +132,21 @@ export default function LoginPage() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
-            </div>
+            </div>)}
+            {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
             {error && (
               <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 {error}
               </p>
             )}
             <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? tr("جارٍ تسجيل الدخول…") : tr("تسجيل الدخول")}
+              {submitting ? tr("جارٍ الإرسال…") : forgot ? tr("إرسال رابط تعيين كلمة المرور") : tr("تسجيل الدخول")}
             </Button>
+            <p className="text-center text-sm">
+              <button type="button" className="underline" onClick={() => { setForgot(!forgot); setError(null); setNotice(null); }}>
+                {forgot ? tr("العودة لتسجيل الدخول") : tr("نسيت كلمة المرور؟")}
+              </button>
+            </p>
             <p className="text-center text-sm text-muted-foreground">
               {' '}{tr("جديد؟")} <Link className="underline" to="/try">{tr("جرّب النظام مجاناً 14 يوماً")}</Link>{' '}</p>
             <p className="text-center text-sm text-muted-foreground">

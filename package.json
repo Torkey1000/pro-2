@@ -48,7 +48,8 @@
     "test:trial-ui": "node scripts/test-trial-ui.mjs",
     "test:auth-link": "node --experimental-strip-types scripts/test-auth-link.mjs",
     "test:cr-extract": "node --experimental-strip-types scripts/test-cr-extract.mjs",
-    "test:internal-partners": "node --experimental-strip-types scripts/test-internal-partners.mjs"
+    "test:internal-partners": "node --experimental-strip-types scripts/test-internal-partners.mjs",
+    "test:account-path": "node --experimental-strip-types scripts/test-account-path.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

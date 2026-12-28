@@ -586,6 +586,12 @@ export default function Billing() {
                 )}
               </div>
             </>
+          ) : currentAgreement ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Badge>{tr("اتفاقية سارية")}</Badge>
+              <span>{tr("الفترة")}: <DateText value={currentAgreement.effectiveFrom} /> — {currentAgreement.effectiveTo ? <DateText value={currentAgreement.effectiveTo} /> : tr("بلا نهاية محددة")}</span>
+              <span className="text-muted-foreground">{tr("مستخدمو الدخول")}: {currentAgreement.limits.maxLoginUsers ?? "∞"} · {tr("الموظفون النشطون")}: {currentAgreement.limits.maxActiveEmployees ?? "∞"}</span>
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">
               {tr("لا اشتراك حي للشركة بعد؛ ابدأ تجربة أو اشتراكاً سنوياً من الخطط.")}
