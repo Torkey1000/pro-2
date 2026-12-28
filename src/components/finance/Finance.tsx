@@ -20,6 +20,7 @@ import {
   type InvoiceKind, type InvoiceLineInput, type InvoiceStatus,
 } from "./calc";
 import { adaptInsertBody, bankInsertPayload, bankLabel, bankLedgerAccountId, txnDate } from "./bank";
+import { classifyDocument, complianceGaps, DOC_TITLE, nextSequentialNumber, noteJournalLines, type DocumentType } from "./invoiceCompliance";
 import { cogsJournalLines, stockByProduct, validateOutflow, warehouseQty, type Movement, type MovementKind } from "../inventory/calc";
 import { LiveKpi } from "../live/LiveKpi";
 import { lastMonths, monthlySums } from "../live/calc";
@@ -254,9 +255,12 @@ export default function Finance() {
     setSaving(true);
     const { data: auth } = await db.auth.getUser();
     const prefix = kind === "sales" ? "INV" : "PUR";
-    const number = `${prefix}-${new Date().getFullYear()}-${String(invoices.filter((i) => i.kind === kind).length + 1).padStart(4, "0")}`;
-    const res = await db.from("invoices").insert({
-      company_id: company?.id ?? null, kind, number,
+    const number = nextSequentialNumber(prefix, new Date().getFullYear(),
+      invoices.filter((i) => i.kind === kind).map((i) => str(i.number)));
+    const buyerBusiness = !!partnerVat.trim() || !!str(clients.find((c) => str(c.id) === clientId)?.cr_number);
+    const documentType = kind === "sales" ? classifyDocument({ buyerIsBusiness: buyerBusiness, total: totals.total }) : "standard";
+    const res = await insertAdaptive("invoices", {
+      company_id: company?.id ?? null, kind, number, document_type: documentType,
       client_id: clientId || null, partner_name: name,
       partner_vat_number: partnerVat.trim() || null,
       project_id: projectId || null, issue_date: issueDate, due_date: dueDate || null,
@@ -265,7 +269,7 @@ export default function Finance() {
       receivable_payable_account_id: accRP || null,
       revenue_expense_account_id: accRE || null, vat_account_id: accVat || null,
       created_by: auth.user?.id ?? null,
-    }).select("id").single();
+    });
     if (res.error || !res.data) {
       setSaving(false);
       toast({ title: tr("فشل حفظ الفاتورة"), description: res.error?.message, variant: "destructive" });
@@ -281,7 +285,7 @@ export default function Finance() {
     })));
     if (le.error) toast({ title: tr("فشل حفظ بنود الفاتورة"), description: le.error.message, variant: "destructive" });
     if (issue) await issueInvoice({ id: invoiceId, kind, number, partner_name: name, issue_date: issueDate, ...totals, project_id: projectId || null,
-      receivable_payable_account_id: accRP, revenue_expense_account_id: accRE, vat_account_id: accVat, partner_vat_number: partnerVat },
+      receivable_payable_account_id: accRP, revenue_expense_account_id: accRE, vat_account_id: accVat, partner_vat_number: partnerVat, document_type: documentType },
       draftLines.filter((l) => l.description.trim()).map((l) => ({ ...l })));
     else toast({ title: tr("حُفظت الفاتورة مسودة") });
     setSaving(false);
@@ -290,8 +294,34 @@ export default function Finance() {
   }
 
   async function issueInvoice(inv: Row, passedLines?: Row[]) {
+    const docType = (str(inv.document_type) || "simplified") as DocumentType;
+    if (inv.kind === "sales") {
+      const sellerAddress = [str(company?.district), str(company?.cr_city), str(company?.address)].filter(Boolean).join("، ");
+      const gaps = complianceGaps({
+        documentType: docType,
+        seller: { name: str(company?.name), vat_number: str(company?.vat_number) || str(company?.tax_number),
+          vat_registered: company?.vat_registered === true, address: sellerAddress },
+        buyer: { name: str(inv.partner_name), vat_number: str(inv.partner_vat_number),
+          cr_number: str(inv.partner_cr_number), address: str(inv.partner_address) },
+        lines: (passedLines ?? invLines.filter((l) => str(l.invoice_id) === str(inv.id))).map((l) => ({
+          description: str(l.description), quantity: num(l.quantity), unit_price: num(l.unit_price),
+          discount_percent: num(l.discount_percent), vat_rate: num(l.vat_rate) })),
+        issueDate: str(inv.issue_date) || today,
+        originalNumber: str(inv.original_number), noteReason: str(inv.note_reason),
+      });
+      // عنوان البائع وحده لا يوقف بيعاً نقدياً مبسطاً قبل اكتمال الملف؛ الباقي يوقف الإصدار.
+      const blocking = gaps.filter((g) => !g.startsWith("عنوان البائع"));
+      if (blocking.length) {
+        toast({ title: tr("عناصر فاتورة إلزامية ناقصة"), description: blocking.join("؛ "), variant: "destructive" });
+        return;
+      }
+    }
     const t = { subtotal: num(inv.subtotal), discount: num(inv.discount), taxable: num(inv.taxable), vat: num(inv.vat), total: num(inv.total) };
-    const lines = issueJournalLines(str(inv.kind) as InvoiceKind, t, {
+    const lines = (docType === "credit_note" || docType === "debit_note")
+      ? noteJournalLines(docType, t, { receivable: str(inv.receivable_payable_account_id),
+          revenue: str(inv.revenue_expense_account_id), vat: str(inv.vat_account_id),
+          project_id: str(inv.project_id) || null })
+      : issueJournalLines(str(inv.kind) as InvoiceKind, t, {
       receivableOrPayable: str(inv.receivable_payable_account_id),
       revenueOrExpense: str(inv.revenue_expense_account_id),
       vat: str(inv.vat_account_id), project_id: str(inv.project_id) || null,
@@ -399,14 +429,15 @@ export default function Finance() {
       toast({ title: tr("فشل ترحيل قيد الفاتورة"), description: journal.error ?? undefined, variant: "destructive" });
       return;
     }
+    const issueTime = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Riyadh", hour12: false });
     const qr = zatcaQrBase64({
-      number: str(inv.number), issue_date: str(inv.issue_date) || today,
-      seller: { name: str(company?.name) || tr("الشركة"), vat_number: str(company?.tax_number) },
+      number: str(inv.number), issue_date: str(inv.issue_date) || today, issue_time: issueTime,
+      seller: { name: str(company?.name) || tr("الشركة"), vat_number: str(company?.vat_number) || str(company?.tax_number) },
       buyer: { name: str(inv.partner_name), vat_number: str(inv.partner_vat_number) },
       lines: [], totals: t,
     });
     const updateRes = await db.from("invoices").update({
-      status: "issued", journal_entry_id: journal.id, zatca_qr: qr,
+      status: "issued", journal_entry_id: journal.id, zatca_qr: qr, issue_time: issueTime,
       ...(stockJournalId ? { stock_journal_entry_id: stockJournalId } : {}),
       ...(tracked.length ? { stock_posted_at: new Date().toISOString() } : {}),
     }).eq("id", str(inv.id));
@@ -474,7 +505,11 @@ export default function Finance() {
     }));
     const xml = zatcaUblXml({
       number: str(inv.number), issue_date: str(inv.issue_date),
-      seller: { name: str(company?.name), vat_number: str(company?.tax_number), cr_number: str(company?.cr_number) },
+      document_type: (str(inv.document_type) || "simplified") as DocumentType,
+      original_number: str(inv.original_number) || undefined, note_reason: str(inv.note_reason) || undefined,
+      supply_date: str(inv.supply_date) || undefined, issue_time: str(inv.issue_time) || undefined,
+      uuid: str(inv.document_uuid) || undefined,
+      seller: { name: str(company?.name), vat_number: str(company?.vat_number) || str(company?.tax_number), cr_number: str(company?.cr_number) },
       buyer: { name: str(inv.partner_name), vat_number: str(inv.partner_vat_number), cr_number: str(inv.partner_cr_number), address: str(inv.partner_address) },
       lines, totals: { subtotal: num(inv.subtotal), discount: num(inv.discount), taxable: num(inv.taxable), vat: num(inv.vat), total: num(inv.total) },
     });
@@ -482,6 +517,59 @@ export default function Finance() {
     const a = document.createElement("a");
     a.href = url; a.download = `${str(inv.number)}.xml`; a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function createNote(inv: Row, type: "credit_note" | "debit_note") {
+    const reason = window.prompt(tr("سبب الإشعار"));
+    if (!reason?.trim()) return;
+    const prefix = type === "credit_note" ? "CN" : "DN";
+    const number = nextSequentialNumber(prefix, new Date().getFullYear(), invoices.map((i) => str(i.number)));
+    const res = await insertAdaptive("invoices", {
+      company_id: company?.id ?? null, kind: "sales", number, document_type: type,
+      client_id: str(inv.client_id) || null, partner_name: str(inv.partner_name),
+      partner_vat_number: str(inv.partner_vat_number) || null,
+      project_id: str(inv.project_id) || null, issue_date: today, status: "draft",
+      subtotal: num(inv.subtotal), discount: num(inv.discount), taxable: num(inv.taxable),
+      vat: num(inv.vat), total: num(inv.total),
+      receivable_payable_account_id: str(inv.receivable_payable_account_id) || null,
+      revenue_expense_account_id: str(inv.revenue_expense_account_id) || null,
+      vat_account_id: str(inv.vat_account_id) || null,
+      original_invoice_id: str(inv.id), original_number: str(inv.number), note_reason: reason.trim(),
+      notes: `${tr(DOC_TITLE[type])} — ${tr("مرجع")} ${str(inv.number)}: ${reason.trim()}`,
+    });
+    if (res.error || !res.data) { toast({ title: tr("فشل إنشاء الإشعار"), description: res.error?.message, variant: "destructive" }); return; }
+    const srcLines = invLines.filter((l) => str(l.invoice_id) === str(inv.id));
+    await db.from("invoice_lines").insert(srcLines.map((l) => ({
+      company_id: company?.id ?? null, invoice_id: str(res.data?.id), description: str(l.description),
+      quantity: num(l.quantity), unit_price: num(l.unit_price),
+      discount_percent: num(l.discount_percent), vat_rate: num(l.vat_rate),
+    })));
+    toast({ title: tr("أُنشئ الإشعار مسودة؛ راجعه ثم أصدره ورحّل قيده") });
+    await load();
+  }
+
+  function printInvoice(inv: Row) {
+    const docType = (str(inv.document_type) || "simplified") as DocumentType;
+    const lines = invLines.filter((l) => str(l.invoice_id) === str(inv.id));
+    const esc = (v: unknown) => str(v).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const qrSvg = str(inv.zatca_qr) ? renderSVG(str(inv.zatca_qr), { ecc: "M", border: 2 }) : "";
+    const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(inv.number)}</title>
+      <style>body{font-family:sans-serif;margin:32px;color:#111}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px;text-align:right}.num{direction:ltr;text-align:left}</style></head><body>
+      <h1>${tr(DOC_TITLE[docType])}</h1>
+      <p>${tr("رقم الفاتورة")}: <b class="num">${esc(inv.number)}</b> · ${tr("تاريخ الإصدار")}: ${esc(inv.issue_date)} ${esc(inv.issue_time)}</p>
+      <p><b>${esc(company?.name)}</b> · ${tr("الرقم الضريبي")}: ${esc(company?.vat_number) || esc(company?.tax_number)} · ${tr("السجل التجاري")}: ${esc(company?.cr_number)}</p>
+      <p>${tr("العميل")}: ${esc(inv.partner_name)} ${str(inv.partner_vat_number) ? `· ${tr("الرقم الضريبي")}: ${esc(inv.partner_vat_number)}` : ""}</p>
+      ${str(inv.original_number) ? `<p>${tr("مرجع الفاتورة الأصلية")}: ${esc(inv.original_number)} · ${tr("السبب")}: ${esc(inv.note_reason)}</p>` : ""}
+      <table><thead><tr><th>${tr("الوصف")}</th><th>${tr("الكمية")}</th><th>${tr("سعر الوحدة")}</th><th>${tr("الخصم")}</th><th>${tr("نسبة الضريبة")}</th></tr></thead>
+      <tbody>${lines.map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${num(l.quantity)}</td><td class="num">${num(l.unit_price).toFixed(2)}</td><td class="num">${num(l.discount_percent)}%</td><td class="num">${num(l.vat_rate)}%</td></tr>`).join("")}</tbody></table>
+      <p>${tr("المبلغ الخاضع للضريبة")}: <b class="num">${num(inv.taxable).toFixed(2)}</b> ${tr("ريال")}</p>
+      <p>${tr("ضريبة القيمة المضافة")}: <b class="num">${num(inv.vat).toFixed(2)}</b> ${tr("ريال")}</p>
+      <p>${tr("الإجمالي شامل الضريبة")}: <b class="num">${num(inv.total).toFixed(2)}</b> ${tr("ريال")}</p>
+      <div style="width:140px">${qrSvg}</div>
+      <p style="color:#555">${tr("تجهيز محلي: غير مربوط بمنصة فاتورة، لا اعتماد ولا إبلاغ مدعى.")}</p>
+      <script>window.print()</` + `script></body></html>`;
+    const w = window.open("", "_blank");
+    if (w) { w.document.write(html); w.document.close(); }
   }
 
   async function addBank() {
@@ -590,6 +678,12 @@ export default function Finance() {
                     {inv.kind === "sales" ? tr("تحصيل") : tr("سداد")}</Button>)}
                 {inv.kind === "sales" && inv.status !== "draft" && (
                   <Button size="sm" variant="ghost" onClick={() => downloadXml(inv)}>{tr("XML فاتورة")}</Button>)}
+                {inv.kind === "sales" && inv.status !== "draft" && (
+                  <Button size="sm" variant="ghost" onClick={() => printInvoice(inv)}>{tr("طباعة الفاتورة")}</Button>)}
+                {inv.kind === "sales" && inv.status !== "draft" && !["credit_note", "debit_note"].includes(str(inv.document_type)) && (
+                  <Button size="sm" variant="ghost" onClick={() => void createNote(inv, "credit_note")}>{tr("إشعار دائن")}</Button>)}
+                {inv.kind === "sales" && inv.status !== "draft" && !["credit_note", "debit_note"].includes(str(inv.document_type)) && (
+                  <Button size="sm" variant="ghost" onClick={() => void createNote(inv, "debit_note")}>{tr("إشعار مدين")}</Button>)}
                 {str(inv.zatca_qr) && (
                   <figure className="mt-2 w-28 rounded-md border bg-white p-2 text-center text-black">
                     <div aria-label={tr("رمز QR للفاتورة")} dangerouslySetInnerHTML={{ __html: renderSVG(str(inv.zatca_qr), { ecc: "M", border: 2 }) }} />
