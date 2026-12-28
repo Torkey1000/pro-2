@@ -50,7 +50,8 @@
     "test:cr-extract": "node --experimental-strip-types scripts/test-cr-extract.mjs",
     "test:internal-partners": "node --experimental-strip-types scripts/test-internal-partners.mjs",
     "test:account-path": "node --experimental-strip-types scripts/test-account-path.mjs",
-    "test:start-here": "node scripts/test-start-here.mjs"
+    "test:start-here": "node scripts/test-start-here.mjs",
+    "test:sales-path": "node --experimental-strip-types scripts/test-sales-path.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
