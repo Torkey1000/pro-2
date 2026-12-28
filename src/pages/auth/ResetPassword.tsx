@@ -13,7 +13,7 @@ type PageState = "checking" | "ready" | "invalid" | "done";
 function arabicErrorMessage(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("password") && (lower.includes("least") || lower.includes("characters") || lower.includes("weak"))) {
-    return tr("كلمة المرور ضعيفة أو قصيرة. اختر كلمة مرور من 12 حرفاً على الأقل.");
+    return tr("كلمة المرور ضعيفة أو قصيرة. اختر كلمة مرور من 6 أحرف على الأقل.");
   }
   if (lower.includes("same") || lower.includes("different")) {
     return tr("كلمة المرور الجديدة مطابقة للحالية. اختر كلمة مرور مختلفة.");
@@ -118,8 +118,8 @@ export default function ResetPasswordPage() {
     event.preventDefault();
     setError(null);
 
-    if (password.length < 12) {
-      setError(tr("كلمة المرور يجب أن تكون 12 حرفاً على الأقل."));
+    if (password.length < 6) {
+      setError(tr("كلمة المرور يجب أن تكون 6 أحرف على الأقل."));
       return;
     }
     if (password !== confirmPassword) {
@@ -189,11 +189,11 @@ export default function ResetPasswordPage() {
                   dir="ltr"
                   autoComplete="new-password"
                   required
-                  minLength={12}
+                  minLength={6}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
-                <p className="text-xs text-muted-foreground">{tr("12 حرفاً على الأقل.")}</p>
+                <p className="text-xs text-muted-foreground">{tr("6 أحرف على الأقل.")}</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="confirm-password">{tr("تأكيد كلمة المرور")}</Label>
@@ -203,7 +203,7 @@ export default function ResetPasswordPage() {
                   dir="ltr"
                   autoComplete="new-password"
                   required
-                  minLength={12}
+                  minLength={6}
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
                 />

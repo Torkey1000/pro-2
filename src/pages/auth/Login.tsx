@@ -112,6 +112,7 @@ export default function LoginPage() {
                 dir="ltr"
                 autoComplete="current-password"
                 required
+                minLength={6}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />

@@ -3,7 +3,8 @@ import { TRIAL_DAYS, canStartTrial, isPlatformOwner, platformTransition,
   trialEndsAt, trialState, validateTrialSignup } from "../src/lib/trial.ts";
 let n=0; const ok=(c,m)=>{assert.ok(c,m);n++;};
 assert.equal(TRIAL_DAYS,14);n++;
-assert.deepEqual(validateTrialSignup({companyName:"شركة تجربة",email:"a@b.sa",password:"123456789012",tenantType:"company"}),[]);n++;
+assert.deepEqual(validateTrialSignup({companyName:"شركة تجربة",email:"a@b.sa",password:"123456",tenantType:"company"}),[]);n++;
+ok(validateTrialSignup({companyName:"شركة تجربة",email:"a@b.sa",password:"12345",tenantType:"company"}).includes("password_6"),"5 chars rejected, 6 accepted");
 ok(validateTrialSignup({companyName:"",email:"x",password:"short",tenantType:"x"}).length===4,"invalid");
 assert.equal(trialEndsAt("2026-12-28T00:00:00Z"),"2027-01-11T00:00:00.000Z");n++;
 let s=trialState("trial","2027-01-11T00:00:00Z","2026-12-28T00:00:00Z");

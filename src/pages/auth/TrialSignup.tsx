@@ -35,7 +35,7 @@ export default function TrialSignupPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setMsg(null);
     if (validateTrialSignup({ companyName, email, password, tenantType }).length) {
-      setMsg(tr("تحقق من اسم الشركة والبريد وكلمة مرور من 12 حرفاً على الأقل.")); return;
+      setMsg(tr("تحقق من اسم الشركة والبريد وكلمة مرور من 6 أحرف على الأقل.")); return;
     }
     setBusy(true);
     try {
@@ -94,8 +94,8 @@ export default function TrialSignupPage() {
                 onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="pw"><BiStack ar="كلمة المرور (12 حرفاً على الأقل)" /></Label>
-              <Input id="pw" type="password" dir="ltr" required value={password}
+              <Label htmlFor="pw"><BiStack ar="كلمة المرور (6 أحرف على الأقل)" /></Label>
+              <Input id="pw" type="password" dir="ltr" required minLength={6} value={password}
                 onChange={(e) => setPassword(e.target.value)} />
             </div>
             {msg && <p role="alert" className="rounded-md bg-muted px-3 py-2 text-sm leading-relaxed">{msg}</p>}

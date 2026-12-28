@@ -2990,5 +2990,10 @@
  "نظام واحد لكل الشركات، والاختلاف فقط في حدود الاتفاقية والأقسام المفتوحة لك.": "One system for all companies; only agreement limits and opened sections differ.",
  "نظام واحد يدير شركتك من أول يوم إلى آخر تقرير": "One system running your company from day one to the last report",
  "يوماً": "days",
- "استعرض النظام وخطط الاشتراك": "Explore the system and subscription plans"
+ "استعرض النظام وخطط الاشتراك": "Explore the system and subscription plans",
+ "6 أحرف على الأقل.": "At least 6 characters.",
+ "كلمة المرور ضعيفة أو قصيرة. اختر كلمة مرور من 6 أحرف على الأقل.": "Weak or short password. Choose a password of at least 6 characters.",
+ "كلمة المرور يجب أن تكون 6 أحرف على الأقل.": "Password must be at least 6 characters.",
+ "كلمة المرور (6 أحرف على الأقل)": "Password (at least 6 characters)",
+ "تحقق من اسم الشركة والبريد وكلمة مرور من 6 أحرف على الأقل.": "Check the company name, email and a password of at least 6 characters."
 }

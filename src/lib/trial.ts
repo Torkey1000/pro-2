@@ -9,7 +9,7 @@ export function validateTrialSignup(i: TrialInput): string[] {
   const e: string[] = [];
   if (i.companyName.trim().length < 2 || i.companyName.trim().length > 120) e.push("company_name");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.email.trim())) e.push("email");
-  if (i.password.length < 12) e.push("password_12");
+  if (i.password.length < 6) e.push("password_6");
   if (!["company", "salon"].includes(i.tenantType)) e.push("tenant_type");
   return e;
 }
