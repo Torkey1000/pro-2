@@ -175,6 +175,8 @@ export function zakatFromLedger(accounts: Account[], entries: JournalEntry[], li
 export interface ZatcaParty { name: string; vat_number: string; cr_number?: string; address?: string }
 export interface ZatcaInvoice {
   number: string; issue_date: string; issue_time?: string;
+  uuid?: string; document_type?: "simplified" | "standard" | "credit_note" | "debit_note";
+  supply_date?: string; original_number?: string; note_reason?: string;
   seller: ZatcaParty; buyer: ZatcaParty;
   lines: InvoiceLineInput[]; totals: InvoiceTotals; currency?: string;
 }
@@ -220,11 +222,30 @@ export function zatcaUblXml(inv: ZatcaInvoice): string {
     <cbc:LineExtensionAmount currencyID="${cur}">${t.taxable.toFixed(2)}</cbc:LineExtensionAmount>
     <cac:TaxTotal><cbc:TaxAmount currencyID="${cur}">${t.vat.toFixed(2)}</cbc:TaxAmount></cac:TaxTotal>
     <cac:Item><cbc:Name>${esc(l.description)}</cbc:Name>
-      <cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>${l.vat_rate ?? 15}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory>
+      <cac:ClassifiedTaxCategory><cbc:ID>${(l.vat_rate ?? 15) > 0 ? "S" : "Z"}</cbc:ID><cbc:Percent>${l.vat_rate ?? 15}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory>
     </cac:Item>
     <cac:Price><cbc:PriceAmount currencyID="${cur}">${Number(l.unit_price).toFixed(2)}</cbc:PriceAmount></cac:Price>
   </cac:InvoiceLine>`;
   }).join("");
+  const typeCode = inv.document_type === "credit_note" ? "381" : inv.document_type === "debit_note" ? "383" : "388";
+  const typeName = inv.document_type === "simplified" ? "0200000" : "0100000";
+  const uuid = inv.uuid || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : inv.number);
+  const byRate = new Map<number, { taxable: number; vat: number }>();
+  for (const l of inv.lines) {
+    const rate = l.vat_rate ?? 15; const t = lineTotals(l);
+    const r = byRate.get(rate) ?? { taxable: 0, vat: 0 };
+    r.taxable = round2(r.taxable + t.taxable); r.vat = round2(r.vat + t.vat); byRate.set(rate, r);
+  }
+  const subtotals = [...byRate.entries()].map(([rate, r]) => `
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="${cur}">${r.taxable.toFixed(2)}</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="${cur}">${r.vat.toFixed(2)}</cbc:TaxAmount>
+      <cac:TaxCategory><cbc:ID>${rate > 0 ? "S" : "Z"}</cbc:ID><cbc:Percent>${rate}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>
+    </cac:TaxSubtotal>`).join("");
+  const billingRef = inv.original_number ? `
+  <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>${esc(inv.original_number)}</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>` : "";
+  const delivery = inv.supply_date && inv.supply_date !== inv.issue_date ? `
+  <cac:Delivery><cbc:ActualDeliveryDate>${inv.supply_date}</cbc:ActualDeliveryDate></cac:Delivery>` : "";
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- تجهيز محلي غير مربوط بمنصة فاتورة: لا اعتماد ولا إرسال ولا توقيع -->
 <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
@@ -232,29 +253,24 @@ export function zatcaUblXml(inv: ZatcaInvoice): string {
   xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
   <cbc:ProfileID>reporting:1.0</cbc:ProfileID>
   <cbc:ID>${esc(inv.number)}</cbc:ID>
-  <cbc:UUID>${esc(inv.number)}</cbc:UUID>
+  <cbc:UUID>${esc(uuid)}</cbc:UUID>
   <cbc:IssueDate>${inv.issue_date}</cbc:IssueDate>
   <cbc:IssueTime>${inv.issue_time ?? "00:00:00"}</cbc:IssueTime>
-  <cbc:InvoiceTypeCode name="0100000">388</cbc:InvoiceTypeCode>
+  <cbc:InvoiceTypeCode name="${typeName}">${typeCode}</cbc:InvoiceTypeCode>
   <cbc:DocumentCurrencyCode>${cur}</cbc:DocumentCurrencyCode>
-  <cbc:TaxCurrencyCode>${cur}</cbc:TaxCurrencyCode>
+  <cbc:TaxCurrencyCode>${cur}</cbc:TaxCurrencyCode>${billingRef}${delivery}
   <cac:AccountingSupplierParty>${party(inv.seller)}
   </cac:AccountingSupplierParty>
   <cac:AccountingCustomerParty>${party(inv.buyer)}
   </cac:AccountingCustomerParty>
   <cac:TaxTotal>
-    <cbc:TaxAmount currencyID="${cur}">${inv.totals.vat.toFixed(2)}</cbc:TaxAmount>
-    <cac:TaxSubtotal>
-      <cbc:TaxableAmount currencyID="${cur}">${inv.totals.taxable.toFixed(2)}</cbc:TaxableAmount>
-      <cbc:TaxAmount currencyID="${cur}">${inv.totals.vat.toFixed(2)}</cbc:TaxAmount>
-      <cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>15</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>
-    </cac:TaxSubtotal>
+    <cbc:TaxAmount currencyID="${cur}">${inv.totals.vat.toFixed(2)}</cbc:TaxAmount>${subtotals}
   </cac:TaxTotal>
   <cac:LegalMonetaryTotal>
     <cbc:LineExtensionAmount currencyID="${cur}">${inv.totals.taxable.toFixed(2)}</cbc:LineExtensionAmount>
     <cbc:TaxExclusiveAmount currencyID="${cur}">${inv.totals.taxable.toFixed(2)}</cbc:TaxExclusiveAmount>
     <cbc:TaxInclusiveAmount currencyID="${cur}">${inv.totals.total.toFixed(2)}</cbc:TaxInclusiveAmount>
-    <cbc:AllowanceTotalAmount currencyID="${cur}">${inv.totals.discount.toFixed(2)}</cbc:AllowanceTotalAmount>
+    <cbc:AllowanceTotalAmount currencyID="${cur}">0.00</cbc:AllowanceTotalAmount>
     <cbc:PayableAmount currencyID="${cur}">${inv.totals.total.toFixed(2)}</cbc:PayableAmount>
   </cac:LegalMonetaryTotal>${lines}
 </Invoice>`;
