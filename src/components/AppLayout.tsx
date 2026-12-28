@@ -78,6 +78,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const [expiry, setExpiry] = useState<ExpiryAlert | null>(null);
   const [platformOwner, setPlatformOwner] = useState(false);
   const [trial, setTrial] = useState<ReturnType<typeof trialState> | null>(null);
+  const [readOnly, setReadOnly] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -146,12 +147,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           q.from("company_subscriptions").select("*").eq("company_id", cid),
         ]);
         const sub = (subRes.data ?? [])
-          .filter((r) => ["trial", "active", "suspended", "expired"].includes(String(r.status)))
+          .filter((r) => ["trial", "active", "suspended", "expired", "cancelled"].includes(String(r.status)))
           .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))[0];
-        setTrial(sub ? trialState(String(sub.status),
+        const trialNow = sub && String(sub.status) !== "cancelled"
+          ? trialState(String(sub.status),
           sub.trial_ends_at ? String(sub.trial_ends_at) : null,
-          new Date().toISOString()) : null);
-        if (entRes.error || agrRes.error) { setEntitlements(null); return; }
+          new Date().toISOString()) : null;
+        setTrial(trialNow);
+        if (entRes.error || agrRes.error) {
+          setEntitlements(null); setReadOnly(false); return;
+        }
         const today = new Date().toISOString().slice(0, 10);
         const s = (v: unknown) => typeof v === "string" ? v : "";
         const agreements = (agrRes.data ?? []).map((r) => ({
@@ -172,8 +177,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         setExpiry(currentExpiryAlert(agreements.map((a) => ({
           effectiveTo: a.effectiveTo, status: a.status,
           effectiveFrom: a.effectiveFrom })), today));
+        const effAgr = effectiveAgreement(agreements, today);
+        // قراءة وتصدير فقط: لا اتفاقية سارية أو اشتراك منتهٍ/معلّق/ملغى.
+        setReadOnly(!effAgr || trialNow?.readOnly === true ||
+          ["cancelled", "expired"].includes(String(sub?.status ?? "")));
         setEntitlements(resolveEntitlements(rows, cid, today,
-          effectiveAgreement(agreements, today)?.fullAccess === true));
+          effAgr?.fullAccess === true,
+          typeof company?.tenant_type === "string" ? company.tenant_type : null));
       })();
     };
     supabase.auth.getSession().then(({ data }) => applySession(data.session));
@@ -326,6 +336,18 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 ? "انتهت تجربتك: بياناتك محفوظة للقراءة والتصدير فقط حتى الترقية أو موافقة مالك النظام."
                 : "تجربتك تنتهي قريباً")}
                 {trial.daysLeft !== null && <> ({tr("المتبقي")} <span dir="ltr">{trial.daysLeft}</span> {tr("يوم")})</>}</span>
+              <Button size="sm" variant="outline" className="ms-auto" onClick={async () => {
+                const rpc = supabase as unknown as { rpc: (f: string, a: object) =>
+                  Promise<{ error: unknown }> };
+                const cid2 = typeof current?.company?.id === "string" ? current.company.id : "";
+                const res = await rpc.rpc("request_upgrade", { p_company_id: cid2, p_note: null });
+                toast({ title: res.error ? tr("تعذر تنفيذ الإجراء") : tr("أُرسل طلبك لمالك النظام") });
+              }}>{tr("اطلب الترقية / فتح النظام")}</Button>
+            </div>
+          )}
+          {readOnly && !trial?.alert && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm font-medium">
+              <span>{tr("انتهى الاشتراك أو عُلّق؛ الحساب قراءة وتصدير فقط حتى اعتماد الترقية.")}</span>
               <Button size="sm" variant="outline" className="ms-auto" onClick={async () => {
                 const rpc = supabase as unknown as { rpc: (f: string, a: object) =>
                   Promise<{ error: unknown }> };

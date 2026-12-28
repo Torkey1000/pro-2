@@ -129,9 +129,8 @@ const LEVEL_RANK: Record<MeterLevel, number> = {
 };
 
 /**
- * تقييم اتفاقية شركة: بلا اتفاقية مسجلة لا حد يُفرض (وضع قائم قبل
- * التسجيل، كمشغّل القاعدة)، واتفاقية بدأت ثم انتهت/عُلّقت تمنع الإضافة،
- * واتفاقية مستقبلية وحدها لا تمنع قبل سريانها.
+ * تقييم اتفاقية شركة: بلا اتفاقية سارية (غائبة/مستقبلية/منتهية/معلقة)
+ * الحساب قراءة وتصدير فقط كحارس القاعدة، فلا إضافة حتى الاعتماد.
  */
 export function evaluateAgreement(
   agreements: CompanyAgreement[],
@@ -157,7 +156,7 @@ export function evaluateAgreement(
     branches: usageMeter("branches", usage.branches,
       limitForKind(limits, "branches"), thresholds),
   };
-  if (reason === "agreement_ended") {
+  if (reason !== "ok") {
     for (const m of Object.values(meters)) m.canAdd = false;
   }
   const overallLevel = (Object.values(meters) as UsageMeter[])
@@ -172,8 +171,8 @@ export function canAddWithinAgreement(
   kind: AgreementLimitKind,
   count = 1,
 ): { allowed: boolean; reason: AgreementReason | "limit_reached" | "ok" } {
-  if (evaluation.reason === "agreement_ended") {
-    return { allowed: false, reason: "agreement_ended" };
+  if (evaluation.reason !== "ok") {
+    return { allowed: false, reason: evaluation.reason };
   }
   const meter = evaluation.meters[kind];
   if (meter.limit !== null && meter.used !== null &&
@@ -396,11 +395,14 @@ const entitlementEffective = (e: CompanyEntitlement, today: string) =>
  */
 export function resolveEntitlements(
   rows: CompanyEntitlement[], companyId: string, today: string,
-  fullAccess = false,
+  fullAccess = false, tenantType?: string | null,
 ): ResolvedEntitlements {
   if (fullAccess) {
     const modules = {} as Record<ModuleKey, boolean>;
-    for (const key of MODULE_KEYS) modules[key] = true;
+    for (const key of MODULE_KEYS) {
+      // salon لغير الصالون مغلق خادمياً ولو استحقاق كامل.
+      modules[key] = !(key === "salon" && tenantType && tenantType !== "salon");
+    }
     return { configured: true, modules };
   }
   const mine = rows.filter((r) =>
@@ -413,8 +415,11 @@ export function resolveEntitlements(
       .filter((r) => r.moduleKey === key && entitlementEffective(r, today))
       .sort((a, b) => day(b.effectiveFrom ?? "").localeCompare(
         day(a.effectiveFrom ?? "")));
-    // صف واحد (كالصالون عند الإنشاء) لا يغلق بقية الأقسام:
-    // الافتراضي مفتوح، والإغلاق صريح فقط من مالك النظام.
+    if (key === "salon" && tenantType && tenantType !== "salon") {
+      modules[key] = false; continue;
+    }
+    // دلالة الغياب واحدة خادماً وواجهة: غائب = مفتوح، والإغلاق صريح
+    // فقط من مالك النظام؛ وعند الإنشاء تُزرع كل الأقسام صراحة.
     modules[key] = effective.length ? effective[0].enabled === true : true;
   }
   return { configured, modules };
@@ -431,10 +436,11 @@ export const isModuleEnabled = (
 export function isFeatureEnabled(
   rows: CompanyEntitlement[], companyId: string,
   moduleKey: ModuleKey, featureKey: string, today: string,
-  fullAccess = false,
+  fullAccess = false, tenantType?: string | null,
 ): boolean {
+  if (moduleKey === "salon" && tenantType && tenantType !== "salon") return false;
   if (fullAccess) return true;
-  const resolved = resolveEntitlements(rows, companyId, today);
+  const resolved = resolveEntitlements(rows, companyId, today, false, tenantType);
   if (!isModuleEnabled(resolved, moduleKey)) return false;
   const features = rows.filter((r) =>
     r.companyId === companyId && r.moduleKey === moduleKey &&

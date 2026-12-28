@@ -51,7 +51,8 @@
     "test:internal-partners": "node --experimental-strip-types scripts/test-internal-partners.mjs",
     "test:account-path": "node --experimental-strip-types scripts/test-account-path.mjs",
     "test:start-here": "node scripts/test-start-here.mjs",
-    "test:sales-path": "node --experimental-strip-types scripts/test-sales-path.mjs"
+    "test:sales-path": "node --experimental-strip-types scripts/test-sales-path.mjs",
+    "test:subscription-lock": "node --experimental-strip-types scripts/test-subscription-lock.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

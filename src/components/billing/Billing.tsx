@@ -1,6 +1,6 @@
 import { t as tr, formatCurrency, formatDate, DateText } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BadgeCheck, CreditCard, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ShieldAlert } from "lucide-react";
 import { db, fmt, isMissingTable, num, str, type Row } from "@/lib/ops";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import { useToast } from "@/hooks/use-toast";
@@ -18,9 +18,9 @@ import {
   type CompanyAgreement, type CompanyEntitlement, type ModuleKey,
 } from "./agreementLimits";
 import {
-  PLANS, annualPeriodEnd, checkLimit, daysRemaining, effectiveStatus,
-  invoiceEffectiveStatus, invoiceTotals, nextInvoiceNumber, planByCode,
-  trialEnd, usagePercent, type LimitKind, type Plan, type Subscription,
+  PLANS, checkLimit, daysRemaining, effectiveStatus,
+  invoiceEffectiveStatus, invoiceTotals, planByCode,
+  usagePercent, type LimitKind, type Plan, type Subscription,
   type SubscriptionStatus, type Usage,
 } from "./calc";
 
@@ -57,9 +57,8 @@ const MODULE_LABEL: Record<ModuleKey, string> = {
 };
 
 /**
- * فوترة اشتراكات مرحلة 12: خطط سنوية وتجربة 14 يوماً واشتراك شركة
- * وفواتير اشتراك وحدود، بلا بوابة دفع حقيقية — التفعيل والسداد يدويان
- * موثقان وبوسم ظاهر. قبل تطبيق الهجرة تعرض الخطط للمعاينة فقط.
+ * اشتراك الشركة واتفاقيتها: العميل يطلب الترقية أو تعديل الاتفاقية
+ * فقط؛ التفعيل والسداد والتمديد بيد مالك النظام خادمياً، ولا بوابة دفع.
  */
 export default function Billing() {
   const { toast } = useToast();
@@ -99,7 +98,7 @@ export default function Billing() {
   }), [planRows]);
 
   const liveSub = subs
-    .filter((s) => ["trial", "active", "past_due", "suspended"].includes(str(s.status)))
+    .filter((s) => ["trial", "active", "past_due", "suspended", "expired", "cancelled"].includes(str(s.status)))
     .sort((a, b) => str(b.created_at).localeCompare(str(a.created_at)))[0] ?? null;
   const currentPlan = liveSub
     ? plans.find((p) => p.id === str(liveSub.plan_id)) ??
@@ -140,7 +139,8 @@ export default function Billing() {
     effectiveTo: r.effective_to == null ? null : str(r.effective_to),
   }));
   const resolvedEntitlements = resolveEntitlements(
-    entitlements, companyId, today, currentAgreement?.fullAccess === true);
+    entitlements, companyId, today, currentAgreement?.fullAccess === true,
+    company ? str(company.tenant_type) || null : null);
 
   // تعبئة نموذج طلب التعديل من الاتفاقية والأقسام الحالية عند تحميلها.
   const agreementKey = currentAgreement?.id ?? "";
@@ -205,7 +205,7 @@ export default function Billing() {
       .filter((i) => str(i.company_id) === cid)
       .sort((a, b) => str(b.issued_at).localeCompare(str(a.issued_at))));
     const live = mySubs
-      .filter((s) => ["trial", "active", "past_due", "suspended"].includes(str(s.status)))
+      .filter((s) => ["trial", "active", "past_due", "suspended", "expired", "cancelled"].includes(str(s.status)))
       .sort((a, b) => str(b.created_at).localeCompare(str(a.created_at)))[0];
     setUsage({
       users: (usersRes.data ?? []).filter((r) =>
@@ -224,62 +224,17 @@ export default function Billing() {
   const fail = (message: string) =>
     toast({ title: tr("تعذر تنفيذ العملية"), description: message, variant: "destructive" });
 
-  /** بدء تجربة أو اشتراك سنوي يدوي: اشتراك + فاتورة اشتراك عند السنوي. */
-  const startPlan = async (plan: Plan & { id: string }, mode: "trial" | "annual") => {
-    if (missing || !plan.id || !companyId) {
-      fail(tr("طبّق هجرة مرحلة 12 أولاً لتفعيل الاشتراكات."));
-      return;
-    }
-    if (liveSub && effStatus && ["trial", "active", "past_due"].includes(effStatus)) {
-      fail(tr("يوجد اشتراك حي قائم؛ ألغه أو انتظر انتهاءه قبل بدء آخر."));
-      return;
-    }
+  /** طلب ترقية/فتح فقط: لا تفعيل ولا سداد ذاتي من العميل. */
+  const requestUpgrade = async () => {
+    if (!companyId) { fail(tr("تعذر تنفيذ الإجراء")); return; }
     setSaving(true);
-    const { data: auth } = await db.auth.getUser();
-    const periodEnd = annualPeriodEnd(today);
-    const res = await db.from("company_subscriptions").insert({
-      company_id: companyId, plan_id: plan.id,
-      status: mode === "trial" ? "trial" : "active",
-      trial_ends_at: mode === "trial" ? `${trialEnd(today, plan)}T23:59:59Z` : null,
-      current_period_start: today, current_period_end: periodEnd,
-      payment_provider: "manual_no_gateway", gateway_status: "not_connected",
-      created_by: auth.user?.id ?? null,
-    }).select("id").single();
-    if (res.error || !res.data) {
-      setSaving(false);
-      fail(res.error?.message ?? tr("تعذر تنفيذ العملية"));
-      return;
-    }
-    if (mode === "annual") {
-      const totals = invoiceTotals(plan);
-      const inv = await db.from("subscription_invoices").insert({
-        company_id: companyId, subscription_id: str(res.data.id),
-        number: nextInvoiceNumber(invoices.length, today),
-        period_start: today, period_end: periodEnd,
-        subtotal: totals.subtotal, vat_rate: totals.vatRate,
-        vat_amount: totals.vatAmount, total: totals.total,
-        status: "issued", due_date: today,
-        gateway_status: "not_connected",
-        notes: tr("سداد يدوي بلا بوابة دفع"),
-        created_by: auth.user?.id ?? null,
-      });
-      if (inv.error) fail(inv.error.message);
-    }
-    setSaving(false);
-    toast({ title: mode === "trial" ? tr("بدأت التجربة") : tr("فُعّل الاشتراك السنوي يدوياً") });
-    await load();
-  };
-
-  const updateSub = async (patch: Row, done: string) => {
-    if (!liveSub) return;
-    setSaving(true);
-    const res = await db.from("company_subscriptions")
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq("id", str(liveSub.id));
+    const rpc = db as unknown as { rpc: (f: string, a: object) =>
+      Promise<{ error: { message: string } | null }> };
+    const res = await rpc.rpc("request_upgrade",
+      { p_company_id: companyId, p_note: null });
     setSaving(false);
     if (res.error) { fail(res.error.message); return; }
-    toast({ title: tr(done) });
-    await load();
+    toast({ title: tr("أُرسل طلبك لمالك النظام") });
   };
 
   /** طلب تعديل اتفاقية (مسودة/مقدم): الاعتماد لجهة الاتفاقية الأخرى. */
@@ -332,18 +287,6 @@ export default function Billing() {
     await load();
   };
 
-  const markPaid = async (invoice: Row) => {
-    setSaving(true);
-    const res = await db.from("subscription_invoices").update({
-      status: "paid", paid_at: new Date().toISOString(),
-      payment_method: "bank_transfer", updated_at: new Date().toISOString(),
-    }).eq("id", str(invoice.id));
-    setSaving(false);
-    if (res.error) { fail(res.error.message); return; }
-    toast({ title: tr("سُجل سداد فاتورة الاشتراك يدوياً") });
-    await load();
-  };
-
   if (loading) return <p className="text-sm text-muted-foreground">{tr("جارٍ التحميل…")}</p>;
 
   return (
@@ -352,7 +295,7 @@ export default function Billing() {
         <ShieldAlert className="h-4 w-4" />
         <AlertTitle>{tr("بلا بوابة دفع — سداد يدوي فقط")}</AlertTitle>
         <AlertDescription>
-          {tr("لا يتم خصم أي مبلغ ولا تُطلب بطاقة؛ التفعيل والسداد يوثقان يدوياً حتى تتصل بوابة دفع لاحقاً.")}
+          {tr("التفعيل والسداد بيد مالك النظام فقط؛ اطلب الترقية وسيُفتح النظام بعد اعتماده.")}
         </AlertDescription>
       </Alert>
       {missing && (
@@ -360,7 +303,7 @@ export default function Billing() {
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>{tr("هجرة الاشتراكات غير مطبقة بعد")}</AlertTitle>
           <AlertDescription>
-            {tr("الخطط معروضة للمعاينة؛ طبّق هجرة مرحلة 12 بعد مرحلة 11 لتفعيل الاشتراك والحدود.")}
+            {tr("الخطط معروضة للمعاينة؛ اطلب الترقية من مالك النظام.")}
           </AlertDescription>
         </Alert>
       )}
@@ -377,7 +320,7 @@ export default function Billing() {
               <AlertTriangle className="h-4 w-4" />
               <AlertTitle>{tr("هجرة حدود الاتفاقية غير مطبقة بعد")}</AlertTitle>
               <AlertDescription>
-                {tr("العدّادات أدناه من البيانات الحالية بلا حدود مسجلة؛ لا إخفاء أقسام ولا منع حتى تُطبق الهجرة وتُسجل الاتفاقية.")}
+                {tr("لا اتفاقية مسجلة للشركة بعد؛ الحساب قراءة وتصدير فقط حتى يفعّله مالك النظام.")}
               </AlertDescription>
             </Alert>
           ) : currentAgreement ? (
@@ -402,7 +345,7 @@ export default function Billing() {
             <p className="text-sm text-muted-foreground">
               {agreementEval.reason === "agreement_ended"
                 ? tr("اتفاقية الشركة منتهية أو معلّقة؛ الإضافة الجديدة ممنوعة حتى التجديد.")
-                : tr("لا اتفاقية مسجلة للشركة بعد؛ العدّادات بلا حدود حتى تُسجل.")}
+                : tr("لا اتفاقية مسجلة للشركة بعد؛ الحساب قراءة وتصدير فقط حتى يفعّله مالك النظام.")}
             </p>
           )}
           {(Object.keys(AGREEMENT_KIND_LABEL) as AgreementLimitKind[]).map((kind) => {
@@ -453,7 +396,7 @@ export default function Billing() {
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                {tr("الأقسام غير مقيدة باتفاقية بعد؛ كل الأقسام ظاهرة.")}
+                {tr("لا اتفاقية مسجلة للشركة بعد؛ الحساب قراءة وتصدير فقط حتى يفعّله مالك النظام.")}
               </p>
             )}
             <p className="text-xs text-muted-foreground">
@@ -568,23 +511,17 @@ export default function Billing() {
                   </div>
                 );
               })}
-              <div className="flex flex-wrap gap-2">
-                {!subCalc.cancelAtPeriodEnd && effStatus !== "cancelled" && (
-                  <Button variant="outline" disabled={saving}
-                    onClick={() => void updateSub(
-                      { cancel_at_period_end: true }, "سيُلغى الاشتراك بنهاية الفترة")}>
-                    {tr("إلغاء بنهاية الفترة")}
+              {(effStatus === "expired" || effStatus === "suspended" ||
+                effStatus === "cancelled") && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm text-destructive">
+                    {tr("انتهى الاشتراك أو عُلّق؛ الحساب قراءة وتصدير فقط حتى اعتماد الترقية.")}
+                  </p>
+                  <Button disabled={saving} onClick={() => void requestUpgrade()}>
+                    {tr("اطلب الترقية / فتح النظام")}
                   </Button>
-                )}
-                {effStatus !== "cancelled" && (
-                  <Button variant="destructive" disabled={saving}
-                    onClick={() => void updateSub(
-                      { status: "cancelled", cancelled_at: new Date().toISOString() },
-                      "أُلغي الاشتراك")}>
-                    {tr("إلغاء فوري")}
-                  </Button>
-                )}
-              </div>
+                </div>
+              )}
             </>
           ) : currentAgreement ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -594,7 +531,7 @@ export default function Billing() {
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {tr("لا اشتراك حي للشركة بعد؛ ابدأ تجربة أو اشتراكاً سنوياً من الخطط.")}
+              {tr("لا اتفاقية مسجلة للشركة بعد؛ الحساب قراءة وتصدير فقط حتى يفعّله مالك النظام.")}
             </p>
           )}
         </CardContent>
@@ -616,16 +553,10 @@ export default function Billing() {
                   <li>{tr("فواتير الفترة")}: {fmt(plan.maxInvoicesPerPeriod)}</li>
                   <li>{tr("التجربة")}: {fmt(plan.trialDays)} {tr("يوم")}</li>
                 </ul>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" disabled={saving || missing}
-                    onClick={() => void startPlan(plan, "trial")}>
-                    <BadgeCheck className="me-1 h-4 w-4" />{tr("بدء التجربة")}
-                  </Button>
-                  <Button disabled={saving || missing}
-                    onClick={() => void startPlan(plan, "annual")}>
-                    <CreditCard className="me-1 h-4 w-4" />{tr("اشتراك سنوي يدوي")}
-                  </Button>
-                </div>
+                <Button disabled={saving || missing}
+                  onClick={() => void requestUpgrade()}>
+                  {tr("اطلب الترقية / فتح النظام")}
+                </Button>
               </CardContent>
             </Card>
           );
@@ -645,7 +576,7 @@ export default function Billing() {
                   <th className="p-2 text-start">{tr("الضريبة")}</th>
                   <th className="p-2 text-start">{tr("الإجمالي")}</th>
                   <th className="p-2 text-start">{tr("الحالة")}</th>
-                  <th className="p-2 text-start">{tr("إجراء")}</th>
+                  
                 </tr></thead>
                 <tbody>
                   {invoices.map((inv) => {
@@ -660,14 +591,6 @@ export default function Billing() {
                         <td className="p-2">{formatCurrency(num(inv.vat_amount))}</td>
                         <td className="p-2 font-semibold">{formatCurrency(num(inv.total))}</td>
                         <td className="p-2"><Badge variant="outline">{tr(STATUS_LABEL[st] ?? st)}</Badge></td>
-                        <td className="p-2">
-                          {st !== "paid" && st !== "void" && (
-                            <Button size="sm" variant="outline" disabled={saving}
-                              onClick={() => void markPaid(inv)}>
-                              {tr("تسجيل سداد يدوي")}
-                            </Button>
-                          )}
-                        </td>
                       </tr>
                     );
                   })}
@@ -677,6 +600,9 @@ export default function Billing() {
           ) : (
             <p className="text-sm text-muted-foreground">{tr("لا فواتير اشتراك بعد.")}</p>
           )}
+          <p className="pt-3 text-xs text-muted-foreground">
+            {tr("سداد فواتير الاشتراك يوثقه مالك النظام بعد التحقق؛ لا تسجيل سداد ذاتي.")}
+          </p>
         </CardContent>
       </Card>
     </div>

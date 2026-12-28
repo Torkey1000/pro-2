@@ -6,22 +6,41 @@ import {
 } from "@/components/billing/calc";
 
 /**
- * حارس حدود الاشتراك في الواجهة (مرحلة 12): قبل إضافة موظف/مستخدم/
- * فاتورة يقرأ اشتراك الشركة وخطتها واستهلاكها ويمنع عند بلوغ الحد أو
- * انتهاء الاشتراك، مرآة لمشغّل الهجرة. بلا هجرة مطبقة أو بلا اشتراك
- * يسمح (وضع قائم) ولا يكسر ما قبل مرحلة 12. رسائل بمفاتيح قاموس.
+ * حارس حدود الاشتراك في الواجهة: مرآة قفل الخادم مرحلة 1. لا اتفاقية
+ * سارية أو اشتراك منتهٍ/معلّق/ملغى = قراءة وتصدير فقط وطلب ترقية.
+ * اتفاقية سارية بلا اشتراك (داخلية) تعمل بحدودها. بلا جداول مطبقة
+ * بعد يتدهور بصدق ولا يكسر ما قبل الهجرة.
  */
 export async function subscriptionLimitError(kind: LimitKind): Promise<string | null> {
   const company = await fetchCurrentCompany();
   const companyId = company ? str(company.id) : "";
   if (!companyId) return null;
-  const subRes = await db.from("company_subscriptions").select("*");
-  if (subRes.error) return null; // هجرة غير مطبقة بعد: لا كسر للوضع القائم
-  const live = (subRes.data ?? [])
-    .filter((s) => str(s.company_id) === companyId &&
-      ["trial", "active", "past_due", "suspended"].includes(str(s.status)))
+  const [subRes, agrRes] = await Promise.all([
+    db.from("company_subscriptions").select("*"),
+    db.from("company_agreements").select("*"),
+  ]);
+  if (subRes.error || agrRes.error) return null; // هجرة غير مطبقة بعد
+  const today0 = new Date().toISOString().slice(0, 10);
+  const governing = (agrRes.data ?? [])
+    .filter((a) => str(a.company_id) === companyId &&
+      ["active", "suspended", "expired"].includes(str(a.status)) &&
+      str(a.effective_from) <= today0)
+    .sort((a, b) => str(b.effective_from).localeCompare(str(a.effective_from)) ||
+      str(b.created_at).localeCompare(str(a.created_at)))[0];
+  const hasAgreement = !!governing && str(governing.status) === "active" &&
+    (governing.effective_to == null || str(governing.effective_to) >= today0);
+  if (!hasAgreement) {
+    return "انتهى الاشتراك أو عُلّق؛ الحساب قراءة وتصدير فقط حتى اعتماد الترقية.";
+  }
+  const latest = (subRes.data ?? [])
+    .filter((s) => str(s.company_id) === companyId)
     .sort((a, b) => str(b.created_at).localeCompare(str(a.created_at)))[0];
-  if (!live) return null;
+  if (!latest) return null; // اتفاقية سارية بلا اشتراك: حدود الاتفاقية تحكم
+  const live = ["trial", "active", "past_due", "suspended"]
+    .includes(str(latest.status)) ? latest : null;
+  if (!live) {
+    return "انتهى الاشتراك أو عُلّق؛ الحساب قراءة وتصدير فقط حتى اعتماد الترقية.";
+  }
 
   const planRes = await db.from("subscription_plans").select("*");
   const planRow: Row | undefined = (planRes.data ?? [])
@@ -61,5 +80,5 @@ export async function subscriptionLimitError(kind: LimitKind): Promise<string | 
   if (check.allowed) return null;
   return check.reason === "limit_reached"
     ? "بلغت الشركة حد الخطة الحالي؛ رقِّ الاشتراك قبل الإضافة."
-    : "اشتراك الشركة غير نشط؛ جدّد الاشتراك قبل الإضافة.";
+    : "انتهى الاشتراك أو عُلّق؛ الحساب قراءة وتصدير فقط حتى اعتماد الترقية.";
 }
