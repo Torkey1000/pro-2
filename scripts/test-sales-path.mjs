@@ -1,0 +1,27 @@
+// مسار البيع: تصنيف، عناصر إلزامية، ترقيم، إشعار، XML/QR.
+import assert from "node:assert";
+import { classifyDocument, complianceGaps, isValidVatNumber, nextSequentialNumber, noteJournalLines, vatBreakdown } from "../src/components/finance/invoiceCompliance.ts";
+import { invoiceTotals, zatcaQrBase64, zatcaUblXml } from "../src/components/finance/calc.ts";
+import { isBalanced } from "../src/components/accounting/ledger/calc.ts";
+assert.equal(classifyDocument({buyerIsBusiness:true,total:1000}),"standard");
+assert.equal(classifyDocument({buyerIsBusiness:true,total:999.99}),"simplified");
+assert.equal(classifyDocument({buyerIsBusiness:false,total:50000}),"simplified");
+assert.ok(isValidVatNumber("300000000000003")); assert.ok(!isValidVatNumber("123"));
+assert.equal(nextSequentialNumber("INV",2026,["INV-2026-0001","INV-2026-0007","INV-2025-0099"]),"INV-2026-0008");
+const lines=[{description:"خدمة",quantity:1,unit_price:1000,vat_rate:15},{description:"معفى",quantity:1,unit_price:100,vat_rate:0}];
+const totals=invoiceTotals(lines); assert.equal(totals.vat,150);
+assert.deepEqual(vatBreakdown(lines).map(r=>r.category),["S","Z"]);
+const base={seller:{name:"منشأة",vat_number:"300000000000003",vat_registered:true,address:"الرياض"},buyer:{name:"عميل"},lines,issueDate:"2026-12-28"};
+assert.deepEqual(complianceGaps({documentType:"simplified",...base}),[]);
+assert.ok(complianceGaps({documentType:"standard",...base}).length>=2);
+assert.ok(complianceGaps({documentType:"credit_note",...base}).length===2);
+assert.ok(complianceGaps({documentType:"simplified",...base,seller:{name:"x",vat_registered:false,address:"y"}}).length===1);
+const acc={receivable:"rp",revenue:"re",vat:"vat"};
+assert.ok(isBalanced(noteJournalLines("credit_note",totals,acc)));
+assert.ok(isBalanced(noteJournalLines("debit_note",totals,acc)));
+const xml=zatcaUblXml({number:"CN-2026-0001",issue_date:"2026-12-28",issue_time:"10:00:00",document_type:"credit_note",original_number:"INV-2026-0001",uuid:"11111111-1111-4111-8111-111111111111",seller:{name:"منشأة",vat_number:"300000000000003"},buyer:{name:"عميل",vat_number:""},lines,totals});
+assert.ok(xml.includes(">381<")&&xml.includes("INV-2026-0001")&&xml.includes("<cbc:AllowanceTotalAmount currencyID=\"SAR\">0.00"));
+assert.ok(xml.includes("<cbc:ID>Z</cbc:ID>"));
+const qr=zatcaQrBase64({number:"INV-1",issue_date:"2026-12-28",issue_time:"10:00:00",seller:{name:"منشأة",vat_number:"300000000000003"},buyer:{name:"",vat_number:""},lines,totals});
+assert.ok(qr.length>20);
+console.log("sales-path ok");
