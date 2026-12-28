@@ -9,6 +9,7 @@ import { PartnersList } from "@/components/partners/PartnersList";
 import PartnerForm from "@/components/partners/PartnerForm";
 import CapitalInfo from "@/components/partners/capital/CapitalInfo";
 import OwnershipLedger from "@/components/partners/ownership/OwnershipLedger";
+import InternalPartners from "@/components/partners/InternalPartners";
 import PageHeader from "@/components/PageHeader";
 
 export default function PartnersPage() {
@@ -28,6 +29,7 @@ export default function PartnersPage() {
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="list">{tr("قائمة الشركاء")}</TabsTrigger>
                         <TabsTrigger value="ledger">{tr("سجل الحصص")}</TabsTrigger>
+            <TabsTrigger value="internal">{tr("شركاء داخليون / اتفاقيون")}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="list">
@@ -36,6 +38,10 @@ export default function PartnersPage() {
 
           <TabsContent value="ledger">
             <OwnershipLedger />
+          </TabsContent>
+
+          <TabsContent value="internal">
+            <InternalPartners />
           </TabsContent>
 
           <TabsContent value="new">
