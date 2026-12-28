@@ -2,6 +2,7 @@ import { DateText } from "@/i18n";
 import { t as tr, currentLocale } from '../../../i18n';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -130,6 +131,7 @@ export default function HRAutomation() {
     }
     setSaving(true);
     const { error } = await db.from("leave_requests").insert({
+      company_id: await fetchCurrentCompanyId(),
       employee_id: employeeId, leave_type: leaveType,
       start_date: startDate, end_date: endDate, days: requestedDays,
       reason: reason || null,
@@ -168,7 +170,9 @@ export default function HRAutomation() {
       return;
     }
     setSaving(true);
+    const companyId = await fetchCurrentCompanyId();
     const rows = missing.map((t) => ({
+      company_id: companyId,
       employee_id: selectedEmployee.id,
       title: t.title,
       responsible: t.responsible,

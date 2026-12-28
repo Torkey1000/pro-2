@@ -3,6 +3,7 @@ import { t as tr, currentLocale } from '../../../i18n';
 import { useState, useEffect, useCallback } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import type { JournalEntry } from "@/types/database";
 
 export const useJournalEntries = () => {
@@ -65,6 +66,7 @@ export const useJournalEntries = () => {
       }
       
       const entryToAdd = {
+        company_id: await fetchCurrentCompanyId(),
         description: entry.description,
         entry_date: entry.entry_date,
         entry_name: entry.entry_name,
@@ -77,7 +79,7 @@ export const useJournalEntries = () => {
       
       const { data, error } = await supabase
         .from("journal_entries")
-        .insert(entryToAdd)
+        .insert(entryToAdd as never)
         .select();
 
       if (error) throw error;

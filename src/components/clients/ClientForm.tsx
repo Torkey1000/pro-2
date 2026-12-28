@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 
 export interface Client {
   id?: string;
@@ -61,7 +62,7 @@ const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSubmit, onSucces
     setSaving(true);
     const { error } = initialData?.id
       ? await supabase.from("clients").update(row).eq("id", initialData.id)
-      : await supabase.from("clients").insert(row);
+      : await supabase.from("clients").insert({ ...row, company_id: await fetchCurrentCompanyId() } as never);
     setSaving(false);
     if (error) {
       toast({ variant: "destructive", title: tr("خطأ في حفظ العميل"), description: error.message });

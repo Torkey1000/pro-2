@@ -4,6 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { lockedPeriodFor, type AccountingPeriod } from "@/components/periods/calc";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
+import { insertJournal } from "@/lib/ops";
+import {
+  ACCOUNT_ROLES, ROLE_KEYS, newIdempotencyKey, resolveRole, selectorOptions,
+  sourceKey, type AccountRole,
+} from "@/lib/accountRoles";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,6 +69,8 @@ export default function Ledger() {
   const [periods, setPeriods] = useState<AccountingPeriod[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [entryKey, setEntryKey] = useState("");
+  const [roleSaving, setRoleSaving] = useState("");
 
   const today = new Date().toISOString().slice(0, 10);
   const [entryDate, setEntryDate] = useState(today);
@@ -123,6 +131,8 @@ export default function Ledger() {
   // فكان العكسي يصطدم بـ duplicate entry_no. نبدأ من أعلى رقم موجود +1
   // ونعيد المحاولة برقم أعلى عند أي تعارض.
   async function insertEntry(values: Record<string, unknown>) {
+    const companyId = await fetchCurrentCompanyId();
+    values = { ...values, company_id: companyId };
     let nextNo = entries.reduce((m, e) => Math.max(m, Number(e.entry_no) || 0), 0) + 1;
     for (let attempt = 0; attempt < 8; attempt++) {
       const res = await db.from("journal_entries_v2")
@@ -132,6 +142,35 @@ export default function Ledger() {
       nextNo += 1;
     }
     return db.from("journal_entries_v2").insert({ ...values, entry_no: nextNo }).select("id").single();
+  }
+
+  /* خريطة الحسابات الافتراضية بالمعنى لهذه المنشأة: ربط صريح يلغي
+     ربط الحامل السابق، وغياب عمود الهجرة خطأ معلن لا حفظ وهمي. */
+  async function saveRole(role: AccountRole, accountId: string) {
+    setRoleSaving(role);
+    const previous = accounts.find((a) => a.account_role === role && a.id !== accountId);
+    if (previous) {
+      const cleared = await db.from("chart_of_accounts")
+        .update({ account_role: null }).eq("id", previous.id);
+      if (cleared.error) {
+        setRoleSaving("");
+        toast({ title: tr("تعذر حفظ الربط؛ هل طُبقت هجرة مرحلة 3؟"), description: cleared.error.message, variant: "destructive" });
+        return;
+      }
+    }
+    if (accountId) {
+      const res = await db.from("chart_of_accounts")
+        .update({ account_role: role }).eq("id", accountId);
+      if (res.error) {
+        setRoleSaving("");
+        toast({ title: tr("تعذر حفظ الربط؛ هل طُبقت هجرة مرحلة 3؟"), description: res.error.message, variant: "destructive" });
+        await load();
+        return;
+      }
+    }
+    setRoleSaving("");
+    toast({ title: tr("حُفظ ربط «{0}»", ACCOUNT_ROLES[role].label) });
+    await load();
   }
 
   async function createEntry(post: boolean) {
@@ -156,6 +195,23 @@ export default function Ledger() {
     if (!post && lockedNew) {
       toast({ title: tr("تنبيه: التاريخ داخل فترة مقفلة"), description: tr("سيُحفظ مسودة فقط ولن يمكن ترحيله ما دامت الفترة «{0}» مقفلة.", lockedNew.name) });
     }
+    if (post) {
+      const key = entryKey || newIdempotencyKey("manual-journal");
+      setEntryKey(key);
+      setSaving(true);
+      const journal = await insertJournal(description.trim(), entryDate,
+        documentRef.trim(), clean, { idempotencyKey: key });
+      setSaving(false);
+      if (!journal.id) {
+        toast({ title: tr("فشل ترحيل القيد ذرياً؛ لم يُكتب شيء جزئي"), description: journal.error ?? undefined, variant: "destructive" });
+        return;
+      }
+      toast({ title: tr("رُحِّل القيد"), description: tr("القيد المرحَّل مقفل، وتصحيحه بقيد عكسي فقط.") });
+      setEntryKey(""); setDescription(""); setDocumentRef("");
+      setDraftLines([emptyLine(), emptyLine()]);
+      await load();
+      return;
+    }
     setSaving(true);
     const { data: userData } = await db.auth.getUser();
     const { data: entry, error } = await insertEntry({
@@ -170,28 +226,17 @@ export default function Ledger() {
       toast({ title: tr("فشل إنشاء القيد"), description: error?.message, variant: "destructive" });
       return;
     }
+    const lineCompanyId = await fetchCurrentCompanyId();
     const { error: linesError } = await db
       .from("journal_lines")
-      .insert(clean.map((l) => ({ ...l, entry_id: entry.id })));
+      .insert(clean.map((l) => ({ ...l, entry_id: entry.id, company_id: lineCompanyId })));
     if (linesError) {
       setSaving(false);
       toast({ title: tr("فشل حفظ بنود القيد"), description: linesError.message, variant: "destructive" });
       await load();
       return;
     }
-    if (post) {
-      const { error: postError } = await db
-        .from("journal_entries_v2")
-        .update({ status: "posted", posted_by: userData.user?.id ?? null })
-        .eq("id", entry.id);
-      if (postError) {
-        toast({ title: tr("حُفظ مسودة ولم يُرحَّل"), description: postError.message, variant: "destructive" });
-      } else {
-        toast({ title: tr("رُحِّل القيد"), description: tr("القيد المرحَّل مقفل، وتصحيحه بقيد عكسي فقط.") });
-      }
-    } else {
-      toast({ title: tr("حُفظ القيد مسودة") });
-    }
+    toast({ title: tr("حُفظ القيد مسودة") });
     setSaving(false);
     setDescription("");
     setDocumentRef("");
@@ -226,46 +271,28 @@ export default function Ledger() {
       toast({ title: tr("الفترة مقفلة"), description: tr("الفترة «{0}» مقفلة؛ لا يُرحَّل قيد بتاريخ {1} فيها. احفظه مسودة أو غيّر التاريخ.", lockedRev.name, today), variant: "destructive" });
       return;
     }
-    const { data: userData } = await db.auth.getUser();
-    // مسودة عكسي صفرية متروكة من محاولة فاشلة سابقة (مثل JE-2026-0002):
-    // نعيد استخدامها بدل إنشاء مسودة جديدة كل مرة، دون حذف من القاعدة.
-    const orphan = entries.find((e) => e.status === "draft" && e.reversal_of === entry.id && linesOf(e.id).length === 0);
-    const { data: reversal, error } = orphan
-      ? { data: { id: orphan.id }, error: null }
-      : await insertEntry({
-        entry_date: today,
-        description: tr("قيد عكسي للقيد رقم {0}: {1}", entry.entry_no, entry.description),
-        document_ref: entry.document_ref,
-        status: "draft",
-        reversal_of: entry.id,
-        created_by: userData.user?.id ?? null,
-      });
-    if (error || !reversal) {
-      toast({ title: tr("فشل إنشاء القيد العكسي"), description: error?.message, variant: "destructive" });
-      return;
-    }
-    const { error: linesError } = await db
-      .from("journal_lines")
-      .insert(reversalLines(linesOf(entry.id)).map((l) => ({ ...l, entry_id: reversal.id })));
-    if (linesError) {
-      toast({ title: tr("فشل حفظ بنود العكسي"), description: linesError.message, variant: "destructive" });
+    if (entry.status !== "posted") return;
+    setSaving(true);
+    const journal = await insertJournal(
+      tr("قيد عكسي للقيد رقم {0}: {1}", entry.entry_no, entry.description),
+      today, entry.document_ref ?? "", reversalLines(linesOf(entry.id)),
+      { idempotencyKey: sourceKey("journal-reversal", entry.id), reversalOf: entry.id });
+    if (!journal.id) {
+      setSaving(false);
+      toast({ title: tr("فشل إنشاء القيد العكسي"), description: journal.error ?? undefined, variant: "destructive" });
       await load();
       return;
     }
-    const { error: postError } = await db
+    const { error } = await db
       .from("journal_entries_v2")
-      .update({ status: "posted", posted_by: userData.user?.id ?? null })
-      .eq("id", reversal.id);
-    if (postError) {
-      toast({ title: tr("أُنشئ العكسي مسودة ولم يُرحَّل"), description: postError.message, variant: "destructive" });
-      await load();
-      return;
-    }
-    await db
-      .from("journal_entries_v2")
-      .update({ status: "reversed", reversed_by: reversal.id })
+      .update({ status: "reversed", reversed_by: journal.id })
       .eq("id", entry.id);
-    toast({ title: tr("عُكس القيد"), description: tr("صُفِّر أثره المحاسبي وبقي موثقاً.") });
+    setSaving(false);
+    if (error) {
+      toast({ title: tr("رُحِّل العكسي وتعذر وسم الأصلي معكوساً؛ راجع الدفاتر قبل أي إعادة"), description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: tr("عُكس القيد"), description: tr("صُفِّر أثره المحاسبي وبقي موثقاً.") });
+    }
     await load();
   }
 
@@ -310,6 +337,40 @@ export default function Ledger() {
             </span>
           </CardContent></Card>
       </div>
+
+      <Card>
+        <CardHeader><CardTitle>{tr("خريطة الحسابات الافتراضية بالمعنى")}</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            {tr("كل منشأة تربط الدور المحاسبي بحسابها مهما اختلف رقمه. بلا ربط صريح لا يُختار حساب بصمت: مطابقة اسم وحيدة فقط، والالتباس يوقف الترحيل حتى الربط هنا.")}
+          </p>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {ROLE_KEYS.map((role) => {
+              const resolved = resolveRole(accounts, role);
+              return (
+                <div key={role} className="space-y-1">
+                  <Label>{tr(ACCOUNT_ROLES[role].label)}{" "}
+                    <Badge variant={resolved.source === "explicit" ? "default"
+                      : resolved.source === "name" ? "secondary" : "destructive"}>
+                      {resolved.source === "explicit" ? tr("مربوط")
+                        : resolved.source === "name" ? tr("بالاسم")
+                        : resolved.reason === "ambiguous" ? tr("ملتبس") : tr("غير مربوط")}
+                    </Badge>
+                  </Label>
+                  <select className="h-10 w-full rounded-md border bg-background px-2"
+                    value={resolved.accountId} disabled={roleSaving === role}
+                    onChange={(e) => void saveRole(role, e.target.value)}>
+                    <option value="">{tr("اختر الحساب…")}</option>
+                    {selectorOptions(accounts, role).map((a) => (
+                      <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle>{tr("قيد محاسبي جديد (مزدوج متوازن)")}</CardTitle></CardHeader>
@@ -475,6 +536,8 @@ export default function Ledger() {
                 <li key={a.id} className={a.is_postable ? "" : "font-bold"}>
                   <span dir="ltr">{a.account_number}</span> — {a.name_ar}
                   <span className="text-muted-foreground"> ({TYPE_LABEL[a.account_type]})</span>
+                  {a.account_role && ACCOUNT_ROLES[a.account_role as AccountRole] && (
+                    <Badge variant="outline" className="ms-2">{tr(ACCOUNT_ROLES[a.account_role as AccountRole].label)}</Badge>)}
                   {!a.is_active && <Badge variant="secondary" className="ms-2">{tr("غير نشط")}</Badge>}
                 </li>
               ))}

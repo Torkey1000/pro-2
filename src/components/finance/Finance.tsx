@@ -5,7 +5,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
-import { lockedPeriodError } from "@/lib/ops";
+import { callAtomic, insertJournal } from "@/lib/ops";
+import {
+  defaultAccount, defaultAccountOf, newIdempotencyKey, purchaseJournalLines,
+  purchaseSplit, selectorOptions, selectorOptionsByType, sourceKey, type AccountRole,
+} from "@/lib/accountRoles";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,6 +100,7 @@ export default function Finance() {
   const [accRE, setAccRE] = useState("");
   const [accVat, setAccVat] = useState("");
   const [payFor, setPayFor] = useState<string | null>(null);
+  const [payKey, setPayKey] = useState("");
   const [payAmount, setPayAmount] = useState(0);
   const [payBank, setPayBank] = useState("");
   const [bankName, setBankName] = useState("");
@@ -149,23 +154,16 @@ export default function Finance() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const postable = useMemo(() => accounts.filter((a) => a.is_postable && a.is_active), [accounts]);
-  const findAccount = useCallback((numbers: string[], words: string[], types: string[]) =>
-    postable.find((a) => numbers.includes(a.account_number))?.id
-    ?? postable.find((a) => types.includes(a.account_type) && words.some((w) => (a.name_ar ?? "").includes(w)))?.id
-    ?? postable.find((a) => types.includes(a.account_type))?.id ?? "", [postable]);
-
   useEffect(() => {
-    if (!postable.length) return;
-    setAccRP(kind === "sales"
-      ? findAccount(["1130", "1120"], ["ذمم", "عملاء", "مدين"], ["asset"])
-      : findAccount(["2110", "2120"], ["ذمم", "مورد", "دائن"], ["liability"]));
+    if (!accounts.length) return;
+    // افتراضيات بالمعنى لكل منشأة؛ الغائب فارغ صريح يجبر الاختيار.
+    setAccRP(defaultAccount(accounts, kind === "sales" ? "receivables" : "payables"));
     setAccRE(kind === "sales"
-      ? findAccount(["4100"], ["إيراد"], ["revenue"])
-      : findAccount(["5100", "5200"], ["مصروف", "تكلفة"], ["expense"]));
-    setAccVat(findAccount(["2140", "2150"], ["ضريبة القيمة"], ["liability", "asset"]));
-    setBankAccountId((v) => v || findAccount(["1120", "1110"], ["بنك", "نقد"], ["asset"]));
-  }, [kind, postable, findAccount]);
+      ? defaultAccountOf(accounts, ["service_revenue", "sales_revenue"])
+      : defaultAccount(accounts, "purchase_expense"));
+    setAccVat(defaultAccount(accounts, kind === "sales" ? "vat_payable" : "vat_input"));
+    setBankAccountId((v) => v || defaultAccountOf(accounts, ["bank", "cash"]));
+  }, [kind, accounts]);
 
   const paidBy = useMemo(() => {
     const m = new Map<string, number>();
@@ -184,10 +182,12 @@ export default function Finance() {
   const payAging = agingOf(purchases);
   const cashIds = useMemo(() => {
     const ids = new Set<string>(banks.map((b) => bankLedgerAccountId(b)).filter(Boolean));
-    const cash = postable.find((a) => a.account_number === "1110");
-    if (cash) ids.add(cash.id);
+    const cash = defaultAccount(accounts, "cash");
+    if (cash) ids.add(cash);
+    const bank = defaultAccount(accounts, "bank");
+    if (bank) ids.add(bank);
     return [...ids];
-  }, [banks, postable]);
+  }, [banks, accounts]);
   const stmts = useMemo(() => statements(accounts, entries, journalLines, cashIds), [accounts, entries, journalLines, cashIds]);
 
   /* ملخص حي من فواتير/دفعات الشاشة نفسها: مفوتر ومحصّل الشهر الحالي
@@ -217,31 +217,6 @@ export default function Finance() {
           paidBy.get(str(i.id)) ?? 0, today) === "overdue"),
     };
   }, [sales, payments, paidBy, today]);
-
-  async function insertJournal(description: string, date: string, ref: string, lines: ReturnType<typeof issueJournalLines>) {
-    // حارس إقفال الفترات (مرحلة 6): لا قيد مرحلاً بتاريخ داخل فترة مقفلة.
-    const locked = await lockedPeriodError(date);
-    if (locked) return { id: null, error: locked };
-    const { data: auth } = await db.auth.getUser();
-    let nextNo = entries.reduce((m, e) => Math.max(m, Number(e.entry_no) || 0), 0) + 1;
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const res = await db.from("journal_entries_v2").insert({
-        entry_no: nextNo, entry_date: date, description, document_ref: ref,
-        status: "draft", created_by: auth.user?.id ?? null,
-      }).select("id").single();
-      if (!res.error && res.data) {
-        const entryId = str(res.data.id);
-        const le = await db.from("journal_lines").insert(lines.map((l) => ({ ...l, entry_id: entryId })));
-        if (le.error) return { id: null, error: le.error.message };
-        const pe = await db.from("journal_entries_v2").update({ status: "posted", posted_by: auth.user?.id ?? null }).eq("id", entryId);
-        if (pe.error) return { id: null, error: pe.error.message };
-        return { id: entryId, error: null };
-      }
-      if (!res.error || !/duplicate|unique/i.test(res.error.message)) return { id: null, error: res.error?.message ?? "journal" };
-      nextNo += 1;
-    }
-    return { id: null, error: "entry_no" };
-  }
 
   async function createInvoice(issue: boolean) {
     const name = partnerName.trim() || str(clients.find((c) => str(c.id) === clientId)?.name);
@@ -295,6 +270,7 @@ export default function Finance() {
 
   async function issueInvoice(inv: Row, passedLines?: Row[]) {
     const docType = (str(inv.document_type) || "simplified") as DocumentType;
+    const invLineRows = passedLines ?? invLines.filter((l) => str(l.invoice_id) === str(inv.id));
     if (inv.kind === "sales") {
       const sellerAddress = [str(company?.district), str(company?.cr_city), str(company?.address)].filter(Boolean).join("، ");
       const gaps = complianceGaps({
@@ -303,13 +279,12 @@ export default function Finance() {
           vat_registered: company?.vat_registered === true, address: sellerAddress },
         buyer: { name: str(inv.partner_name), vat_number: str(inv.partner_vat_number),
           cr_number: str(inv.partner_cr_number), address: str(inv.partner_address) },
-        lines: (passedLines ?? invLines.filter((l) => str(l.invoice_id) === str(inv.id))).map((l) => ({
+        lines: invLineRows.map((l) => ({
           description: str(l.description), quantity: num(l.quantity), unit_price: num(l.unit_price),
           discount_percent: num(l.discount_percent), vat_rate: num(l.vat_rate) })),
         issueDate: str(inv.issue_date) || today,
         originalNumber: str(inv.original_number), noteReason: str(inv.note_reason),
       });
-      // عنوان البائع وحده لا يوقف بيعاً نقدياً مبسطاً قبل اكتمال الملف؛ الباقي يوقف الإصدار.
       const blocking = gaps.filter((g) => !g.startsWith("عنوان البائع"));
       if (blocking.length) {
         toast({ title: tr("عناصر فاتورة إلزامية ناقصة"), description: blocking.join("؛ "), variant: "destructive" });
@@ -317,25 +292,45 @@ export default function Finance() {
       }
     }
     const t = { subtotal: num(inv.subtotal), discount: num(inv.discount), taxable: num(inv.taxable), vat: num(inv.vat), total: num(inv.total) };
-    const lines = (docType === "credit_note" || docType === "debit_note")
-      ? noteJournalLines(docType, t, { receivable: str(inv.receivable_payable_account_id),
-          revenue: str(inv.revenue_expense_account_id), vat: str(inv.vat_account_id),
-          project_id: str(inv.project_id) || null })
-      : issueJournalLines(str(inv.kind) as InvoiceKind, t, {
-      receivableOrPayable: str(inv.receivable_payable_account_id),
-      revenueOrExpense: str(inv.revenue_expense_account_id),
-      vat: str(inv.vat_account_id), project_id: str(inv.project_id) || null,
-    });
-    /* مخزون البنود المرتبطة بمنتج متتبَّع: خصم + قيد تكلفة عند إصدار مبيعات،
-       وإضافة عند مشتريات مباشرة. فاتورة مورد مرتبطة بأمر شراء لا تضيف (الاستلام أضاف).
-       الحركات أولاً حتى تكون إعادة المحاولة بعد فشل قيد آمنة بلا خصم مكرر. */
-    const invLineRows = passedLines ?? invLines.filter((l) => str(l.invoice_id) === str(inv.id));
-    const tracked = invLineRows.filter((l) => {
+    const isNote = docType === "credit_note" || docType === "debit_note";
+    /* بنود متتبعة مخزونياً: مبيعات تخصم + تكلفة، ومشتريات مباشرة تضيف
+       وتُرسمل مخزوناً لا مصروفاً (منع الازدواج). مرتبطة بأمر شراء:
+       الاستلام أضاف ورسمل، فالمقابل GRNI للمتتبع ومصروف لغيره. */
+    const tracked = isNote ? [] : invLineRows.filter((l) => {
       const product = products.find((p) => str(p.id) === str(l.product_id));
       return product && product.is_stock_tracked !== false;
     });
-    let stockJournalId: string | null = null;
     const skipStockIn = inv.kind === "purchase" && !!str(inv.purchase_order_id);
+    const split = purchaseSplit(invLineRows.map((l) => ({
+      quantity: num(l.quantity), unit_price: num(l.unit_price),
+      discount_percent: num(l.discount_percent), tracked: tracked.includes(l),
+    })), t.taxable);
+    const inventoryAcc = defaultAccount(accounts, "inventory");
+    const lines = isNote
+      ? noteJournalLines(docType, t, { receivable: str(inv.receivable_payable_account_id),
+          revenue: str(inv.revenue_expense_account_id), vat: str(inv.vat_account_id),
+          project_id: str(inv.project_id) || null })
+      : inv.kind === "purchase"
+        ? purchaseJournalLines(t, split, {
+            inventory: skipStockIn
+              ? defaultAccount(accounts, "grni") || str(inv.revenue_expense_account_id)
+              : inventoryAcc,
+            expenseOrGrni: str(inv.revenue_expense_account_id),
+            vatInput: str(inv.vat_account_id),
+            payables: str(inv.receivable_payable_account_id),
+          }, str(inv.project_id) || null)
+        : issueJournalLines("sales", t, {
+            receivableOrPayable: str(inv.receivable_payable_account_id),
+            revenueOrExpense: str(inv.revenue_expense_account_id),
+            vat: str(inv.vat_account_id), project_id: str(inv.project_id) || null,
+          });
+    if (lines.some((l) => !l.account_id)) {
+      toast({ title: tr("حساب افتراضي غير مربوط لهذه المنشأة؛ اربطه من خريطة الحسابات في المحاسبة ثم أعد الإصدار"), variant: "destructive" });
+      return;
+    }
+    // حركات المخزون وقيد التكلفة يُجهزان قبل أي كتابة حتى لا فشل جزئي صامت.
+    let movementRows: Row[] = [];
+    let cogsLines: ReturnType<typeof cogsJournalLines> = [];
     if (tracked.length && !skipStockIn) {
       if (tracked.some((l) => !str(l.warehouse_id))) {
         toast({ title: tr("بند مرتبط بمنتج بلا مستودع؛ اختر المستودع قبل الإصدار"), variant: "destructive" });
@@ -372,7 +367,7 @@ export default function Finance() {
             }
           }
           let cogsTotal = 0;
-          const movementRows = tracked.map((l) => {
+          movementRows = tracked.map((l) => {
             const avg = stock.get(str(l.product_id))?.avgCost ?? 0;
             cogsTotal = Math.round((cogsTotal + avg * num(l.quantity)) * 100) / 100;
             return {
@@ -384,29 +379,16 @@ export default function Finance() {
             };
           });
           const firstProduct = products.find((p) => str(p.id) === str(tracked[0].product_id));
-          const cogsId = str(firstProduct?.cogs_account_id) || findAccount(["5110", "5100"], ["تكلفة"], ["expense"]);
-          const invId = str(firstProduct?.inventory_account_id) || findAccount(["1140", "1150"], ["مخزون"], ["asset"]);
+          const cogsId = str(firstProduct?.cogs_account_id) || defaultAccount(accounts, "cogs");
+          const invId = str(firstProduct?.inventory_account_id) || inventoryAcc;
           if (cogsTotal > 0 && (!cogsId || !invId)) {
-            toast({ title: tr("اختر حسابي المخزون وتكلفة البضاعة المباعة للمنتج قبل الإصدار"), variant: "destructive" });
+            toast({ title: tr("اربط حسابي المخزون وتكلفة البضاعة المباعة من خريطة الحسابات قبل الإصدار"), variant: "destructive" });
             return;
           }
-          const mvInsert = await db.from("stock_movements").insert(movementRows);
-          if (mvInsert.error) {
-            toast({ title: tr("فشل خصم المخزون"), description: mvInsert.error.message, variant: "destructive" });
-            return;
-          }
-          if (cogsTotal > 0) {
-            const cogsJournal = await insertJournal(
-              `${tr("تكلفة بضاعة مباعة")} ${str(inv.number)}`, str(inv.issue_date) || today,
-              str(inv.number), cogsJournalLines(cogsTotal, cogsId, invId, str(inv.project_id) || null));
-            if (!cogsJournal.id) {
-              toast({ title: tr("خُصم المخزون لكن فشل قيد التكلفة؛ أعد الإصدار ولن يُخصم مرتين"), description: cogsJournal.error ?? undefined, variant: "destructive" });
-              return;
-            }
-            stockJournalId = cogsJournal.id;
-          }
+          if (cogsTotal > 0)
+            cogsLines = cogsJournalLines(cogsTotal, cogsId, invId, str(inv.project_id) || null);
         } else {
-          const movementRows = tracked.map((l) => ({
+          movementRows = tracked.map((l) => ({
             company_id: company?.id ?? null, product_id: str(l.product_id),
             warehouse_id: str(l.warehouse_id), kind: "in", quantity: num(l.quantity),
             unit_cost: Math.round(num(l.unit_price) * (1 - num(l.discount_percent) / 100) * 10000) / 10000,
@@ -414,20 +396,8 @@ export default function Finance() {
             source_type: "purchase_invoice", source_id: str(inv.id),
             reference: str(inv.number), created_by: auth.user?.id ?? null,
           }));
-          const mvInsert = await db.from("stock_movements").insert(movementRows);
-          if (mvInsert.error) {
-            toast({ title: tr("فشل إضافة المخزون"), description: mvInsert.error.message, variant: "destructive" });
-            return;
-          }
         }
       }
-    }
-    const journal = await insertJournal(
-      `${inv.kind === "sales" ? tr("فاتورة مبيعات") : tr("فاتورة مشتريات")} ${str(inv.number)} — ${str(inv.partner_name)}`,
-      str(inv.issue_date) || today, str(inv.number), lines);
-    if (!journal.id) {
-      toast({ title: tr("فشل ترحيل قيد الفاتورة"), description: journal.error ?? undefined, variant: "destructive" });
-      return;
     }
     const issueTime = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Riyadh", hour12: false });
     const qr = zatcaQrBase64({
@@ -436,6 +406,54 @@ export default function Finance() {
       buyer: { name: str(inv.partner_name), vat_number: str(inv.partner_vat_number) },
       lines: [], totals: t,
     });
+    const journalDesc = `${inv.kind === "sales" ? tr("فاتورة مبيعات") : tr("فاتورة مشتريات")} ${str(inv.number)} — ${str(inv.partner_name)}`;
+    /* ذرياً: قيد + حركات + قيد تكلفة + حالة في معاملة واحدة بمفتاح
+       حتمي للفاتورة، فإعادة الإصدار لا تكرر شيئاً. */
+    const rpc = await callAtomic<Row>("issue_invoice_atomic", {
+      p_invoice_id: str(inv.id),
+      p_idempotency_key: sourceKey("invoice-issue", str(inv.id)),
+      p_journal_description: journalDesc,
+      p_journal_date: str(inv.issue_date) || today,
+      p_journal_lines: lines,
+      p_stock_movements: movementRows,
+      p_stock_journal_description: `${tr("تكلفة بضاعة مباعة")} ${str(inv.number)}`,
+      p_stock_journal_lines: cogsLines,
+      p_zatca_qr: qr, p_issue_time: issueTime,
+    });
+    if (!rpc.missingRpc) {
+      if (rpc.error) {
+        toast({ title: tr("فشل إصدار الفاتورة ذرياً؛ لم يُكتب شيء جزئي"), description: rpc.error, variant: "destructive" });
+        return;
+      }
+      toast({ title: tr("أُصدرت الفاتورة ورُحِّل قيدها") });
+      await load();
+      return;
+    }
+    // ما قبل هجرة مرحلة 3: مسار قديم معلن بمفاتيح قيد حتمية وحراس تكرار.
+    let stockJournalId: string | null = null;
+    if (movementRows.length) {
+      const mvInsert = await db.from("stock_movements").insert(movementRows);
+      if (mvInsert.error) {
+        toast({ title: tr("فشل حركة المخزون"), description: mvInsert.error.message, variant: "destructive" });
+        return;
+      }
+      if (cogsLines.length) {
+        const cogsJournal = await insertJournal(
+          `${tr("تكلفة بضاعة مباعة")} ${str(inv.number)}`, str(inv.issue_date) || today,
+          str(inv.number), cogsLines, { idempotencyKey: sourceKey("invoice-cogs", str(inv.id)) });
+        if (!cogsJournal.id) {
+          toast({ title: tr("خُصم المخزون لكن فشل قيد التكلفة؛ أعد الإصدار ولن يُخصم مرتين"), description: cogsJournal.error ?? undefined, variant: "destructive" });
+          return;
+        }
+        stockJournalId = cogsJournal.id;
+      }
+    }
+    const journal = await insertJournal(journalDesc, str(inv.issue_date) || today,
+      str(inv.number), lines, { idempotencyKey: sourceKey("invoice-issue", str(inv.id)) });
+    if (!journal.id) {
+      toast({ title: tr("فشل ترحيل قيد الفاتورة"), description: journal.error ?? undefined, variant: "destructive" });
+      return;
+    }
     const updateRes = await db.from("invoices").update({
       status: "issued", journal_entry_id: journal.id, zatca_qr: qr, issue_time: issueTime,
       ...(stockJournalId ? { stock_journal_entry_id: stockJournalId } : {}),
@@ -462,14 +480,39 @@ export default function Finance() {
     const invalid = validatePayment(num(inv.total), paid, payAmount);
     if (invalid) { toast({ title: tr(invalid), variant: "destructive" }); return; }
     const bank = banks.find((b) => str(b.id) === payBank);
-    const bankLedger = bankLedgerAccountId(bank) || findAccount(["1110"], ["نقد"], ["asset"]);
-    if (!bankLedger) { toast({ title: tr("اختر حساباً بنكياً أو نقدياً للدفعة"), variant: "destructive" }); return; }
+    const bankLedger = bankLedgerAccountId(bank) || defaultAccount(accounts, "cash");
+    if (!bankLedger) { toast({ title: tr("اربط حساب النقدية من خريطة الحسابات أو اختر حساباً بنكياً"), variant: "destructive" }); return; }
+    if (!str(inv.receivable_payable_account_id)) {
+      toast({ title: tr("الفاتورة بلا حساب ذمم مربوط؛ صححها قبل الدفعة"), variant: "destructive" }); return;
+    }
+    const key = payKey || newIdempotencyKey("invoice-payment");
+    setPayKey(key);
     setSaving(true);
-    const journal = await insertJournal(
-      `${inv.kind === "sales" ? tr("تحصيل فاتورة") : tr("سداد فاتورة")} ${str(inv.number)}`,
-      today, str(inv.number),
-      paymentJournalLines(str(inv.kind) as InvoiceKind, payAmount, bankLedger,
-        str(inv.receivable_payable_account_id), str(inv.project_id) || null));
+    const journalLines = paymentJournalLines(str(inv.kind) as InvoiceKind, payAmount, bankLedger,
+      str(inv.receivable_payable_account_id), str(inv.project_id) || null);
+    const journalDesc = `${inv.kind === "sales" ? tr("تحصيل فاتورة") : tr("سداد فاتورة")} ${str(inv.number)}`;
+    /* ذرياً: دفعة + قيد + حركة بنك + حالة، بمفتاح محاولة النموذج نفسه
+       فالنقر المزدوج وإعادة المحاولة لا يكرران الدفعة. */
+    const rpc = await callAtomic<Row>("record_invoice_payment_atomic", {
+      p_invoice_id: str(inv.id), p_idempotency_key: key,
+      p_amount: payAmount, p_payment_date: today,
+      p_bank_account_id: payBank || null,
+      p_journal_description: journalDesc, p_journal_lines: journalLines,
+    });
+    if (!rpc.missingRpc) {
+      setSaving(false);
+      if (rpc.error) {
+        toast({ title: tr("فشل تسجيل الدفعة ذرياً؛ لم يُكتب شيء جزئي"), description: rpc.error, variant: "destructive" });
+        return;
+      }
+      setPayFor(null); setPayAmount(0); setPayKey("");
+      toast({ title: tr("سُجلت الدفعة ورُحِّل قيدها") });
+      await load();
+      return;
+    }
+    // ما قبل هجرة مرحلة 3: مسار قديم معلن.
+    const journal = await insertJournal(journalDesc, today, str(inv.number), journalLines,
+      { idempotencyKey: key });
     if (!journal.id) {
       setSaving(false);
       toast({ title: tr("فشل ترحيل قيد الدفعة"), description: journal.error ?? undefined, variant: "destructive" });
@@ -481,7 +524,13 @@ export default function Finance() {
       bank_account_id: payBank || null, amount: payAmount, payment_date: today,
       journal_entry_id: journal.id, created_by: auth.user?.id ?? null,
     }).select("id").single();
-    if (!res.error && res.data && payBank) {
+    if (res.error) {
+      setSaving(false);
+      toast({ title: tr("رُحِّل القيد وفشل حفظ الدفعة؛ لا تعيد المحاولة قبل مراجعة الدفاتر"), description: res.error.message, variant: "destructive" });
+      await load();
+      return;
+    }
+    if (res.data && payBank) {
       const btRes = await insertAdaptive("bank_transactions", {
         company_id: company?.id ?? null, bank_account_id: payBank, txn_date: today, transaction_date: today,
         description: `${inv.kind === "sales" ? tr("تحصيل") : tr("سداد")} ${str(inv.number)}`,
@@ -493,7 +542,7 @@ export default function Finance() {
     const newStatus = deriveStatus(
       { status: "issued", total: num(inv.total), due_date: str(inv.due_date) || null }, paid + payAmount);
     await db.from("invoices").update({ status: newStatus }).eq("id", str(inv.id));
-    setSaving(false); setPayFor(null); setPayAmount(0);
+    setSaving(false); setPayFor(null); setPayAmount(0); setPayKey("");
     toast({ title: tr("سُجلت الدفعة ورُحِّل قيدها") });
     await load();
   }
@@ -624,11 +673,13 @@ export default function Finance() {
       <AlertDescription>{tr("جداول الفواتير والدفعات والبنوك لم تُطبَّق على قاعدة البيانات بعد. بعد تطبيق الهجرة ستظهر هنا الفواتير والذمم والقوائم.")}</AlertDescription></Alert>
   );
 
-  const accountSelect = (value: string, set: (v: string) => void, label: string) => (
+  const accountSelect = (value: string, set: (v: string) => void, label: string, role: AccountRole) => (
     <div className="space-y-1"><Label>{tr(label)}</Label>
       <select className="h-10 w-full rounded-md border bg-background px-2" value={value} onChange={(e) => set(e.target.value)}>
         <option value="">{tr("اختر الحساب…")}</option>
-        {postable.map((a) => <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>)}
+        {(role === "bank" ? selectorOptionsByType(accounts, ["asset"])
+          : selectorOptions(accounts, role)).map((a) =>
+          <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>)}
       </select></div>
   );
 
@@ -674,7 +725,7 @@ export default function Finance() {
                 {inv.status === "draft" && <Button size="sm" onClick={() => void issueInvoice(inv)}>{tr("إصدار وترحيل")}</Button>}
                 {inv.status === "draft" && <Button size="sm" variant="outline" onClick={() => void cancelInvoice(inv)}>{tr("إلغاء")}</Button>}
                 {status !== "paid" && status !== "cancelled" && inv.status !== "draft" && (
-                  <Button size="sm" variant="outline" onClick={() => { setPayFor(str(inv.id)); setPayAmount(remainingAmount(num(inv.total), paid)); }}>
+                  <Button size="sm" variant="outline" onClick={() => { setPayFor(str(inv.id)); setPayKey(newIdempotencyKey("invoice-payment")); setPayAmount(remainingAmount(num(inv.total), paid)); }}>
                     {inv.kind === "sales" ? tr("تحصيل") : tr("سداد")}</Button>)}
                 {inv.kind === "sales" && inv.status !== "draft" && (
                   <Button size="sm" variant="ghost" onClick={() => downloadXml(inv)}>{tr("XML فاتورة")}</Button>)}
@@ -840,9 +891,9 @@ export default function Finance() {
               </div>
 
               <div className="grid gap-4 md:grid-cols-3">
-                {accountSelect(accRP, setAccRP, kind === "sales" ? "حساب الذمم المدينة" : "حساب الذمم الدائنة")}
-                {accountSelect(accRE, setAccRE, kind === "sales" ? "حساب الإيراد" : "حساب المصروف")}
-                {accountSelect(accVat, setAccVat, "حساب ضريبة القيمة المضافة")}
+                {accountSelect(accRP, setAccRP, kind === "sales" ? "حساب الذمم المدينة" : "حساب الذمم الدائنة", kind === "sales" ? "receivables" : "payables")}
+                {accountSelect(accRE, setAccRE, kind === "sales" ? "حساب الإيراد" : "حساب مصروف المشتريات (غير المتتبع)", kind === "sales" ? "service_revenue" : "purchase_expense")}
+                {accountSelect(accVat, setAccVat, kind === "sales" ? "حساب ضريبة المخرجات المستحقة" : "حساب ضريبة المدخلات", kind === "sales" ? "vat_payable" : "vat_input")}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -880,7 +931,7 @@ export default function Finance() {
                 <Input value={bankName} onChange={(e) => setBankName(e.target.value)} /></div>
               <div className="space-y-1"><Label>{tr("رقم الحساب / IBAN (اختياري)")}</Label>
                 <Input dir="ltr" value={bankNumber} onChange={(e) => setBankNumber(e.target.value)} placeholder="SA…" /></div>
-              {accountSelect(bankAccountId, setBankAccountId, "حساب الدفاتر المرتبط")}
+              {accountSelect(bankAccountId, setBankAccountId, "حساب الدفاتر المرتبط", "bank")}
               <Button onClick={() => void addBank()}>{tr("إضافة حساب بنكي")}</Button>
             </CardContent></Card>
 

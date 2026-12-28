@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n";
-import { db, findAccount, insertJournal, num, str } from "@/lib/ops";
+import { db, insertJournal, num, str } from "@/lib/ops";
+import { defaultAccount, sourceKey } from "@/lib/accountRoles";
 import type { Account } from "@/components/accounting/ledger/calc";
 import { logAudit } from "@/lib/audit";
 import { nextSequentialNumber } from "@/components/finance/invoiceCompliance";
@@ -102,6 +103,7 @@ export default function SalonOperations() {
       }
       if (op.key === "client_booking") {
         const res = await db.from("clients").insert({
+          company_id: companyId,
           name: SIM + (v.client_name ?? ""), phone: v.client_mobile ?? null, type: "individual",
         }).select("id").single();
         outcome.push(res.error
@@ -117,10 +119,10 @@ export default function SalonOperations() {
         const accRes = await db.from("chart_of_accounts").select("*");
         const accounts = ((accRes.data ?? []) as unknown as (Account & { company_id?: string })[])
           .filter((a) => !a.company_id || a.company_id === companyId);
-        const cashAcc = findAccount(accounts, ["1110"], ["النقدية","الخزنة"], ["asset"]);
-        const cardAcc = findAccount(accounts, ["1130","1120"], ["شبكة","البنك"], ["asset"]);
-        const revAcc = findAccount(accounts, ["4100"], ["إيرادات الخدمات"], ["revenue"]);
-        const vatAcc = findAccount(accounts, ["2130"], ["ضريبة القيمة المضافة المستحقة"], ["liability"]);
+        const cashAcc = defaultAccount(accounts, "cash");
+        const cardAcc = defaultAccount(accounts, "card_clearing");
+        const revAcc = defaultAccount(accounts, "service_revenue");
+        const vatAcc = defaultAccount(accounts, "vat_payable");
         if (!cashAcc || !revAcc || (vat.vat > 0 && !vatAcc) || (num(v.card) > 0 && !cardAcc)) {
           outcome.push(T("لم تُنفذ: شجرة الحسابات غير جاهزة بعد. طبّق هجرة شجرة الحسابات أو راجع قسم المحاسبة.",
             "Not executed: chart of accounts not ready. Apply the chart seed migration or check Accounting."));
@@ -153,7 +155,8 @@ export default function SalonOperations() {
               { account_id: revAcc, debit: 0, credit: vat.taxable },
               ...(vat.vat > 0 ? [{ account_id: vatAcc, debit: 0, credit: vat.vat }] : []),
             ];
-            const journal = await insertJournal(`فاتورة صالون ${number}`, today, number, lines);
+            const journal = await insertJournal(`فاتورة صالون ${number}`, today, number, lines,
+              { idempotencyKey: sourceKey("salon-invoice", invId) });
             const comp = await fetchCurrentCompany();
             const issueTime = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Riyadh", hour12: false });
             const qr = zatcaQrBase64({ number, issue_date: today, issue_time: issueTime,

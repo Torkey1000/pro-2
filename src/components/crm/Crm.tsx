@@ -262,7 +262,7 @@ export default function Crm() {
       client_name: str(quote.client_name),
     }, linesOfQuote(str(quote.id)), today);
     const res = await db.from("projects").insert({
-      ...project, created_by: auth.user.id,
+      ...project, company_id: company?.id ?? null, created_by: auth.user.id,
     }).select("id").single();
     if (res.error || !res.data) {
       setSaving(false);

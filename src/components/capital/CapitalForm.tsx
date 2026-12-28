@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { useQuery } from "@tanstack/react-query";
 
 export default function CapitalForm() {
@@ -34,7 +35,7 @@ export default function CapitalForm() {
 
       const { error } = await supabase
         .from('capital')
-        .insert([{ amount: capitalAmount }]);
+        .insert([{ amount: capitalAmount, company_id: await fetchCurrentCompanyId() }] as never);
 
       if (error) throw error;
 

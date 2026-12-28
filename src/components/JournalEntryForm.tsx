@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -67,6 +68,7 @@ export default function JournalEntryForm({
 
     try {
       const entryData = {
+        company_id: await fetchCurrentCompanyId(),
         description,
         entry_name: entryName,
         amount,
@@ -80,7 +82,7 @@ export default function JournalEntryForm({
 
       const { error } = await supabase
         .from("journal_entries")
-        .insert(entryData);
+        .insert(entryData as never);
 
       if (error) throw error;
 

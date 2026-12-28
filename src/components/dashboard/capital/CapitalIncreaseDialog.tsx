@@ -17,6 +17,7 @@ import { Plus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { CapitalManagement } from "@/types/database";
 
 interface CapitalUpdateData {
@@ -40,6 +41,7 @@ export function CapitalIncreaseDialog({ capitalData }: { capitalData: CapitalMan
         .from("capital_history")
         .insert([
           {
+            company_id: await fetchCurrentCompanyId(),
             previous_capital: capitalData.total_capital,
             amount: data.amount,
             new_capital: 

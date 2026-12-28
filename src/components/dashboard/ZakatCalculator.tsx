@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Calculator } from "lucide-react";
 import { useToast } from "@/hooks/useToast";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { CompanyInfo } from "@/types/database";
 import { useQuery } from "@tanstack/react-query";
 
@@ -89,6 +90,7 @@ export function ZakatCalculator({ companyInfo }: ZakatCalculatorProps) {
       const { error } = await supabase
         .from("zakat_calculations")
         .insert([{
+          company_id: await fetchCurrentCompanyId(),
           year: new Date().getFullYear(),
           capital_amount: capitalData.total_capital,
           annual_profits: estimatedAnnualProfit,

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { JournalEntry } from "@/types/database";
@@ -82,6 +83,7 @@ export default function JournalEntryForm({
       
       // تأكد من أن الحقول المطلوبة متوفرة في الكائن
       const entryData = {
+        company_id: await fetchCurrentCompanyId(),
         description: formData.description || "",
         entry_date: formData.entry_date || "",
         entry_name: formData.entry_name,
@@ -103,7 +105,7 @@ export default function JournalEntryForm({
         // إضافة قيد جديد
         result = await supabase
           .from("journal_entries")
-          .insert(entryData)
+          .insert(entryData as never)
           .select();
       }
 

@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import type { Database } from "@/integrations/supabase/types";
 import { subscriptionLimitError } from "@/lib/subscriptionGuard";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 
 type EmployeeRow = Database["public"]["Tables"]["employees"]["Row"];
 type EmployeeInsert = Database["public"]["Tables"]["employees"]["Insert"];
@@ -46,7 +47,7 @@ export const useEmployees = () => {
     try {
       const { data, error } = await supabase
         .from("employees")
-        .insert([employeeData])
+        .insert([{ ...employeeData, company_id: await fetchCurrentCompanyId() }] as never)
         .select();
       
       if (error) throw error;

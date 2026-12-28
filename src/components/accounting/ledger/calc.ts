@@ -11,10 +11,14 @@ export interface Account {
   id: string;
   account_number: string;
   name_ar: string;
+  account_name?: string | null;
   account_type: "asset" | "liability" | "equity" | "revenue" | "expense";
   parent_account_id: string | null;
   is_postable: boolean;
   is_active: boolean;
+  company_id?: string | null;
+  /** دور محاسبي بالمعنى لكل منشأة (مرحلة 3)، لا رقم حساب. */
+  account_role?: string | null;
 }
 
 export interface JournalLineInput {

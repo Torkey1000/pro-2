@@ -6,6 +6,7 @@ import { Download, Upload } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import type { JournalEntry } from "@/types/database";
 
 interface JournalEntryImportExportProps {
@@ -44,8 +45,10 @@ const JournalEntryImportExport: React.FC<JournalEntryImportExportProps> = ({
         if (!Array.isArray(entries)) throw new Error(tr("صيغة الملف غير صحيحة"));
 
         // ضبط وتنظيف البيانات المستوردة
+        const companyId = await fetchCurrentCompanyId();
         const formattedEntries = entries.map(entry => ({
           ...entry,
+          company_id: companyId,
           entry_name: entry.entry_name || tr("قيد مستورد"),
           entry_date: entry.entry_date || format(new Date(), "yyyy-MM-dd"),
           financial_statement_section: entry.financial_statement_section || "income_statement",
@@ -54,7 +57,7 @@ const JournalEntryImportExport: React.FC<JournalEntryImportExportProps> = ({
           total_credit: entry.total_credit || 0,
         }));
 
-        const { error } = await supabase.from("journal_entries").insert(formattedEntries);
+        const { error } = await supabase.from("journal_entries").insert(formattedEntries as never);
         if (error) throw error;
 
         toast({ title: tr("تم الاستيراد"), description: tr("تم استيراد {0} قيود", entries.length) });

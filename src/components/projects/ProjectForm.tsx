@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { 
   Select,
   SelectContent,
@@ -82,7 +83,7 @@ export default function ProjectForm({ onSuccess }: { onSuccess: () => void }) {
       
       const { error } = await supabase
         .from("projects")
-        .insert(projectToSave);
+        .insert({ ...projectToSave, company_id: await fetchCurrentCompanyId() } as never);
 
       if (error) {
         throw error;

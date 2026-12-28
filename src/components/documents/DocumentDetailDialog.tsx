@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { db, type Row } from "@/lib/ops";
 import {
   buildRenewalNotification, buildRenewalTask, documentStatus, renewalAlreadyCreated,
@@ -99,11 +100,11 @@ export default function DocumentDetailDialog({ doc, today, onClose }: {
       }
       const failures: string[] = [];
       if (!already.task) {
-        const res = await db.from("project_tasks").insert(buildRenewalTask(doc, today, userId));
+        const res = await db.from("project_tasks").insert({ ...buildRenewalTask(doc, today, userId), company_id: await fetchCurrentCompanyId() });
         if (res.error) failures.push(`${tr("المهمة")}: ${res.error.message}`);
       }
       if (!already.notification) {
-        const res = await db.from("notifications").insert(buildRenewalNotification(doc, today));
+        const res = await db.from("notifications").insert({ ...buildRenewalNotification(doc, today), company_id: await fetchCurrentCompanyId() });
         if (res.error) failures.push(`${tr("التنبيه")}: ${res.error.message}`);
       }
       if (failures.length) {

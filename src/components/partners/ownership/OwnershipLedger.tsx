@@ -2,6 +2,7 @@ import { DateText } from "@/i18n";
 import { t as tr, currentLocale } from '../../../i18n';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -187,7 +188,9 @@ export default function OwnershipLedger() {
       const documents = documentPath.trim()
         ? [{ path: documentPath.trim(), uploaded_at: new Date().toISOString() }]
         : [];
+      const companyId = await fetchCurrentCompanyId();
       const { data: event, error } = await db.from("ownership_events").insert({
+        company_id: companyId,
         event_type: eventType,
         status: "draft",
         effective_date: effectiveDate,
@@ -199,7 +202,7 @@ export default function OwnershipLedger() {
       }).select("id").single();
       if (error || !event) throw error ?? new Error("insert failed");
       const { error: linesError } = await db.from("ownership_event_lines").insert(
-        proposed.map((l) => ({ event_id: event.id, partner_id: l.partnerId, shares_delta: l.sharesDelta })) as unknown as Record<string, unknown>,
+        proposed.map((l) => ({ company_id: companyId, event_id: event.id, partner_id: l.partnerId, shares_delta: l.sharesDelta })) as unknown as Record<string, unknown>,
       );
       if (linesError) throw linesError;
       toast({ title: tr("حُفظ الحدث مسودة"), description: tr("راجع أثره ثم اعتمده من الخط الزمني.") });

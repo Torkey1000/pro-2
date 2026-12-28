@@ -2,7 +2,8 @@ import { t as tr } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
-import { db, findAccount, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { db, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { defaultAccount, selectorOptions, sourceKey, type AccountRole } from "@/lib/accountRoles";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,13 +145,12 @@ export default function Payroll() {
 
   useEffect(() => {
     if (!accounts.length) return;
-    setExpenseAcc((v) => v || findAccount(accounts, ["5300", "5400"], ["رواتب", "أجور", "موظفين"], ["expense"]));
-    setPayableAcc((v) => v || findAccount(accounts, ["2160", "2170"], ["رواتب مستحقة", "مستحقات موظفين", "رواتب"], ["liability"]));
-    setGosiAcc((v) => v || findAccount(accounts, ["2180"], ["تأمينات", "GOSI"], ["liability"]));
-    setDedAcc((v) => v || findAccount(accounts, ["2190"], ["خصومات", "استقطاعات"], ["liability"]));
+    setExpenseAcc((v) => v || defaultAccount(accounts, "salaries_expense"));
+    setPayableAcc((v) => v || defaultAccount(accounts, "salaries_payable"));
+    setGosiAcc((v) => v || defaultAccount(accounts, "gosi_payable"));
+    setDedAcc((v) => v || defaultAccount(accounts, "deductions_payable"));
   }, [accounts]);
 
-  const postable = accounts.filter((a) => a.is_postable && a.is_active);
   const employeeName = (id: string) => str(employees.find((e) => str(e.id) === id)?.name) || id;
   const activeStructure = useCallback((employeeId: string) =>
     structures.filter((s) => str(s.employee_id) === employeeId && s.is_active !== false)
@@ -174,12 +174,12 @@ export default function Payroll() {
         }];
       }), [assignments, components]);
 
-  const accountSelect = (value: string, set: (v: string) => void, label: string) => (
+  const accountSelect = (value: string, set: (v: string) => void, label: string, role: AccountRole) => (
     <div className="space-y-1"><Label>{tr(label)}</Label>
       <select className="h-10 w-full rounded-md border bg-background px-2" value={value}
         onChange={(e) => set(e.target.value)}>
         <option value="">{tr("اختر الحساب…")}</option>
-        {postable.map((a) => <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>)}
+        {selectorOptions(accounts, role).map((a) => <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>)}
       </select></div>
   );
   const employeeSelect = (value: string, set: (v: string) => void, label: string) => (
@@ -515,7 +515,7 @@ export default function Payroll() {
         return;
       }
       if (!expenseAcc || !payableAcc || !gosiAcc) {
-        toast({ title: tr("اختر حسابات مصروف الرواتب والرواتب المستحقة والتأمينات قبل الاعتماد"), variant: "destructive" });
+        toast({ title: tr("اربط حسابات مصروف الرواتب والرواتب المستحقة والتأمينات من خريطة الحسابات قبل الاعتماد"), variant: "destructive" });
         return;
       }
       const totals = runTotals(linesOfRun(str(run.id)).map((l) => ({
@@ -532,7 +532,7 @@ export default function Payroll() {
         accrualJournalLines(totals, {
           expense: expenseAcc, payable: payableAcc, gosiPayable: gosiAcc,
           deductionsPayable: dedAcc || payableAcc,
-        }));
+        }), { idempotencyKey: sourceKey("payroll-accrual", str(run.id)) });
       setSaving(false);
       if (!journal.id) {
         toast({ title: tr("فشل ترحيل قيد استحقاق الرواتب"), description: journal.error ?? undefined, variant: "destructive" });
@@ -570,7 +570,7 @@ export default function Payroll() {
 
   async function payRun(run: Row, kind: "net" | "gosi") {
     const bank = banks.find((b) => str(b.id) === payBank);
-    const bankLedger = bankLedgerAccountId(bank) || findAccount(accounts, ["1110"], ["نقد"], ["asset"]);
+    const bankLedger = bankLedgerAccountId(bank) || defaultAccount(accounts, "cash");
     if (!bankLedger) { toast({ title: tr("اختر حساباً بنكياً للسداد"), variant: "destructive" }); return; }
     const amount = kind === "net" ? num(run.total_net)
       : Math.round((num(run.total_gosi_employee) + num(run.total_gosi_employer)) * 100) / 100;
@@ -583,7 +583,8 @@ export default function Payroll() {
     setSaving(true);
     const journal = await insertJournal(
       `${kind === "net" ? tr("سداد رواتب") : tr("سداد تأمينات اجتماعية")} ${str(run.number)}`,
-      today, str(run.number), payrollPaymentJournalLines(amount, payable, bankLedger));
+      today, str(run.number), payrollPaymentJournalLines(amount, payable, bankLedger),
+      { idempotencyKey: sourceKey(`payroll-pay-${kind}`, str(run.id)) });
     if (!journal.id) {
       setSaving(false);
       toast({ title: tr("فشل ترحيل قيد السداد"), description: journal.error ?? undefined, variant: "destructive" });
@@ -670,7 +671,8 @@ export default function Payroll() {
       const journal = amount > 0 ? await insertJournal(
         `${tr("مكافأة نهاية خدمة")} — ${str(row.employee_name)}`, str(row.end_date) || today,
         `EOS-${str(row.id).slice(0, 8)}`,
-        payrollPaymentJournalLines(amount, expenseAcc, payableAcc))
+        payrollPaymentJournalLines(amount, expenseAcc, payableAcc),
+        { idempotencyKey: sourceKey("eos-accrual", str(row.id)) })
         : { id: null, error: null };
       if (amount > 0 && !journal.id) {
         toast({ title: tr("فشل ترحيل قيد نهاية الخدمة"), description: journal.error ?? undefined, variant: "destructive" });
@@ -684,14 +686,15 @@ export default function Payroll() {
       }).eq("id", str(row.id));
     } else {
       const bank = banks.find((b) => str(b.id) === payBank);
-      const bankLedger = bankLedgerAccountId(bank) || findAccount(accounts, ["1110"], ["نقد"], ["asset"]);
+      const bankLedger = bankLedgerAccountId(bank) || defaultAccount(accounts, "cash");
       if (!bankLedger || !payableAcc) {
         toast({ title: tr("اختر حساباً بنكياً وحساب المستحق للسداد"), variant: "destructive" }); return;
       }
       const journal = amount > 0 ? await insertJournal(
         `${tr("سداد مكافأة نهاية خدمة")} — ${str(row.employee_name)}`, today,
         `EOS-${str(row.id).slice(0, 8)}`,
-        payrollPaymentJournalLines(amount, payableAcc, bankLedger))
+        payrollPaymentJournalLines(amount, payableAcc, bankLedger),
+        { idempotencyKey: sourceKey("eos-pay", str(row.id)) })
         : { id: null, error: null };
       if (amount > 0 && !journal.id) {
         toast({ title: tr("فشل ترحيل قيد سداد نهاية الخدمة"), description: journal.error ?? undefined, variant: "destructive" });
@@ -968,10 +971,10 @@ export default function Payroll() {
                     {Array.from({ length: 12 }, (_, i) => i + 1).map((m) =>
                       <option key={m} value={m}>{m}</option>)}
                   </select></div>
-                {accountSelect(expenseAcc, setExpenseAcc, "حساب مصروف الرواتب")}
-                {accountSelect(payableAcc, setPayableAcc, "حساب الرواتب المستحقة")}
-                {accountSelect(gosiAcc, setGosiAcc, "حساب التأمينات المستحقة")}
-                {accountSelect(dedAcc, setDedAcc, "حساب الخصومات المستحقة")}
+                {accountSelect(expenseAcc, setExpenseAcc, "حساب مصروف الرواتب", "salaries_expense")}
+                {accountSelect(payableAcc, setPayableAcc, "حساب الرواتب المستحقة", "salaries_payable")}
+                {accountSelect(gosiAcc, setGosiAcc, "حساب التأمينات المستحقة", "gosi_payable")}
+                {accountSelect(dedAcc, setDedAcc, "حساب الخصومات المستحقة", "deductions_payable")}
                 <div className="space-y-1"><Label>{tr("الحساب البنكي للسداد")}</Label>
                   <select className="h-10 w-full rounded-md border bg-background px-2" value={payBank}
                     onChange={(e) => setPayBank(e.target.value)}>
@@ -1144,8 +1147,8 @@ export default function Payroll() {
                       <option key={r} value={r}>{tr(EOS_LABEL[r])}</option>)}
                   </select></div>
                 {numField("آخر أجر شهري", eosWage, setEosWage)}
-                {accountSelect(expenseAcc, setExpenseAcc, "حساب مصروف الرواتب")}
-                {accountSelect(payableAcc, setPayableAcc, "حساب الرواتب المستحقة")}
+                {accountSelect(expenseAcc, setExpenseAcc, "حساب مصروف الرواتب", "salaries_expense")}
+                {accountSelect(payableAcc, setPayableAcc, "حساب الرواتب المستحقة", "salaries_payable")}
                 <div className="space-y-1"><Label>{tr("الحساب البنكي للسداد")}</Label>
                   <select className="h-10 w-full rounded-md border bg-background px-2" value={payBank}
                     onChange={(e) => setPayBank(e.target.value)}>

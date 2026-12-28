@@ -2,7 +2,8 @@ import { t as tr } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
-import { db, findAccount, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { db, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { defaultAccount, defaultAccountOf, selectorOptions, selectorOptionsByType, sourceKey, type AccountRole } from "@/lib/accountRoles";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,17 +97,16 @@ export default function Assets() {
 
   useEffect(() => {
     if (!accounts.length) return;
-    setAssetAcc((v) => v || findAccount(accounts, ["1510", "1520", "1500"], ["أصول ثابتة", "معدات", "أثاث", "سيارات"], ["asset"]));
-    setAccumAcc((v) => v || findAccount(accounts, ["1590", "1519"], ["مجمع الإهلاك", "مجمع إهلاك", "إهلاك متراكم"], ["asset"]));
-    setExpenseAcc((v) => v || findAccount(accounts, ["5600", "5650"], ["مصروف الإهلاك", "إهلاك"], ["expense"]));
-    setPayableAcc((v) => v || findAccount(accounts, ["2110"], ["موردون", "ذمم دائنة"], ["liability"]));
-    setVatAcc((v) => v || findAccount(accounts, ["1150", "1160"], ["ضريبة مدخلات", "ضريبة القيمة المضافة"], ["asset", "liability"]));
-    setGainAcc((v) => v || findAccount(accounts, ["4900", "4800"], ["أرباح استبعاد", "أرباح بيع أصول", "إيرادات أخرى"], ["revenue"]));
-    setLossAcc((v) => v || findAccount(accounts, ["5900", "5800"], ["خسائر استبعاد", "خسائر بيع أصول", "مصروفات أخرى"], ["expense"]));
-    setCashAcc((v) => v || findAccount(accounts, ["1110", "1120"], ["نقد", "بنك"], ["asset"]));
+    setAssetAcc((v) => v || defaultAccount(accounts, "fixed_assets"));
+    setAccumAcc((v) => v || defaultAccount(accounts, "accumulated_depreciation"));
+    setExpenseAcc((v) => v || defaultAccount(accounts, "depreciation_expense"));
+    setPayableAcc((v) => v || defaultAccount(accounts, "payables"));
+    setVatAcc((v) => v || defaultAccount(accounts, "vat_input"));
+    setGainAcc((v) => v || defaultAccount(accounts, "gain_disposal"));
+    setLossAcc((v) => v || defaultAccount(accounts, "loss_disposal"));
+    setCashAcc((v) => v || defaultAccountOf(accounts, ["cash", "bank"]));
   }, [accounts]);
 
-  const postable = useMemo(() => accounts.filter((a) => a.is_postable && a.is_active), [accounts]);
   const totals = useMemo(() => assetTotals(assets.map((a) => ({
     cost: num(a.cost), accumulated_depreciation: num(a.accumulated_depreciation),
     status: str(a.status),
@@ -120,12 +120,14 @@ export default function Assets() {
         dispType === "scrap" ? 0 : proceeds)
     : null;
 
-  const accountSelect = (label: string, value: string, set: (v: string) => void) => (
+  const accountSelect = (label: string, value: string, set: (v: string) => void, role: AccountRole) => (
     <div className="space-y-1"><Label>{tr(label)}</Label>
       <select className="h-10 w-full rounded-md border bg-background px-2" value={value}
         onChange={(e) => set(e.target.value)}>
         <option value="">{tr("اختر الحساب…")}</option>
-        {postable.map((a) => (
+        {(role === "payables"
+          ? selectorOptionsByType(accounts, ["liability", "asset"])
+          : selectorOptions(accounts, role)).map((a) => (
           <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>))}
       </select></div>
   );
@@ -177,7 +179,7 @@ export default function Assets() {
         purchaseJournalLines(cost, vat, {
           asset: assetAcc, accumulated: accumAcc, expense: expenseAcc,
           payableOrCash: payableAcc, vatInput: vatAcc,
-        }));
+        }), { idempotencyKey: sourceKey("asset-purchase", str(res.data.id)) });
       if (journal.id) {
         await db.from("fixed_assets")
           .update({ purchase_journal_entry_id: journal.id }).eq("id", str(res.data.id));
@@ -221,7 +223,7 @@ export default function Assets() {
           accumulated: str(asset.accumulated_account_id) || accumAcc,
           expense: str(asset.expense_account_id) || expenseAcc,
           payableOrCash: payableAcc,
-        }));
+        }), { idempotencyKey: sourceKey(`depreciation-${depYear}-${depMonth}`, str(asset.id)) });
       if (!journal.id) { failed = journal.error ?? ""; break; }
       const accumulatedAfter = Math.round((num(asset.accumulated_depreciation) + amount) * 100) / 100;
       const ins = await db.from("depreciation_entries").insert({
@@ -270,7 +272,7 @@ export default function Assets() {
       disposalJournalLines(num(dispAsset.cost), dispPreview, {
         asset: aAsset, accumulated: aAccum, expense: expenseAcc,
         payableOrCash: cashAcc, gain: gainAcc, loss: lossAcc,
-      }));
+      }), { idempotencyKey: sourceKey("asset-disposal", str(dispAsset.id)) });
     if (!journal.id) {
       setSaving(false);
       toast({ title: tr("فشل قيد الاستبعاد"), description: journal.error ? tr(journal.error) : undefined, variant: "destructive" });
@@ -373,11 +375,11 @@ export default function Assets() {
                   numField("معدل المتناقص السنوي % (صفر = ضعف الثابت)", rate, setRate)}
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {accountSelect("حساب الأصل", assetAcc, setAssetAcc)}
-                {accountSelect("حساب مجمع الإهلاك", accumAcc, setAccumAcc)}
-                {accountSelect("حساب مصروف الإهلاك", expenseAcc, setExpenseAcc)}
-                {accountSelect("حساب المورد أو البنك", payableAcc, setPayableAcc)}
-                {accountSelect("حساب ضريبة المدخلات", vatAcc, setVatAcc)}
+                {accountSelect("حساب الأصل", assetAcc, setAssetAcc, "fixed_assets")}
+                {accountSelect("حساب مجمع الإهلاك", accumAcc, setAccumAcc, "accumulated_depreciation")}
+                {accountSelect("حساب مصروف الإهلاك", expenseAcc, setExpenseAcc, "depreciation_expense")}
+                {accountSelect("حساب المورد أو البنك", payableAcc, setPayableAcc, "payables")}
+                {accountSelect("حساب ضريبة المدخلات", vatAcc, setVatAcc, "vat_input")}
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={postPurchase}
@@ -462,8 +464,8 @@ export default function Assets() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {numField("السنة", depYear, setDepYear, "1")}
                 {numField("الشهر", depMonth, setDepMonth, "1")}
-                {accountSelect("حساب مصروف الإهلاك", expenseAcc, setExpenseAcc)}
-                {accountSelect("حساب مجمع الإهلاك", accumAcc, setAccumAcc)}
+                {accountSelect("حساب مصروف الإهلاك", expenseAcc, setExpenseAcc, "depreciation_expense")}
+                {accountSelect("حساب مجمع الإهلاك", accumAcc, setAccumAcc, "accumulated_depreciation")}
               </div>
               <Button onClick={() => void runDepreciation()} disabled={saving}>
                 {tr("ترحيل إهلاك الشهر")}</Button>
@@ -516,9 +518,9 @@ export default function Assets() {
                 {textField("السبب أو ملاحظات", reason, setReason)}
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {accountSelect("حساب النقدية أو البنك", cashAcc, setCashAcc)}
-                {accountSelect("حساب ربح الاستبعاد", gainAcc, setGainAcc)}
-                {accountSelect("حساب خسارة الاستبعاد", lossAcc, setLossAcc)}
+                {accountSelect("حساب النقدية أو البنك", cashAcc, setCashAcc, "cash")}
+                {accountSelect("حساب ربح الاستبعاد", gainAcc, setGainAcc, "gain_disposal")}
+                {accountSelect("حساب خسارة الاستبعاد", lossAcc, setLossAcc, "loss_disposal")}
               </div>
               {dispPreview && (
                 <Alert>

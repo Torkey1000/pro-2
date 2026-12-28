@@ -2,6 +2,7 @@ import { t as tr, currentLocale } from '../../i18n';
 
 import { useState, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { useToast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -162,6 +163,7 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
 
       // تحويل البيانات إلى الصيغة المناسبة للتخزين
       const documentToSave = {
+        company_id: await fetchCurrentCompanyId(),
         title: formData.title,
         type: formData.type,
         number: formData.number,
@@ -176,7 +178,7 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
       };
 
       // حفظ المستند في قاعدة البيانات
-      const { error } = await supabase.from("company_documents").insert(documentToSave);
+      const { error } = await supabase.from("company_documents").insert(documentToSave as never);
 
       if (error) {
         throw error;

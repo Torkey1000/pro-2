@@ -77,3 +77,18 @@ export async function fetchCurrentMembership(): Promise<TenantMembership | null>
 export async function fetchCurrentCompany(): Promise<Row | null> {
   return (await fetchCurrentMembership())?.company ?? null;
 }
+
+/** معرّف الشركة الحالية صراحة لكل كتابة (مرحلة 2): لا اعتماد على
+ *  تعبئة القاعدة من عضوية قديمة عند تعدد الشركات. */
+export async function fetchCurrentCompanyId(): Promise<string | null> {
+  const m = await fetchCurrentMembership();
+  return m ? m.companyId : null;
+}
+
+/** يضيف company_id الشركة الحالية لصف كتابة إن لم يحمله أصلاً. */
+export async function withCurrentCompany<T extends Record<string, unknown>>(
+  row: T,
+): Promise<T & { company_id: string | null }> {
+  if (row.company_id) return row as T & { company_id: string | null };
+  return { ...row, company_id: await fetchCurrentCompanyId() };
+}

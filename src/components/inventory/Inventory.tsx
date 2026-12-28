@@ -3,7 +3,8 @@ import { t as tr } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
-import { db, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { callAtomic, db, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { defaultAccount, newIdempotencyKey, selectorOptions, type AccountRole } from "@/lib/accountRoles";
 import { logAudit } from "@/lib/audit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,8 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Account } from "../accounting/ledger/calc";
 import {
-  adjustmentJournalLines, lowStock, outflowCost, pickAdjustmentAccount,
-  pickCogsAccount, pickInventoryAccount, riyadhToday, stockByProduct,
+  adjustmentJournalLines, lowStock, outflowCost, riyadhToday, stockByProduct,
   syncProductName, validateOutflow, warehouseQty, type Movement, type MovementKind,
 } from "./calc";
 
@@ -55,6 +55,7 @@ export default function Inventory() {
   const [mvQty, setMvQty] = useState(0); const [mvCost, setMvCost] = useState(0);
   const [mvCounted, setMvCounted] = useState(0); const [mvDate, setMvDate] = useState(today);
   const [mvNotes, setMvNotes] = useState(""); const [adjAcc, setAdjAcc] = useState("");
+  const [mvKey, setMvKey] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,10 +83,10 @@ export default function Inventory() {
 
   useEffect(() => {
     if (!accounts.length) return;
-    // افتراضيات بالاسم أولاً: مخزون 1130 لا 1140، وتكلفة بضاعة لا رواتب 5110.
-    setInvAcc((v) => v || pickInventoryAccount(accounts));
-    setCogsAcc((v) => v || pickCogsAccount(accounts));
-    setAdjAcc((v) => v || pickAdjustmentAccount(accounts));
+    // افتراضيات بالمعنى لكل منشأة؛ الغائب فارغ صريح لا أول حساب من النوع.
+    setInvAcc((v) => v || defaultAccount(accounts, "inventory"));
+    setCogsAcc((v) => v || defaultAccount(accounts, "cogs"));
+    setAdjAcc((v) => v || defaultAccount(accounts, "inventory_adjustment"));
   }, [accounts]);
 
   const stock = useMemo(() => stockByProduct(movements.map((m) => ({
@@ -100,15 +101,14 @@ export default function Inventory() {
   })), stock), [products, stock]);
   const totalValue = useMemo(() =>
     [...stock.values()].reduce((s, x) => s + x.value, 0), [stock]);
-  const postable = accounts.filter((a) => a.is_postable && a.is_active);
   const productName = (id: string) => str(products.find((p) => str(p.id) === id)?.name_ar) || id;
   const warehouseName = (id: string) => str(warehouses.find((w) => str(w.id) === id)?.name) || id;
 
-  const accountSelect = (value: string, set: (v: string) => void, label: string) => (
+  const accountSelect = (value: string, set: (v: string) => void, label: string, role: AccountRole) => (
     <div className="space-y-1"><Label>{tr(label)}</Label>
       <select className="h-10 w-full rounded-md border bg-background px-2" value={value} onChange={(e) => set(e.target.value)}>
         <option value="">{tr("اختر الحساب…")}</option>
-        {postable.map((a) => <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>)}
+        {selectorOptions(accounts, role).map((a) => <option key={a.id} value={a.id}>{a.account_number} — {a.name_ar}</option>)}
       </select></div>
   );
 
@@ -221,12 +221,37 @@ export default function Inventory() {
       const cost = mvCost || avg || num(product.purchase_price);
       rows = [{ ...base, warehouse_id: mvWarehouse, kind: "adjustment", quantity: delta, unit_cost: cost }];
       const invId = str(product.inventory_account_id) || invAcc;
-      if (invId && adjAcc) {
-        journalLines = adjustmentJournalLines(delta, cost, invId, adjAcc);
-        journalDesc = `${tr("تسوية جرد")} ${str(product.name_ar)}`;
+      if (!invId || !adjAcc) {
+        toast({ title: tr("اربط حسابي المخزون وتسوية الجرد من خريطة الحسابات قبل التسوية؛ لا تسوية بلا قيد"), variant: "destructive" });
+        return;
       }
+      journalLines = adjustmentJournalLines(delta, cost, invId, adjAcc);
+      journalDesc = `${tr("تسوية جرد")} ${str(product.name_ar)}`;
     }
+    const key = mvKey || newIdempotencyKey("stock-movement");
+    setMvKey(key);
     setSaving(true);
+    /* ذرياً: حركات + قيد تسوية بمفتاح محاولة النموذج، والخادم يعيد
+       التحقق من رصيد المستودع تحت قفل فلا خروج زائد متزامن. */
+    const rpc = await callAtomic<Row>("record_stock_movements_atomic", {
+      p_company_id: company?.id ?? null, p_idempotency_key: key,
+      p_movements: rows, p_journal_description: journalDesc || null,
+      p_journal_date: mvDate, p_journal_lines: journalLines,
+    });
+    if (!rpc.missingRpc) {
+      setSaving(false);
+      if (rpc.error) {
+        toast({ title: tr("فشل تسجيل الحركة ذرياً؛ لم يُكتب شيء جزئي"), description: rpc.error, variant: "destructive" });
+        return;
+      }
+      await logAudit("المخزون", "stock_movements", `حركة مخزون: ${mvKind}`,
+        `${str(product.sku)} × ${mvQty || mvCounted}`);
+      setMvQty(0); setMvNotes(""); setMvKey("");
+      toast({ title: tr("سُجلت الحركة") });
+      await load();
+      return;
+    }
+    // ما قبل هجرة مرحلة 3: مسار قديم معلن.
     const res = await db.from("stock_movements").insert(rows);
     if (res.error) {
       setSaving(false);
@@ -234,12 +259,13 @@ export default function Inventory() {
     }
     let journalError: string | null = null;
     if (journalLines.length) {
-      const journal = await insertJournal(journalDesc, mvDate, "ADJ", journalLines);
+      const journal = await insertJournal(journalDesc, mvDate, "ADJ", journalLines,
+        { idempotencyKey: key });
       if (!journal.id) journalError = journal.error ?? tr("قيد التسوية لم يُرحَّل");
     }
     await logAudit("المخزون", "stock_movements", `حركة مخزون: ${mvKind}`,
       `${str(product.sku)} × ${mvQty || mvCounted}${journalError ? ` — فشل القيد: ${journalError}` : ""}`);
-    setSaving(false); setMvQty(0); setMvNotes("");
+    setSaving(false); setMvQty(0); setMvNotes(""); setMvKey("");
     // لا نجاح وهمي: فشل القيد وحده يُعرض فشلاً جزئياً بلا إشعار حفظ.
     if (journalError) {
       toast({ title: tr("سُجلت التسوية لكن فشل قيدها"), description: journalError, variant: "destructive" });
@@ -334,8 +360,8 @@ export default function Inventory() {
                   <Input type="number" min="0" step="0.01" value={purchasePrice || ""} onChange={(e) => setPurchasePrice(Number(e.target.value) || 0)} /></div>
                 <div className="space-y-1"><Label>{tr("الحد الأدنى للمخزون")}</Label>
                   <Input type="number" min="0" step="0.001" value={minStock || ""} onChange={(e) => setMinStock(Number(e.target.value) || 0)} /></div>
-                {accountSelect(invAcc, setInvAcc, "حساب المخزون")}
-                {accountSelect(cogsAcc, setCogsAcc, "حساب تكلفة البضاعة المباعة")}
+                {accountSelect(invAcc, setInvAcc, "حساب المخزون", "inventory")}
+                {accountSelect(cogsAcc, setCogsAcc, "حساب تكلفة البضاعة المباعة", "cogs")}
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={tracked} onChange={(e) => setTracked(e.target.checked)} />
                   {tr("تتبع مخزوني (خدمة بلا تتبع لا تُخصم)")}
@@ -439,7 +465,7 @@ export default function Inventory() {
                   <Input type="date" value={mvDate} onChange={(e) => setMvDate(e.target.value)} /></div>
                 <div className="space-y-1"><Label>{tr("ملاحظات")}</Label>
                   <Input value={mvNotes} onChange={(e) => setMvNotes(e.target.value)} /></div>
-                {mvKind === "adjustment" && accountSelect(adjAcc, setAdjAcc, "حساب تسوية الجرد")}
+                {mvKind === "adjustment" && accountSelect(adjAcc, setAdjAcc, "حساب تسوية الجرد", "inventory_adjustment")}
               </div>
               {mvProduct && mvWarehouse && (
                 <p className="text-sm text-muted-foreground">

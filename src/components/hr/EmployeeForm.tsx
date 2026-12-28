@@ -11,6 +11,7 @@ import { subscriptionLimitError } from "@/lib/subscriptionGuard";
 import { employeeCost } from "@/components/governance/calc";
 import { fmt } from "@/lib/ops";
 import { logAudit } from "@/lib/audit";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 
 /* نموذج موظف مرحلي مرتب: هوية ← عقد ووظيفة ← راتب وبدلات ← بنك وتأمينات
    ← مستندات وطوارئ. تحقق فوري، أرقام لاتينية، وملخص تكلفة قبل الحفظ. */
@@ -77,6 +78,7 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
       if (!user) throw new Error(tr("يجب تسجيل الدخول لإضافة موظف"));
       const gross = num("base_salary") + num("housing_allowance") + num("transportation_allowance") + num("other_allowances");
       const base: Record<string, unknown> = {
+        company_id: await fetchCurrentCompanyId(),
         name: f.name, identity_number: f.identity_number || null,
         birth_date: f.birth_date || null, nationality: f.nationality,
         position: f.position || null, department: f.department || null,

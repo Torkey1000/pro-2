@@ -61,6 +61,7 @@ export default function Projects() {
     if (!f.title?.trim()) { toast({ title: tr("اكتب عنوان المشروع"), variant: "destructive" }); return; }
     const { data: auth } = await db.auth.getUser();
     const full: Row = {
+      company_id: company?.id ?? null,
       title: f.title, description: f.description || null,
       client_name: f.client_name || null, contract_no: f.contract_no || null,
       contract_value: Number(f.contract_value) || 0, currency: f.currency || "SAR",
@@ -80,6 +81,7 @@ export default function Projects() {
     if (res.error && /column|schema/i.test(res.error.message)) {
       // قبل تطبيق الهجرة: الأساسيات فقط، بصدق في الرسالة
       res = await db.from("projects").insert({
+        company_id: company?.id ?? null,
         title: f.title, description: f.description || null,
         start_date: f.start_date || null, end_date: f.end_date || null,
         budget: full.budget, status: f.status, priority: f.priority,
@@ -102,7 +104,7 @@ export default function Projects() {
 
   async function copyProject(p: Row) {
     const { id: _id, created_at: _c, ...rest } = p;
-    const res = await db.from("projects").insert({ ...rest, title: `${str(p.title)} — ${tr("نسخة")}`, status: "planned", progress: 0 }).select("id").single();
+    const res = await db.from("projects").insert({ ...rest, company_id: company?.id ?? rest.company_id ?? null, title: `${str(p.title)} — ${tr("نسخة")}`, status: "planned", progress: 0 }).select("id").single();
     if (res.error) { toast({ title: tr("فشل النسخ"), description: res.error.message, variant: "destructive" }); return; }
     await logAudit("المشاريع", "projects", "نسخ مشروع", str(p.title));
     toast({ title: tr("نُسخ المشروع") }); await load();

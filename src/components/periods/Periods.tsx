@@ -2,7 +2,8 @@ import { t as tr } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
-import { db, findAccount, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { db, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { defaultAccount, selectorOptions, sourceKey } from "@/lib/accountRoles";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,8 +67,7 @@ export default function Periods() {
 
   useEffect(() => {
     if (!accounts.length) return;
-    setRetainedAcc((v) => v || findAccount(accounts, ["3200", "3300"],
-      ["أرباح محتجزة", "أرباح مبقاة", "محتجزة"], ["equity"]));
+    setRetainedAcc((v) => v || defaultAccount(accounts, "retained_earnings"));
   }, [accounts]);
 
   const asPeriods = useMemo<AccountingPeriod[]>(() => periods.map((p) => ({
@@ -82,7 +82,6 @@ export default function Periods() {
     () => annualClosing(accounts, entries, lines, closingYear, retainedAcc),
     [accounts, entries, lines, closingYear, retainedAcc]);
   const alreadyClosed = closings.some((c) => num(c.fiscal_year) === closingYear);
-  const postable = useMemo(() => accounts.filter((a) => a.is_postable && a.is_active), [accounts]);
 
   async function createPeriod(candidate: AccountingPeriod) {
     const errors = validatePeriod(candidate, asPeriods);
@@ -149,7 +148,8 @@ export default function Periods() {
     // قيد الإقفال نفسه مستثنى من حارس الفترة لأنه جزء من عملية الإقفال.
     const journal = await insertJournal(
       `${tr("إقفال سنوي")} ${closingYear}`, `${closingYear}-12-31`,
-      `CLOSE-${closingYear}`, closingPreview.lines, { allowLockedPeriod: true });
+      `CLOSE-${closingYear}`, closingPreview.lines,
+      { allowLockedPeriod: true, idempotencyKey: sourceKey("annual-close", String(closingYear)) });
     if (!journal.id) {
       setSaving(false);
       toast({ title: tr("فشل قيد الإقفال السنوي"), description: journal.error ? tr(journal.error) : undefined, variant: "destructive" });
@@ -336,7 +336,7 @@ export default function Periods() {
                   <select className="h-10 w-full rounded-md border bg-background px-2" value={retainedAcc}
                     onChange={(e) => setRetainedAcc(e.target.value)}>
                     <option value="">{tr("اختر الحساب…")}</option>
-                    {postable.map((a) => <option key={a.id} value={a.id}>
+                    {selectorOptions(accounts, "retained_earnings").map((a) => <option key={a.id} value={a.id}>
                       {a.account_number} — {a.name_ar}</option>)}
                   </select></div>
               </div>
