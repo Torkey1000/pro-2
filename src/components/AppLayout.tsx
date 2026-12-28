@@ -15,6 +15,7 @@ import GlobalSearch from "@/components/search/GlobalSearch";
 import { fetchCurrentMembership, fetchMemberships, setCurrentCompanyId } from "@/lib/currentCompany";
 import { canSeeSalon, tenantNameOf, tenantTypeOf, type TenantMembership } from "@/lib/tenant";
 import { preloadRoute } from "@/lib/routePreload";
+import { currentExpiryAlert, type ExpiryAlert } from "@/lib/dataProtection";
 import {
   MODULE_BY_HREF, effectiveAgreement, filterNavGroups, isModuleEnabled,
   resolveEntitlements, type CompanyAgreement, type CompanyEntitlement,
@@ -73,6 +74,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const [memberships, setMemberships] = useState<TenantMembership[]>([]);
   const [current, setCurrent] = useState<TenantMembership | null>(null);
   const [userId, setUserId] = useState("");
+  const [expiry, setExpiry] = useState<ExpiryAlert | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -126,6 +128,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           effectiveFrom: r.effective_from == null ? null : s(r.effective_from),
           effectiveTo: r.effective_to == null ? null : s(r.effective_to),
         }));
+        setExpiry(currentExpiryAlert(agreements.map((a) => ({
+          effectiveTo: a.effectiveTo, status: a.status,
+          effectiveFrom: a.effectiveFrom })), today));
         setEntitlements(resolveEntitlements(rows, cid, today,
           effectiveAgreement(agreements, today)?.fullAccess === true));
       })();
@@ -263,7 +268,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <span className="bidi-email hidden max-w-56 text-xs text-muted-foreground xl:block" dir="ltr" title={userEmail}>{userEmail}</span>
         <LanguageToggle />
         </header>
-        <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-4 p-4 sm:p-5">{children}</main>
+        <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-4 p-4 sm:p-5">
+          {expiry && expiry.level !== "none" && location.pathname !== "/settings" && (
+            <Link to="/settings" className="block rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm font-medium">
+              {tr(expiry.level === "expired" ? "انتهى الاشتراك" : "تنبيه: ينتهي اشتراكك قريباً، راجع التجديد")}
+              {" — "}<span dir="ltr">{expiry.effectiveTo}</span>
+              {expiry.daysLeft !== null && <> ({tr("المتبقي")} <span dir="ltr">{expiry.daysLeft}</span> {tr("يوم")})</>}
+            </Link>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

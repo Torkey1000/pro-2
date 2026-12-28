@@ -40,7 +40,8 @@
     "test:guided-salon": "node --experimental-strip-types scripts/test-guided-salon.mjs",
     "test:agreement": "node --experimental-strip-types scripts/test-agreement-limits.mjs",
     "test:live": "node --experimental-strip-types scripts/test-live-kpi.mjs",
-    "test:tenant-separation": "node --experimental-strip-types scripts/test-tenant-separation.mjs"
+    "test:tenant-separation": "node --experimental-strip-types scripts/test-tenant-separation.mjs",
+    "test:data-protection": "node --experimental-strip-types scripts/test-data-protection.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

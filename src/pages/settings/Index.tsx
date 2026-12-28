@@ -3,13 +3,14 @@ import { t as tr, currentLocale } from '../../i18n';
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CalendarClock, Calculator, LineChart, ClipboardList, Landmark } from "lucide-react";
+import { CalendarClock, Calculator, LineChart, ClipboardList, Landmark, ShieldCheck } from "lucide-react";
 import { TaskScheduler } from "@/components/settings/TaskScheduler";
 import { LoanCalculator } from "@/components/settings/LoanCalculator";
 import { BusinessPlanner } from "@/components/settings/BusinessPlanner";
 import { ActivityLog } from "@/components/settings/ActivityLog";
 import PageHeader from "@/components/PageHeader";
 import IntegrationsCenter from "@/components/settings/IntegrationsCenter";
+import DataProtection from "@/components/settings/DataProtection";
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("task-scheduler");
@@ -32,6 +33,9 @@ export default function SettingsPage() {
           <TabsTrigger value="integrations" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
             <Landmark className="h-4 w-4 me-2" />
             {' '}{tr("التكاملات الحكومية")}{' '}</TabsTrigger>
+          <TabsTrigger value="data-protection" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
+            <ShieldCheck className="h-4 w-4 me-2" />
+            {' '}{tr("بياناتي واشتراكي")}{' '}</TabsTrigger>
           <TabsTrigger value="activity-log" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
             <ClipboardList className="h-4 w-4 me-2" />
             {' '}{tr("سجل الأنشطة")}{' '}</TabsTrigger>
@@ -45,6 +49,7 @@ export default function SettingsPage() {
               {activeTab === "business-planner" && tr("مخطط الأعمال")}
               {activeTab === "activity-log" && tr("سجل الأنشطة")}
               {activeTab === "integrations" && tr("مركز التكاملات الحكومية")}
+              {activeTab === "data-protection" && tr("بياناتي واشتراكي")}
             </CardTitle>
             <CardDescription>
               {activeTab === "task-scheduler" && tr("جدولة وإدارة المهام الدورية والتذكيرات")}
@@ -52,6 +57,7 @@ export default function SettingsPage() {
               {activeTab === "business-planner" && tr("تخطيط الأعمال ووضع الأهداف")}
               {activeTab === "activity-log" && tr("متابعة أنشطة النظام والمستخدمين")}
               {activeTab === "integrations" && tr("حالة الربط ومساره الرسمي لكل جهة")}
+              {activeTab === "data-protection" && tr("تصدير البيانات وتنبيه انتهاء الاشتراك وطلب التجديد")}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -66,6 +72,9 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="integrations" className="mt-0">
               <IntegrationsCenter />
+            </TabsContent>
+            <TabsContent value="data-protection" className="mt-0">
+              <DataProtection />
             </TabsContent>
             <TabsContent value="activity-log" className="mt-0">
               <ActivityLog />
