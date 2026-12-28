@@ -23,6 +23,7 @@ import {
 } from "@/components/dashboard/calc";
 import type { AgingBuckets } from "@/components/finance/calc";
 import { LiveKpi } from "@/components/live/LiveKpi";
+import StartHere from "@/components/dashboard/StartHere";
 
 /* مصادر اللوحة: كل جدول يُجلب مستقلاً، وفشله خطأ صريح في قسمه لا فراغ صامت. */
 const SOURCES: { key: keyof Omit<DashboardInput, "companyId">; table: string }[] = [
@@ -54,6 +55,8 @@ const SOURCES: { key: keyof Omit<DashboardInput, "companyId">; table: string }[]
 
 interface Loaded {
   model: DashboardModel;
+  start: { profile: boolean; partners: number; employees: number; products: number; banks: number; firstOp: number; salon: boolean };
+  agreement: { from: string; to: string } | null;
   errors: Partial<Record<keyof DashboardInput, string>>;
   companyName: string;
   today: string;
@@ -61,8 +64,10 @@ interface Loaded {
 
 async function loadDashboard(): Promise<Loaded> {
   const today = new Date().toISOString().slice(0, 10);
-  const [company, ...results] = await Promise.all([
+  const [company, agreementsRes, internalRes, ...results] = await Promise.all([
     fetchCurrentCompany().catch(() => null),
+    db.from("company_agreements").select("*"),
+    db.from("internal_partners").select("id,company_id"),
     ...SOURCES.map((s) => db.from(s.table).select("*")),
   ]);
   const input = { companyId: company ? str(company.id) : "" } as DashboardInput;
@@ -76,7 +81,24 @@ async function loadDashboard(): Promise<Loaded> {
       input[s.key] = res.data ?? [];
     }
   });
+  const cid = company ? str(company.id) : "";
+  const scopedCount = (rows: Row[] | null | undefined) =>
+    (rows ?? []).filter((r) => !r.company_id || str(r.company_id) === cid).length;
+  const agr = ((agreementsRes as {data: Row[]|null}).data ?? [])
+    .filter((r) => str(r.company_id) === cid && str(r.status) === "active"
+      && str(r.effective_from) <= today && (!r.effective_to || str(r.effective_to) >= today))
+    .sort((a,b)=>str(b.effective_from).localeCompare(str(a.effective_from)))[0];
   return {
+    start: {
+      profile: Boolean(company && (str(company.cr_number) || str(company.activity) || str(company.city) || str(company.tax_number))),
+      partners: scopedCount(input.partners) + scopedCount((internalRes as {data: Row[]|null}).data),
+      employees: scopedCount(input.employees),
+      products: scopedCount(input.products),
+      banks: scopedCount(input.bankAccounts),
+      firstOp: scopedCount(input.invoices) + scopedCount(input.entries),
+      salon: str(company?.tenant_type) === "salon" || /حلاقة|صالون/.test(str(company?.activity)),
+    },
+    agreement: agr ? { from: str(agr.effective_from), to: str(agr.effective_to) } : null,
     model: buildDashboard(input, today),
     errors,
     companyName: company ? str(company.name) : "",
@@ -347,6 +369,7 @@ export default function DashboardPage() {
         )}
       />
 
+      {data && <StartHere st={data.start} />}
       {isLoading || !m ? (
         <div className="space-y-4" aria-busy="true">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -676,6 +699,11 @@ export default function DashboardPage() {
             <Section title="الاشتراك" icon={Briefcase} route="/billing" className="lg:col-span-4">
               {m.subscription === null ? (
                 <SectionError message={err("subscriptions", "subscriptionPlans", "subscriptionInvoices")} onRetry={retry} />
+              ) : m.subscription === undefined && data?.agreement ? (
+                <>
+                  <RowLine label={tr("الحالة")} value={<Badge>{tr("اتفاقية سارية")}</Badge>} />
+                  <RowLine label={tr("الفترة")} value={<span><DateText value={data.agreement.from} /> — {data.agreement.to ? <DateText value={data.agreement.to} /> : "—"}</span>} />
+                </>
               ) : m.subscription === undefined ? (
                 <EmptyState icon={Briefcase} route="/billing" cta={tr("فتح الاشتراك والفوترة")}
                   text={tr("لا اشتراك مسجلاً للشركة بعد.")} />

@@ -1,0 +1,15 @@
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+const dash = readFileSync("src/pages/dashboard/Index.tsx","utf8");
+const start = readFileSync("src/components/dashboard/StartHere.tsx","utf8");
+const billing = readFileSync("src/components/billing/Billing.tsx","utf8");
+const salon = readFileSync("src/components/salon/SalonOperations.tsx","utf8");
+const settings = readFileSync("src/pages/settings/Index.tsx","utf8");
+const emp = readFileSync("src/components/hr/EmployeeForm.tsx","utf8");
+assert.match(start,/ابدأ هنا/); assert.match(start,/doneCount === steps\.length\) return null/);
+assert.match(dash,/company_agreements/); assert.match(dash,/اتفاقية سارية/);
+assert.match(billing,/!currentAgreement && !liveSub/);
+assert.doesNotMatch(salon,/تركي|الطائف|بوابة عزل|خطة الإعداد قبل الافتتاح/);
+assert.match(settings,/useState\("company-profile"\)/);
+assert.match(emp,/touched\[key\] \|\| attempted/); assert.match(emp,/if \(i < step\)/);
+console.log("start-here: 9/9");

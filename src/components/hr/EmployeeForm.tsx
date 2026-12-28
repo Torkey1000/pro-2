@@ -20,11 +20,13 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [f, setF] = useState<Record<string, string>>({
     contract_type: "full-time", nationality: "سعودي", preferred_channel: "in_app",
   });
-  const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v }));
+  const set = (k: string, v: string) => { setTouched((p) => ({ ...p, [k]: true })); setF((p) => ({ ...p, [k]: v })); };
   const num = (k: string) => Number(f[k]) || 0;
 
   const errors = useMemo(() => {
@@ -56,7 +58,7 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
     <div className="ds-field">
       <Label>{tr(label)}</Label>
       <Input type={type} value={f[key] ?? ""} onChange={(e) => set(key, e.target.value)} />
-      {errors[key] ? <p className="ds-error">{tr(errors[key])}</p> : hint ? <p className="ds-hint">{tr(hint)}</p> : null}
+      {errors[key] && (touched[key] || attempted) ? <p className="ds-error">{tr(errors[key])}</p> : hint ? <p className="ds-hint">{tr(hint)}</p> : null}
     </div>
   );
   const select = (label: string, key: string, opts: [string, string][]) => (
@@ -119,8 +121,8 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
     <div className="space-y-4">
       <div className="flex flex-wrap gap-1">
         {STEPS.map((s, i) => (
-          <Badge key={s} variant={i === step ? "default" : "outline"} className="cursor-pointer"
-            onClick={() => setStep(i)}><span dir="ltr">{i + 1}</span>. {tr(s)}</Badge>
+          <Badge key={s} variant={i === step ? "default" : "outline"} className={i < step ? "cursor-pointer" : ""}
+            onClick={() => { if (i < step) { setStep(i); setAttempted(false); } }}><span dir="ltr">{i + 1}</span>. {tr(s)}</Badge>
         ))}
       </div>
 
@@ -175,8 +177,8 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
       </div>}
 
       <div className="flex justify-between gap-2">
-        <Button variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>{tr("السابق")}</Button>
-        {step < STEPS.length - 1 && <Button onClick={() => setStep(step + 1)} disabled={Object.keys(errors).length > 0}>{tr("التالي")}</Button>}
+        <Button variant="outline" disabled={step === 0} onClick={() => { setAttempted(false); setStep(step - 1); }}>{tr("السابق")}</Button>
+        {step < STEPS.length - 1 && <Button onClick={() => { if (Object.keys(errors).length) { setAttempted(true); return; } setAttempted(false); setStep(step + 1); }}>{tr("التالي")}</Button>}
         {step === STEPS.length - 1 && <Button disabled={saving} onClick={submit}>{saving ? tr("جاري الحفظ...") : tr("حفظ بيانات الموظف")}</Button>}
       </div>
     </div>

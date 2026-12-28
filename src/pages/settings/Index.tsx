@@ -11,9 +11,11 @@ import { ActivityLog } from "@/components/settings/ActivityLog";
 import PageHeader from "@/components/PageHeader";
 import IntegrationsCenter from "@/components/settings/IntegrationsCenter";
 import DataProtection from "@/components/settings/DataProtection";
+import { CompanyInfoForm } from "@/components/company/CompanyInfoForm";
+import { Building2 } from "lucide-react";
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState("task-scheduler");
+  const [activeTab, setActiveTab] = useState("company-profile");
 
   return (
     <div className="space-y-4">
@@ -21,6 +23,8 @@ export default function SettingsPage() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
+          <TabsTrigger value="company-profile" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
+            <Building2 className="h-4 w-4 me-2" />{tr("ملف المنشأة")}</TabsTrigger>
           <TabsTrigger value="task-scheduler" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
             <CalendarClock className="h-4 w-4 me-2" />
             {' '}{tr("جدولة المهام")}{' '}</TabsTrigger>
@@ -44,6 +48,7 @@ export default function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>
+              {activeTab === "company-profile" && tr("ملف المنشأة")}
               {activeTab === "task-scheduler" && tr("جدولة المهام")}
               {activeTab === "loan-calculator" && tr("حاسبة القروض")}
               {activeTab === "business-planner" && tr("مخطط الأعمال")}
@@ -52,6 +57,7 @@ export default function SettingsPage() {
               {activeTab === "data-protection" && tr("بياناتي واشتراكي")}
             </CardTitle>
             <CardDescription>
+              {activeTab === "company-profile" && tr("بيانات المنشأة والسجل والنشاط والعنوان")}
               {activeTab === "task-scheduler" && tr("جدولة وإدارة المهام الدورية والتذكيرات")}
               {activeTab === "loan-calculator" && tr("حساب أقساط القروض والتمويلات")}
               {activeTab === "business-planner" && tr("تخطيط الأعمال ووضع الأهداف")}
@@ -61,6 +67,7 @@ export default function SettingsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            <TabsContent value="company-profile" className="mt-0"><CompanyInfoForm /></TabsContent>
             <TabsContent value="task-scheduler" className="mt-0">
               <TaskScheduler />
             </TabsContent>

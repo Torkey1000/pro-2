@@ -154,13 +154,13 @@ export function answerQuestion(
   const d: AssistantData = {
     invoices: scopeCompany(raw.invoices, companyId),
     invoicePayments: scopeCompany(raw.invoicePayments, companyId),
-    clients: raw.clients, projects: raw.projects, employees: raw.employees,
+    clients: scopeCompany(raw.clients, companyId), projects: scopeCompany(raw.projects, companyId), employees: scopeCompany(raw.employees, companyId),
     opportunities: scopeCompany(raw.opportunities, companyId),
-    documents: raw.documents,
+    documents: scopeCompany(raw.documents, companyId),
     assets: scopeCompany(raw.assets, companyId),
     products: scopeCompany(raw.products, companyId),
     stockMovements: scopeCompany(raw.stockMovements, companyId),
-    partners: raw.partners, ownershipLines: raw.ownershipLines,
+    partners: scopeCompany(raw.partners, companyId), ownershipLines: raw.ownershipLines,
     bankAccounts: scopeCompany(raw.bankAccounts, companyId),
     bankTransactions: scopeCompany(raw.bankTransactions, companyId),
   };

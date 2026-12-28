@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Download, Scissors, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Download, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,17 +12,13 @@ import { logAudit } from "@/lib/audit";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import GuidedOperation, { type GuidedResult } from "@/components/guided/GuidedOperation";
 import {
-  OPERATOR_MODEL, PREOPENING_PLAN, SALON_OPERATIONS, SALON_ROLES,
-  TENANT_ISOLATION_PLAN, backupManifest, cashClose, commissionAmount,
-  EMPLOYEE_SELF_SERVICE_DESIGN, salonCan, validateSplitPayment, vatFromInclusive,
+  OPERATOR_MODEL, SALON_OPERATIONS,
+  backupManifest, cashClose, commissionAmount,
+  validateSplitPayment, vatFromInclusive,
   type BiText, type GuidedOperation as Op, type SalonRole, type Values,
 } from "@/components/guided/calc";
 
-/* عمليات الصالون الموجهة: شرح خطوة بخطوة حتى لا يكون للموظف عذر.
-   محاكاة موسومة فقط: لا بيانات حقيقية لمؤسسة دايموند ليفل قبل عزل مستأجر
-   وصلاحيات ونسخ احتياطي وقبول تركي وتسجيل بدء النشاط/الترخيص عند حدوثهما.
-   دخول المالك فقط وحتى 4 سجلات موظفين بلا دخول حالياً ولا PIN؛
-   بوابة خدمة ذاتية للموظف لاحقاً لطلب إجازة/سلفة/خدمة باعتماد المالك. */
+/* عمليات الصالون الموجهة: شرح خطوة بخطوة لكل عملية. */
 
 const L = (t: BiText, lang: string) => (lang === "en" ? t.en : t.ar);
 const T = (ar: string, en: string): BiText => ({ ar, en });
@@ -193,8 +189,8 @@ export default function SalonOperations() {
           {ar ? "محاكاة موسومة فقط — لا بيانات حقيقية بعد" : "Labelled simulation only — no real data yet"}
         </p>
         <p className="mt-1 text-muted-foreground">
-          {ar ? "مؤسسة دايموند ليفل قائمة منذ سنة أو أكثر ونشاطها لم يبدأ بعد، وافتتاح صالون الطائف قبل رمضان ويريد استخدام النظام من البداية. تاريخ بدء النشاط والترخيص البلدي يُسجلان عند حدوثهما ولا يُفترضان الآن. الانتقال لبيانات حقيقية بعد عزل مستأجر ثانٍ وصلاحيات موظف ونسخ احتياطي مجرّب وقبول تركي للواجهات. الدخول للمالك فقط، وحتى 4 سجلات موظفين بلا دخول حالياً ولا PIN؛ بوابة خدمة ذاتية للموظف لاحقاً. لا سعر اشتراك مفترض هنا."
-            : "Diamond Level has existed for a year or more, activity not yet started, Taif salon opening before Ramadan, to use the system from day one. Activity start and municipal licence are recorded when they occur, never assumed now. Real data only after second-tenant isolation, employee permissions, tested backup and Torkey's UI acceptance. Owner-only login, up to 4 employee records with no login and no PIN for now; employee self-service later. No subscription price assumed here."}
+          {ar ? "جرّب العمليات هنا بأمان؛ لا تُحفظ بيانات حقيقية في هذه الشاشة حتى تفعيل التشغيل الفعلي لمنشأتك."
+            : "Try the operations here safely; no real data is saved on this screen until live operation is enabled for your establishment."}
         </p>
       </div>
 
@@ -243,68 +239,6 @@ export default function SalonOperations() {
         </p>
       )}
 
-      <section className="space-y-3 rounded-lg border p-4">
-        <h3 className="flex items-center gap-2 font-bold">
-          <ShieldCheck className="h-5 w-5" />
-          {ar ? "صلاحيات الأدوار عند تفعيلها وبوابة الخدمة الذاتية لاحقاً" : "Role permissions when activated and self-service later"}
-        </h3>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead>
-              <tr className="border-b text-start">
-                <th className="p-2 text-start">{ar ? "الدور" : "Role"}</th>
-                <th className="p-2 text-start">{ar ? "يرى" : "Sees"}</th>
-                <th className="p-2 text-start">{ar ? "يفعل" : "Does"}</th>
-                <th className="p-2 text-start">{ar ? "لا يستطيع" : "Cannot"}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SALON_ROLES.map((r) => (
-                <tr key={r.key} className="border-b align-top last:border-0">
-                  <td className="p-2 font-semibold">{L(r.label, lang)}</td>
-                  <td className="p-2 text-muted-foreground">{L(r.sees, lang)}</td>
-                  <td className="p-2 text-muted-foreground">{L(r.does, lang)}</td>
-                  <td className="p-2 text-muted-foreground">{L(r.cannot, lang)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="text-[13px] text-muted-foreground">
-          {ar ? `فحص سريع: كاشير يعتمد عكساً؟ ${salonCan("cashier", "approve_reversal") ? "نعم" : "لا"} — مدير فرع يعدل إقفالاً بسبب؟ ${salonCan("branch_manager", "edit_close") ? "نعم" : "لا"}. الإنفاذ الخادمي الكامل بالأدوار شرط قبل البيانات الحقيقية؛ الواجهة وحدها لا تكفي.`
-            : `Quick check: cashier approves reversal? ${salonCan("cashier", "approve_reversal") ? "yes" : "no"} — branch manager edits close with reason? ${salonCan("branch_manager", "edit_close") ? "yes" : "no"}. Full server-side role enforcement is required before real data; UI alone is not enough.`}
-        </p>
-      </section>
-
-      <section className="space-y-3 rounded-lg border p-4">
-        {EMPLOYEE_SELF_SERVICE_DESIGN.map((sec) => (
-          <div key={sec.title.ar}>
-            <h3 className="font-bold">{L(sec.title, lang)}</h3>
-            <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-muted-foreground">
-              {sec.items.map((item, i) => <li key={i}>{L(item, lang)}</li>)}
-            </ul>
-          </div>
-        ))}
-      </section>
-
-      <section className="space-y-4 rounded-lg border p-4">
-        <h3 className="font-bold">{ar ? "خطة الإعداد قبل الافتتاح" : "Pre-opening setup plan"}</h3>
-        {PREOPENING_PLAN.map((phase) => (
-          <div key={phase.phase.ar}>
-            <p className="font-semibold">{L(phase.phase, lang)}</p>
-            <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-muted-foreground">
-              {phase.items.map((item, i) => <li key={i}>{L(item, lang)}</li>)}
-            </ul>
-          </div>
-        ))}
-      </section>
-
-      <section className="space-y-2 rounded-lg border p-4">
-        <h3 className="font-bold">{ar ? "بوابة عزل المستأجر والبيانات الحقيقية" : "Tenant isolation and real-data gate"}</h3>
-        <ol className="list-inside list-decimal space-y-1.5 text-sm text-muted-foreground">
-          {TENANT_ISOLATION_PLAN.map((item, i) => <li key={i}>{L(item, lang)}</li>)}
-        </ol>
-      </section>
     </div>
   );
 }

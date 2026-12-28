@@ -600,7 +600,7 @@ export default function Billing() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      {!currentAgreement && !liveSub && (<div className="grid gap-4 md:grid-cols-3">
         {plans.map((plan) => {
           const totals = invoiceTotals(plan);
           return (
@@ -630,7 +630,7 @@ export default function Billing() {
             </Card>
           );
         })}
-      </div>
+      </div>)}
 
       <Card>
         <CardHeader><CardTitle>{tr("فواتير الاشتراك")}</CardTitle></CardHeader>
