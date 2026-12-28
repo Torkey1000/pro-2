@@ -6,7 +6,7 @@ export default function SalonPage() {
   return (
     <div className="space-y-4">
       <PageHeader title={tr("عمليات الصالون الموجهة")}
-        description={tr("خطوات مشروحة لكل عملية صالون، محاكاة موسومة قبل الافتتاح، دخول مالك فقط وموظفون بلا دخول حالياً")} />
+        description={tr("خطوات مشروحة لكل عملية صالون، فاتورة ودفع حقيقيان بقيد مرحّل، دخول مالك فقط")} />
       <SalonOperations />
     </div>
   );

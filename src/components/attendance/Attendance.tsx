@@ -510,7 +510,7 @@ export default function Attendance() {
                     fmt(recPreview.overtimeMinutes))}
                 </p>
               )}
-              <Button disabled={saving} onClick={() => void saveRecord()}>{tr("حفظ سجل الحضور")}</Button>
+              <Button disabled={saving || !recEmployee} onClick={() => void saveRecord()}>{tr("حفظ سجل الحضور")}</Button>
               <p className="text-sm text-muted-foreground">
                 {tr("سجل واحد لكل موظف في اليوم؛ الحفظ على يوم موجود يصحح السجل نفسه ولا يكرره.")}
               </p>

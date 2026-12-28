@@ -55,7 +55,7 @@ const SOURCES: { key: keyof Omit<DashboardInput, "companyId">; table: string }[]
 
 interface Loaded {
   model: DashboardModel;
-  start: { profile: boolean; partners: number; employees: number; products: number; banks: number; firstOp: number; salon: boolean };
+  start: { profile: boolean; accounts: number; partners: number; partnersSkipped: boolean; employees: number; products: number; banks: number; firstOp: number; salon: boolean };
   agreement: { from: string; to: string } | null;
   errors: Partial<Record<keyof DashboardInput, string>>;
   companyName: string;
@@ -91,6 +91,8 @@ async function loadDashboard(): Promise<Loaded> {
   return {
     start: {
       profile: Boolean(company && (str(company.cr_number) || str(company.activity) || str(company.city) || str(company.tax_number))),
+      accounts: scopedCount(input.accounts),
+      partnersSkipped: Boolean((company?.onboarding_skipped as Record<string,unknown>|undefined)?.partners),
       partners: scopedCount(input.partners) + scopedCount((internalRes as {data: Row[]|null}).data),
       employees: scopedCount(input.employees),
       products: scopedCount(input.products),

@@ -6,7 +6,7 @@ import { Progress } from "@/components/ui/progress";
 import { formatNumber } from "../../i18n";
 
 export interface StartState {
-  profile: boolean; partners: number; employees: number;
+  profile: boolean; accounts: number; partners: number; partnersSkipped?: boolean; employees: number;
   products: number; banks: number; firstOp: number; salon: boolean;
 }
 
@@ -15,10 +15,11 @@ export interface StartState {
 export default function StartHere({ st }: { st: StartState }) {
   const steps = [
     { done: st.profile, ar: "أكمل ملف المنشأة", en: "Establishment profile", hint: "الشكل القانوني والنشاط والسجل والمدينة", route: "/settings" },
-    { done: st.partners > 0, ar: "سجّل الشركاء إن وجدوا", en: "Partners", hint: "مسجلون أو اتفاقيون بنسبهم ومبالغهم", route: "/partners" },
+    { done: st.accounts > 0, ar: "شجرة الحسابات جاهزة", en: "Chart of accounts", hint: "تُزرع تلقائياً لكل منشأة؛ راجعها وعدّلها", route: "/accounting" },
+    { done: st.partners > 0 || Boolean(st.partnersSkipped), ar: "سجّل الشركاء إن وجدوا", en: "Partners", hint: "مسجلون أو اتفاقيون بنسبهم ومبالغهم", route: "/partners" },
     { done: st.employees > 0, ar: "أضف الموظفين", en: "Employees", hint: "بياناتهم وتاريخ المباشرة والراتب", route: "/hr" },
-    { done: st.products > 0, ar: st.salon ? "أضف الخدمات والأسعار" : "أضف المنتجات أو الخدمات والأسعار", en: "Services & prices", hint: "ما تبيعه بسعر كل بند", route: "/inventory" },
-    { done: st.banks > 0, ar: "أضف الخزنة أو الحساب البنكي", en: "Cash & bank", hint: "ورصيد الافتتاح إن وجد", route: "/financial" },
+    { done: st.products > 0, ar: st.salon ? "أضف الخدمات والأسعار" : "أضف المنتجات أو الخدمات والأسعار", en: "Services & prices", hint: "ما تبيعه بسعر كل بند", route: "/inventory?tab=products" },
+    { done: st.banks > 0, ar: "أضف الخزنة أو الحساب البنكي", en: "Cash & bank", hint: "ورصيد الافتتاح إن وجد", route: "/financial?tab=banks" },
     { done: st.firstOp > 0, ar: "نفّذ أول عملية", en: "First operation", hint: st.salon ? "عميل وخدمة ودفع من عمليات الصالون" : "أول فاتورة أو قيد", route: st.salon ? "/salon" : "/financial" },
   ];
   const doneCount = steps.filter((x) => x.done).length;

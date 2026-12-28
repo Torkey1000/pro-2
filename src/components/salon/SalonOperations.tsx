@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n";
-import { db, num, str } from "@/lib/ops";
+import { db, findAccount, insertJournal, num, str } from "@/lib/ops";
+import type { Account } from "@/components/accounting/ledger/calc";
 import { logAudit } from "@/lib/audit";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import GuidedOperation, { type GuidedResult } from "@/components/guided/GuidedOperation";
@@ -41,7 +42,7 @@ function summaryFor(op: Op, v: Values): BiText[] {
     case "invoice_pay": {
       const total = num(g("total")); const vat = vatFromInclusive(total);
       const err = validateSplitPayment(total, num(g("cash")), num(g("card")));
-      return [T(`فاتورة مبسطة محاكاة: ${g("description")} — إجمالي ${total} (أساس ${vat.taxable} + ضريبة ${vat.vat})، تجهيز محلي لا إرسال رسمي لزاتكا`,
+      return [T(`فاتورة مبسطة حقيقية: ${g("description")} — إجمالي ${total} (أساس ${vat.taxable} + ضريبة ${vat.vat})، تجهيز محلي لا إرسال رسمي لزاتكا`,
           `Simulation simplified invoice: ${g("description")} — total ${total} (base ${vat.taxable} + VAT ${vat.vat}), local preparation, no official ZATCA reporting`),
         err ? T("تنبيه: مجموع النقدي والشبكة لا يساوي الإجمالي؛ صحّح قبل التنفيذ", "Warning: cash + card does not equal total; fix before executing")
             : T(`دفع: نقدي ${g("cash")} + شبكة ${g("card")} = ${total}`, `Payment: cash ${g("cash")} + card ${g("card")} = ${total}`)];
@@ -104,28 +105,71 @@ export default function SalonOperations() {
         outcome.push(res.error
           ? T(`سُجلت الخطوات في التدقيق؛ حفظ العميل في العملاء تعذر: ${res.error.message}`, `Steps audit-logged; client save failed: ${res.error.message}`)
           : T("حُفظ عميل محاكاة موسوم في العملاء، والحجز في سجل التدقيق حتى تُطبق هجرة جداول الصالون", "Labelled simulation client saved in Clients; booking in audit until salon tables migration is applied"));
-      } else if (op.key === "invoice_pay" || op.key === "daily_expense_purchasing") {
-        const isSale = op.key === "invoice_pay";
-        const total = isSale ? num(v.total) : num(v.amount);
-        const vat = vatFromInclusive(total);
-        const number = `${isSale ? "SIM-INV" : "SIM-PUR"}-${Date.now().toString().slice(-6)}`;
+      } else if (op.key === "invoice_pay") {
+        // عملية حقيقية: فاتورة مصدرة + دفع + قيد مرحّل متوازن.
+        const total = num(v.total); const vat = vatFromInclusive(total);
+        const number = `INV-${Date.now().toString().slice(-8)}`;
+        const accRes = await db.from("chart_of_accounts").select("*");
+        const accounts = ((accRes.data ?? []) as unknown as (Account & { company_id?: string })[])
+          .filter((a) => !a.company_id || a.company_id === companyId);
+        const cashAcc = findAccount(accounts, ["1110"], ["النقدية","الخزنة"], ["asset"]);
+        const cardAcc = findAccount(accounts, ["1130","1120"], ["شبكة","البنك"], ["asset"]);
+        const revAcc = findAccount(accounts, ["4100"], ["إيرادات الخدمات"], ["revenue"]);
+        const vatAcc = findAccount(accounts, ["2130"], ["ضريبة القيمة المضافة المستحقة"], ["liability"]);
+        if (!cashAcc || !revAcc || (vat.vat > 0 && !vatAcc) || (num(v.card) > 0 && !cardAcc)) {
+          outcome.push(T("لم تُنفذ: شجرة الحسابات غير جاهزة بعد. طبّق هجرة شجرة الحسابات أو راجع قسم المحاسبة.",
+            "Not executed: chart of accounts not ready. Apply the chart seed migration or check Accounting."));
+        } else {
+          const res = await db.from("invoices").insert({
+            company_id: companyId, kind: "sales", number,
+            partner_name: v.client_name || "عميل صالون",
+            issue_date: new Date().toISOString().slice(0, 10), status: "issued",
+            subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total,
+          }).select("id").single();
+          if (res.error || !res.data) {
+            outcome.push(T(`تعذر حفظ الفاتورة: ${res.error?.message ?? ""}`, `Invoice save failed: ${res.error?.message ?? ""}`));
+          } else {
+            const invId = str(res.data.id);
+            await db.from("invoice_lines").insert({
+              company_id: companyId, invoice_id: invId,
+              description: v.description ?? "خدمة صالون", quantity: 1,
+              unit_price: vat.taxable, discount_percent: 0, vat_rate: 15,
+            });
+            const today = new Date().toISOString().slice(0, 10);
+            if (num(v.cash) > 0) await db.from("invoice_payments").insert({
+              company_id: companyId, invoice_id: invId, amount: num(v.cash),
+              payment_date: today, method: "cash" });
+            if (num(v.card) > 0) await db.from("invoice_payments").insert({
+              company_id: companyId, invoice_id: invId, amount: num(v.card),
+              payment_date: today, method: "card" });
+            const lines = [
+              ...(num(v.cash) > 0 ? [{ account_id: cashAcc, debit: num(v.cash), credit: 0 }] : []),
+              ...(num(v.card) > 0 ? [{ account_id: cardAcc, debit: num(v.card), credit: 0 }] : []),
+              { account_id: revAcc, debit: 0, credit: vat.taxable },
+              ...(vat.vat > 0 ? [{ account_id: vatAcc, debit: 0, credit: vat.vat }] : []),
+            ];
+            const journal = await insertJournal(`فاتورة صالون ${number}`, today, number, lines);
+            if (journal.id) await db.from("invoices").update({ journal_entry_id: journal.id }).eq("id", invId);
+            outcome.push(journal.error
+              ? T(`حُفظت الفاتورة ${number} مصدرة ومدفوعة؛ تعذر ترحيل القيد: ${journal.error}`,
+                  `Invoice ${number} issued and paid; journal posting failed: ${journal.error}`)
+              : T(`تمت العملية حقيقياً: فاتورة ${number} مصدرة ومدفوعة وقيد مرحّل متوازن (مدين نقدي/شبكة، دائن إيراد وضريبة).`,
+                  `Real operation done: invoice ${number} issued, paid, balanced journal posted.`));
+          }
+        }
+      } else if (op.key === "daily_expense_purchasing") {
+        const total = num(v.amount); const vat = vatFromInclusive(total);
+        const number = `SIM-PUR-${Date.now().toString().slice(-6)}`;
         const res = await db.from("invoices").insert({
-          company_id: companyId, kind: isSale ? "sales" : "purchase", number,
-          partner_name: SIM + (isSale ? "عميل صالون" : (v.description ?? "مصروف")),
+          company_id: companyId, kind: "purchase", number,
+          partner_name: SIM + (v.description ?? "مصروف"),
           issue_date: new Date().toISOString().slice(0, 10), status: "draft",
           subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total,
         }).select("id").single();
-        if (!res.error && res.data) {
-          await db.from("invoice_lines").insert({
-            company_id: companyId, invoice_id: str(res.data.id),
-            description: SIM + (v.description ?? ""), quantity: 1,
-            unit_price: vat.taxable, discount_percent: 0, vat_rate: 15,
-          });
-        }
         outcome.push(res.error
-          ? T(`سُجلت الخطوات في التدقيق؛ حفظ مسودة الفاتورة تعذر: ${res.error.message}`, `Steps audit-logged; draft invoice save failed: ${res.error.message}`)
-          : T(`حُفظت مسودة ${number} موسومة محاكاة في الفواتير؛ لا إصدار ولا دفع مرحّل ولا إرسال زاتكا في المحاكاة`,
-              `Draft ${number} saved labelled simulation in Invoices; no issue, posted payment or ZATCA reporting in simulation`));
+          ? T(`حفظ مسودة المصروف تعذر: ${res.error.message}`, `Expense draft failed: ${res.error.message}`)
+          : T(`حُفظت مسودة ${number} موسومة محاكاة؛ الاعتماد والترحيل من المشتريات`,
+              `Draft ${number} saved labelled simulation; approval and posting from Purchasing`));
       } else if (op.key === "attendance_absence") {
         outcome.push(T("سُجل الحضور/الغياب محاكاة في التدقيق؛ التسجيل الرسمي من شاشة الحضور والانصراف لموظف مسجل، والغياب يفتح متابعة بلا جزاء تلقائي",
           "Attendance/absence simulation audit-logged; official entry from Attendance for a registered employee, absence opens follow-up with no automatic penalty"));
@@ -186,10 +230,10 @@ export default function SalonOperations() {
       <div className="rounded-lg border border-amber-500/60 bg-amber-500/10 p-4 text-sm" role="note">
         <p className="flex items-center gap-2 font-bold">
           <AlertTriangle className="h-4 w-4 shrink-0" />
-          {ar ? "محاكاة موسومة فقط — لا بيانات حقيقية بعد" : "Labelled simulation only — no real data yet"}
+          {ar ? "عملية الفاتورة والدفع حقيقية وتحفظ وترحّل قيداً" : "Labelled simulation only — no real data yet"}
         </p>
         <p className="mt-1 text-muted-foreground">
-          {ar ? "جرّب العمليات هنا بأمان؛ لا تُحفظ بيانات حقيقية في هذه الشاشة حتى تفعيل التشغيل الفعلي لمنشأتك."
+          {ar ? "فاتورة الخدمة والدفع تُحفظ مصدرة ومدفوعة مع قيد مرحّل. بقية العمليات موسومة محاكاة حتى تفعيلها واحدة واحدة."
             : "Try the operations here safely; no real data is saved on this screen until live operation is enabled for your establishment."}
         </p>
       </div>

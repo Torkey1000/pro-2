@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { t as tr } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -24,6 +25,7 @@ const KIND_LABEL: Record<MovementKind, string> = {
 };
 
 export default function Inventory() {
+  const tabParam = useSearchParams()[0].get("tab");
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
@@ -278,7 +280,7 @@ export default function Inventory() {
           </AlertDescription></Alert>
       )}
 
-      <Tabs defaultValue="balances">
+      <Tabs defaultValue={tabParam === "products" ? "products" : "balances"}>
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
           <TabsTrigger value="balances">{tr("الأرصدة والتقييم")}</TabsTrigger>
           <TabsTrigger value="products">{tr("المنتجات")}</TabsTrigger>

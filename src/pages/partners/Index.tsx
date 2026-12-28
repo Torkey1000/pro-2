@@ -11,6 +11,8 @@ import CapitalInfo from "@/components/partners/capital/CapitalInfo";
 import OwnershipLedger from "@/components/partners/ownership/OwnershipLedger";
 import InternalPartners from "@/components/partners/InternalPartners";
 import PageHeader from "@/components/PageHeader";
+import { db } from "@/lib/ops";
+import { fetchCurrentCompany } from "@/lib/currentCompany";
 
 export default function PartnersPage() {
   const { toast } = useToast();
@@ -23,6 +25,7 @@ export default function PartnersPage() {
             <Plus className="h-4 w-4" />
             {' '}{tr("شريك جديد")}{' '}</Button>} />
 
+        <Button variant="outline" onClick={async () => { const c = await fetchCurrentCompany(); if (!c) return; const skipped = { ...((c.onboarding_skipped as Record<string, unknown>) ?? {}), partners: true }; const r = await db.from("companies").update({ onboarding_skipped: skipped }).eq("id", String(c.id)); toast({ title: r.error ? r.error.message : tr("سُجل: لا يوجد شركاء — اكتملت خطوة الشركاء"), variant: r.error ? "destructive" : undefined }); }}>{tr("لا يوجد شركاء — تخطَّ الخطوة")}</Button>
         <CapitalInfo />
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>

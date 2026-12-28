@@ -288,6 +288,7 @@ export default function ZakatPage() {
     <>
       <div className="space-y-4">
 <PageHeader title={tr("الزكاة والضرائب")} description={tr("حساب وإدارة مستحقات الزكاة وضريبة الدخل")} />
+        <Button onClick={openSaveNew}>{tr("إنشاء سجل زكاة")}</Button>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">

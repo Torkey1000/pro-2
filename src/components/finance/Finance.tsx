@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { t as tr, currentLocale, DateText } from "../../i18n";
 import { renderSVG } from "uqr";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -60,6 +61,7 @@ let lk = 0;
 const emptyLine = (): DraftLine => ({ key: ++lk, description: "", quantity: 1, unit_price: 0, discount_percent: 0, vat_rate: 15, product_id: "", warehouse_id: "" });
 
 export default function Finance() {
+  const tabParam = useSearchParams()[0].get("tab");
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
@@ -660,7 +662,7 @@ export default function Finance() {
         {agingCard("ذمم دائنة — أعمار الديون", payAging)}
       </div>
 
-      <Tabs defaultValue="invoices">
+      <Tabs defaultValue={tabParam === "banks" ? "banks" : "invoices"}>
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
           <TabsTrigger value="invoices">{tr("الفواتير")}</TabsTrigger>
           <TabsTrigger value="banks">{tr("البنوك والتسوية")}</TabsTrigger>
