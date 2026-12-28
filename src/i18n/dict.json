@@ -2831,5 +2831,11 @@
  "من حسابات الإيراد في القيود المرحلة فقط": "From revenue accounts in posted entries only",
  "مصروفات كل شهر — آخر 6 أشهر": "Expenses per month - last 6 months",
  "المصروفات أعلى من إيرادات الشهر": "Expenses exceed this month's revenue",
- "من حسابات المصروف في القيود المرحلة فقط": "From expense accounts in posted entries only"
+ "من حسابات المصروف في القيود المرحلة فقط": "From expense accounts in posted entries only",
+ "الحساب الحالي": "Current account",
+ "تبديل الحساب": "Switch account",
+ "حساب صالون مستقل": "Independent salon account",
+ "حساب شركة مستقل": "Independent company account",
+ "صالون": "Salon",
+ "شركة": "Company"
 }

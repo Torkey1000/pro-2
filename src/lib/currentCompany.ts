@@ -1,40 +1,79 @@
 import { supabase } from "@/integrations/supabase/client";
+import {
+  activeMemberships, pickCurrentTenant, tenantStorageKey,
+  type TenantMembership,
+} from "@/lib/tenant";
 
 /**
- * صف الشركة الحالية من companies فقط، محدداً بربط المستخدم
- * (users_companies ثم user_roles) لا بـ limit(1) غير المرتب الذي قد
- * يلتقط صفاً تجريبياً قديماً إن وُجد أكثر من صف.
- * الاحتياطي لا يفترض عمود updated_at: إن فشل الترتيب به جُلبت الصفوف
- * ورُتبت محلياً، فلا يضيع company_id (إلزامي في bank_accounts) لاختلاف البنية.
+ * المستأجر الحالي من عضويات المستخدم الصريحة فقط
+ * (users_companies النشطة). لا احتياطي limit(1) على companies:
+ * مستخدم بلا عضوية لا يرى أي شركة، ومالك الصالون لا يرى عين
+ * والعكس إلا بعضوية صريحة في الاثنين. الاختيار محفوظ لكل مستخدم
+ * ويُتحقق منه ضد العضويات في كل جلب. نتيجة مخزنة 60 ثانية حتى لا
+ * يتسلسل استعلام الشركة قبل كل قسم؛ التبديل يبطل التخزين فوراً.
  */
-export async function fetchCurrentCompany(): Promise<Record<string, unknown> | null> {
-  const loose = supabase as unknown as {
-    auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> };
-    from: (t: string) => {
-      select: (c: string) => {
-        eq: (c: string, v: string) => { limit: (n: number) => { maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: unknown }> } };
-        order: (c: string, o: { ascending: boolean }) => { limit: (n: number) => { maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: unknown }> } };
-      } & Promise<{ data: Record<string, unknown>[] | null; error: unknown }>;
+
+type Row = Record<string, unknown>;
+const loose = supabase as unknown as {
+  auth: { getSession: () => Promise<{ data: { session: { user: { id: string } } | null } }> };
+  from: (t: string) => {
+    select: (c: string) => {
+      eq: (c: string, v: string) => Promise<{ data: Row[] | null; error: unknown }> & {
+        eq: (c: string, v: string) => Promise<{ data: Row[] | null; error: unknown }>;
+      };
+      in: (c: string, v: string[]) => Promise<{ data: Row[] | null; error: unknown }>;
     };
   };
-  const { data: auth } = await loose.auth.getUser();
-  const userId = auth.user?.id;
-  if (userId) {
-    for (const table of ["users_companies", "user_roles"]) {
-      const link = await loose.from(table).select("company_id").eq("user_id", userId).limit(1).maybeSingle();
-      const companyId = link.data?.company_id;
-      if (typeof companyId === "string" && companyId) {
-        const row = await loose.from("companies").select("*").eq("id", companyId).limit(1).maybeSingle();
-        if (row.data) return row.data;
-      }
-    }
+};
+
+let cache: { userId: string; at: number; memberships: TenantMembership[] } | null = null;
+const CACHE_MS = 60_000;
+
+export function invalidateTenantCache(): void { cache = null; }
+
+/** تبديل الشركة الحالية: يتحقق عند الجلب التالي ضد العضوية. */
+export function setCurrentCompanyId(userId: string, companyId: string): void {
+  try { localStorage.setItem(tenantStorageKey(userId), companyId); } catch { /* تخزين محظور */ }
+  invalidateTenantCache();
+  window.dispatchEvent(new CustomEvent("pro2:tenant-changed", { detail: companyId }));
+}
+
+export async function fetchMemberships(force = false): Promise<TenantMembership[]> {
+  const { data: auth } = await loose.auth.getSession();
+  const userId = auth.session?.user?.id;
+  if (!userId) { cache = null; return []; }
+  if (!force && cache?.userId === userId && Date.now() - cache.at < CACHE_MS) {
+    return cache.memberships;
   }
-  // بلا ربط: أحدث صف محدّث، لا أول صف عشوائي.
-  const ordered = await loose.from("companies").select("*").order("updated_at", { ascending: false }).limit(1).maybeSingle();
-  if (ordered.data) return ordered.data;
-  const all = await loose.from("companies").select("*");
-  const rows = all.data ?? [];
-  if (!rows.length) return null;
-  const stamp = (r: Record<string, unknown>) => String(r.updated_at ?? r.created_at ?? "");
-  return [...rows].sort((a, b) => stamp(b).localeCompare(stamp(a)))[0];
+  const links = await loose.from("users_companies")
+    .select("company_id,role,status").eq("user_id", userId).eq("status", "active");
+  const rows = links.error ? [] : (links.data ?? []);
+  const ids = [...new Set(rows.map((r) => String(r.company_id ?? "")).filter(Boolean))];
+  if (!ids.length) { cache = { userId, at: Date.now(), memberships: [] }; return []; }
+  const companies = await loose.from("companies").select("*").in("id", ids);
+  const byId = new Map((companies.data ?? []).map((c) => [String(c.id), c]));
+  const memberships = activeMemberships(rows
+    .filter((r) => byId.has(String(r.company_id)))
+    .map((r) => ({
+      companyId: String(r.company_id),
+      role: String(r.role ?? "member"),
+      status: String(r.status ?? "active"),
+      company: byId.get(String(r.company_id)) as Row,
+    })));
+  cache = { userId, at: Date.now(), memberships };
+  return memberships;
+}
+
+export async function fetchCurrentMembership(): Promise<TenantMembership | null> {
+  const { data: auth } = await loose.auth.getSession();
+  const userId = auth.session?.user?.id;
+  if (!userId) return null;
+  const memberships = await fetchMemberships();
+  let stored: string | null = null;
+  try { stored = localStorage.getItem(tenantStorageKey(userId)); } catch { stored = null; }
+  return pickCurrentTenant(memberships, stored);
+}
+
+export async function fetchCurrentCompany(): Promise<Row | null> {
+  return (await fetchCurrentMembership())?.company ?? null;
 }

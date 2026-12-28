@@ -1,13 +1,14 @@
 import { t as tr, currentLocale } from '../../i18n';
 
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEmployees } from "@/hooks/useEmployees";
 import EmployeeTable from "./EmployeeTable";
 import EmployeeSearch from "./EmployeeSearch";
-import EmployeeExport from "./EmployeeExport";
-import EmployeeImport from "./EmployeeImport";
+// Excel/PDF (~900kB) لا تُنزَّل مع فتح قسم الموارد البشرية
+const EmployeeExport = lazy(() => import("./EmployeeExport"));
+const EmployeeImport = lazy(() => import("./EmployeeImport"));
 
 const EmployeeList = () => {
   const { 
@@ -43,11 +44,11 @@ const EmployeeList = () => {
         <div className="mb-6 flex flex-col sm:flex-row justify-between gap-4">
           <EmployeeSearch searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
           <div className="flex flex-wrap gap-2">
-            <EmployeeImport />
-            <EmployeeExport 
+            <Suspense fallback={null}><EmployeeImport /></Suspense>
+            <Suspense fallback={null}><EmployeeExport 
               employees={employees} 
               filteredEmployees={filteredEmployees} 
-            />
+            /></Suspense>
           </div>
         </div>
 

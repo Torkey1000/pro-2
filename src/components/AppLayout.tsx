@@ -12,7 +12,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Bi, LanguageToggle, useLanguage } from "@/i18n";
 import GlobalSearch from "@/components/search/GlobalSearch";
-import { fetchCurrentCompany } from "@/lib/currentCompany";
+import { fetchCurrentMembership, fetchMemberships, setCurrentCompanyId } from "@/lib/currentCompany";
+import { canSeeSalon, tenantNameOf, tenantTypeOf, type TenantMembership } from "@/lib/tenant";
+import { preloadRoute } from "@/lib/routePreload";
 import {
   MODULE_BY_HREF, effectiveAgreement, filterNavGroups, isModuleEnabled,
   resolveEntitlements, type CompanyAgreement, type CompanyEntitlement,
@@ -68,6 +70,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const [entitlements, setEntitlements] =
     useState<ResolvedEntitlements | null>(null);
   const [open, setOpen] = useState(false);
+  const [memberships, setMemberships] = useState<TenantMembership[]>([]);
+  const [current, setCurrent] = useState<TenantMembership | null>(null);
+  const [userId, setUserId] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -76,6 +81,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const applySession = (session: { user: { id: string; email?: string } } | null) => {
       setUserEmail(session?.user.email ?? "");
+      setUserId(session?.user.id ?? "");
       if (!session) { setInvestorOnly(false); setEntitlements(null); return; }
       // حساب رُبط كمستثمر (نشطاً أو ملغياً) تُحصر واجهته في البوابة؛
       // إن لم تُطبق الهجرة بعد يفشل الاستعلام فيبقى التخطيط كاملاً.
@@ -87,7 +93,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       void loose.from("investor_links").select("id").eq("user_id", session.user.id).limit(1)
         .then(({ data, error }) => setInvestorOnly(!error && !!data?.length));
       void (async () => {
-        const company = await fetchCurrentCompany();
+        const [all, cur] = await Promise.all([fetchMemberships(), fetchCurrentMembership()]);
+        setMemberships(all); setCurrent(cur);
+        const company = cur?.company ?? null;
         const cid = typeof company?.id === "string" ? company.id : "";
         if (!cid) { setEntitlements(null); return; }
         const q = supabase as unknown as {
@@ -146,10 +154,29 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     }
   }, [entitlements, investorOnly, location.pathname, navigate]);
 
+  const salonAllowed = canSeeSalon(current?.company,
+    entitlements ? isModuleEnabled(entitlements, "salon") : null);
+  useEffect(() => {
+    if (current && location.pathname === "/salon" && !salonAllowed) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [current, salonAllowed, location.pathname, navigate]);
+  // إغلاق قائمة الجوال بـ Escape وقفل تمرير الخلفية أثناء فتحها
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [open]);
+
   const navGroups = investorOnly
     ? GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.href === "/investor") }))
         .filter((g) => g.items.length)
-    : entitlements ? filterNavGroups(GROUPS, entitlements) : GROUPS;
+    : (entitlements ? filterNavGroups(GROUPS, entitlements) : GROUPS)
+        .map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/salon" || salonAllowed) }))
+        .filter((g) => g.items.length);
 
   const logout = async () => {
     await supabase.auth.signOut();
@@ -164,19 +191,33 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <Eye className="h-5 w-5" />
         </span>
         <span className="leading-tight">
-          <span className="block text-[15px] font-bold leading-tight">{tr("عين المتكاملة")}</span>
-          <span className="block text-xs text-muted-foreground">{tr("نظام إدارة الشركة")}</span>
+          <span className="block text-[15px] font-bold leading-tight">{current ? tenantNameOf(current.company) : tr("عين المتكاملة")}</span>
+          <span className="block text-xs text-muted-foreground">{tr(tenantTypeOf(current?.company) === "salon" ? "حساب صالون مستقل" : "حساب شركة مستقل")}</span>
         </span>
       </Link>
+      {memberships.length > 1 && current && (
+        <div className="px-3 pb-2">
+          <label className="mb-1 block text-[11px] font-semibold text-muted-foreground">{tr("الحساب الحالي")}</label>
+          <select aria-label={tr("تبديل الحساب")} value={current.companyId}
+            onChange={(e) => { setCurrentCompanyId(userId, e.target.value); setOpen(false); window.location.assign("/dashboard"); }}
+            className="min-h-11 w-full rounded-md border bg-background px-2 text-sm">
+            {memberships.map((m) => (
+              <option key={m.companyId} value={m.companyId}>
+                {tenantNameOf(m.company)} — {tr(tenantTypeOf(m.company) === "salon" ? "صالون" : "شركة")}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 pb-3">
         {navGroups.map((g) => (
           <div key={g.title}>
             <p className="px-2 pb-1.5 text-[11px] font-semibold text-muted-foreground"><Bi ar={g.title} /></p>
             <div className="space-y-1">
               {g.items.map((item) => (
-                <NavLink key={item.href} to={item.href}
+                <NavLink key={item.href} to={item.href} onClick={() => setOpen(false)} onMouseEnter={() => preloadRoute(item.href)} onTouchStart={() => preloadRoute(item.href)} onFocus={() => preloadRoute(item.href)}
                   className={({ isActive }) => cn(
-                    "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium leading-snug transition-colors",
+                    "flex min-h-11 items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium leading-snug transition-colors",
                     isActive ? "bg-primary text-primary-foreground shadow-sm"
                              : "text-foreground/80 hover:bg-accent hover:text-foreground")}>
                   <item.icon className="h-[18px] w-[18px] shrink-0" />
@@ -206,15 +247,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen w-full bg-background">
       <aside data-app-sidebar className="sticky top-0 z-[60] hidden h-screen w-60 shrink-0 border-e bg-card lg:block">{sidebar}</aside>
-      {open && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside data-app-sidebar className="absolute inset-y-0 start-0 z-[60] w-64 bg-card shadow-xl">{sidebar}</aside>
-        </div>
-      )}
+      <div aria-hidden={!open} className={cn("fixed inset-0 z-50 lg:hidden", open ? "pointer-events-auto" : "pointer-events-none")}>
+        <div className={cn("absolute inset-0 bg-black/40 transition-opacity duration-200", open ? "opacity-100" : "opacity-0")} onClick={() => setOpen(false)} />
+        <aside data-app-sidebar className={cn("absolute inset-y-0 start-0 z-[60] w-[85vw] max-w-72 bg-card shadow-xl transition-transform duration-200 ease-out will-change-transform", open ? "translate-x-0" : "rtl:translate-x-full ltr:-translate-x-full")}>{sidebar}</aside>
+      </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-40 flex h-14 items-center gap-2.5 border-b bg-card/90 px-4 backdrop-blur sm:px-5">
-          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label={tr("فتح القائمة")}>
+          <Button variant="ghost" size="icon" className="min-h-11 min-w-11 lg:hidden" aria-expanded={open} onClick={() => setOpen((v) => !v)} aria-label={tr("فتح القائمة")}>
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
           <Building2 className="h-5 w-5 text-primary" />
