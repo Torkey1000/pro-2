@@ -9,4 +9,9 @@ const SUPABASE_PUBLISHABLE_KEY =
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
-export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+// implicit صراحة: روابط لوحة Supabase (دعوة/استعادة) تأتي ببيانات الجلسة
+// في الـhash، وPKCE يحتاج code_verifier في متصفح من بدأ الطلب فلا يعمل
+// مع روابط أرسلها مسؤول من اللوحة إلى جوال العميل.
+export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { flowType: "implicit", detectSessionInUrl: true },
+});

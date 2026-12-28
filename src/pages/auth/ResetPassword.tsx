@@ -1,5 +1,6 @@
 import { t as tr, BiStack, LanguageToggle } from '../../i18n';
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { parseAuthLink } from "@/lib/authLink";
 import { Link, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,47 +33,79 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const consumedRef = useRef(false);
 
-  // جلسة الاستعادة تأتي في رابط Supabase ويكتشفها العميل تلقائياً.
-  // ننتظر اكتشافها، وإن لم توجد جلسة فالرابط منتهٍ أو غير صالح.
+  // جلسة الاستعادة تأتي في الرابط. لا نعتمد على اكتشاف العميل التلقائي
+  // وحده: قد يستهلك الـhash ويفشل التحقق الشبكي، أو يصل الرابط بشكل
+  // token_hash/PKCE. نلتقط البيانات بأنفسنا ونقيم الجلسة صراحة، ونعرض
+  // خطأ Supabase الحقيقي بدل رسالة عامة.
   useEffect(() => {
     let mounted = true;
+    const link = parseAuthLink(window.location.search, window.location.hash);
+    const fail = (message: string) => {
+      console.error("[reset-password]", message);
+      if (!mounted) return;
+      setDetail(message);
+      setState((c) => (c === "ready" || c === "done" ? c : "invalid"));
+    };
+    const ready = () => {
+      if (mounted) setState((c) => (c === "done" ? c : "ready"));
+    };
 
-    const params = new URLSearchParams(window.location.search);
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-    if (params.has("error") || hashParams.has("error")) {
-      setState("invalid");
+    if (link.error || link.errorCode) {
+      fail([link.errorCode, link.errorDescription || link.error].filter(Boolean).join(": "));
       return;
     }
 
-    // رابط PKCE (?code=…): تبادل الرمز بجلسة صراحة، فالاكتشاف التلقائي للـhash فقط
-    const code = params.get("code");
-    if (code) {
-      supabase.auth.exchangeCodeForSession(code).then(({ data, error }) => {
-        if (!mounted) return;
-        if (data.session) setState((c) => (c === "done" ? c : "ready"));
-        else if (error) setState("invalid");
-      });
-    }
-
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (mounted && session) {
-        setState((current) => (current === "done" ? current : "ready"));
-      }
+      if (session) ready();
     });
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (mounted && data.session) {
-        setState((current) => (current === "done" ? current : "ready"));
-      }
-    });
-
+    // مهلة سخية لشبكة جوال بطيئة؛ لا حكم «منتهٍ» بعد 3 ثوانٍ
     const timer = window.setTimeout(() => {
       if (mounted) {
-        setState((current) => (current === "checking" ? "invalid" : current));
+        setState((c) => {
+          if (c !== "checking") return c;
+          setDetail("timeout waiting for recovery session");
+          return "invalid";
+        });
       }
-    }, 3000);
+    }, 15000);
+
+    (async () => {
+      // getSession تنتظر تهيئة العميل واكتشافه التلقائي للرابط
+      const { data } = await supabase.auth.getSession();
+      if (!mounted) return;
+      if (data.session) { ready(); return; }
+      if (consumedRef.current) return;
+      consumedRef.current = true;
+
+      if (link.accessToken && link.refreshToken) {
+        // الاكتشاف التلقائي لم يقم الجلسة: نقيمها من بيانات الرابط مباشرة
+        const { data: s, error: e } = await supabase.auth.setSession({
+          access_token: link.accessToken,
+          refresh_token: link.refreshToken,
+        });
+        if (s.session) ready();
+        else fail(e?.message ?? "setSession returned no session");
+      } else if (link.tokenHash && link.type) {
+        const { data: s, error: e } = await supabase.auth.verifyOtp({
+          token_hash: link.tokenHash,
+          type: link.type,
+        });
+        if (s.session) ready();
+        else fail(e?.message ?? "verifyOtp returned no session");
+      } else if (link.code) {
+        // PKCE: ينجح فقط من المتصفح الذي بدأ الطلب (code_verifier عنده).
+        // رابط أُرسل من لوحة Supabase لا يملكه، فيظهر الخطأ الحقيقي.
+        const { data: s, error: e } = await supabase.auth.exchangeCodeForSession(link.code);
+        if (s.session) ready();
+        else fail(e?.message ?? "exchangeCodeForSession returned no session");
+      }
+      // بلا بيانات رابط وبلا جلسة: المهلة أعلاه تحسم بعد 15 ثانية
+    })().catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));
 
     return () => {
       mounted = false;
@@ -127,6 +160,9 @@ export default function ResetPasswordPage() {
             <div className="space-y-4">
               <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 {' '}{tr("رابط الاستعادة منتهٍ أو غير صالح. اطلب رابطاً جديداً من مسؤول النظام، ثم افتحه مباشرة دون تأخير.")}{' '}</p>
+              {detail && (
+                <p dir="ltr" className="break-words text-center text-xs text-muted-foreground">{detail}</p>
+              )}
               <Button asChild variant="outline" className="w-full">
                 <Link to="/login">{tr("العودة إلى تسجيل الدخول")}</Link>
               </Button>

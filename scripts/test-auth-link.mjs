@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { authLinkType, authLinkDestination } from "../src/lib/authLink.ts";
+import { authLinkType, authLinkDestination, parseAuthLink, isAuthLink } from "../src/lib/authLink.ts";
 let pass = 0, fail = 0;
 const ok = (name, cond) => { cond ? pass++ : fail++; console.log(`${cond ? "✓" : "✗"} ${name}`); };
 
@@ -23,5 +23,26 @@ ok("App يلتقط الدعوة والاستعادة معاً", app.includes("au
 ok("مسار accept-invite موجود", app.includes('path="/auth/accept-invite"'));
 ok("/try يحوّل صاحب الجلسة للوحة", trial.includes('navigate("/dashboard"') && trial.includes("onAuthStateChange"));
 ok("صفحة التعيين تبادل رمز PKCE ثم اللوحة", reset.includes("exchangeCodeForSession") && reset.includes('navigate("/dashboard"'));
+// محاكاة أشكال روابط لوحة Supabase
+const implicit = parseAuthLink("", "#access_token=AT&refresh_token=RT&expires_in=3600&token_type=bearer&type=recovery");
+ok("implicit hash: بيانات جلسة كاملة", implicit.type === "recovery" && implicit.accessToken === "AT" && implicit.refreshToken === "RT");
+const pkce = parseAuthLink("?code=CODE&type=recovery", "");
+ok("PKCE code يُلتقط", pkce.code === "CODE" && pkce.type === "recovery");
+const th = parseAuthLink("?token_hash=TH&type=invite", "");
+ok("token_hash يُلتقط", th.tokenHash === "TH" && th.type === "invite");
+const err = parseAuthLink("", "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+ok("رابط خطأ بلا type: خطأ حقيقي مقروء", err.type === null && err.errorCode === "otp_expired" && err.errorDescription.includes("invalid"));
+ok("رابط الخطأ على الجذر ← صفحة التعيين لعرض السبب",
+  authLinkDestination("/", "", "#error=access_denied&error_code=otp_expired") === "/auth/reset-password#error=access_denied&error_code=otp_expired");
+ok("isAuthLink يميز العادي", isAuthLink("", "") === false && isAuthLink("?token_hash=TH&type=recovery", "") === true);
+
+ok("صفحة التعيين تقيم الجلسة من hash صراحة", reset.includes("setSession") && reset.includes("access_token: link.accessToken"));
+ok("صفحة التعيين تدعم token_hash", reset.includes("verifyOtp") && reset.includes("token_hash: link.tokenHash"));
+ok("خطأ Supabase الحقيقي يظهر ويسجل", reset.includes("errorDescription") && reset.includes("console.error") && reset.includes("{detail}"));
+ok("لا حكم منتهٍ بعد 3 ثوانٍ", !reset.includes("}, 3000)") && reset.includes("15000"));
+ok("تبادل PKCE مرة واحدة ولا يطغى على ready", reset.includes("consumedRef") && reset.includes('c === "ready"'));
+const client = readFileSync("src/integrations/supabase/client.ts", "utf8");
+ok("العميل implicit لروابط اللوحة", client.includes('flowType: "implicit"') && client.includes("detectSessionInUrl: true"));
+
 console.log(`\n${pass}/${pass + fail} ناجح`);
 process.exit(fail ? 1 : 0);
