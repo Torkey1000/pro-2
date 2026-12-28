@@ -218,7 +218,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const logout = async () => {
     await supabase.auth.signOut();
     toast({ title: tr("تم تسجيل الخروج") });
-    navigate("/auth/login", { replace: true });
+    navigate("/login", { replace: true });
   };
 
   const sidebar = (

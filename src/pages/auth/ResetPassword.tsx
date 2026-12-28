@@ -118,7 +118,7 @@ export default function ResetPasswordPage() {
               <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 {' '}{tr("رابط الاستعادة منتهٍ أو غير صالح. اطلب رابطاً جديداً من مسؤول النظام، ثم افتحه مباشرة دون تأخير.")}{' '}</p>
               <Button asChild variant="outline" className="w-full">
-                <Link to="/auth/login">{tr("العودة إلى تسجيل الدخول")}</Link>
+                <Link to="/login">{tr("العودة إلى تسجيل الدخول")}</Link>
               </Button>
             </div>
           )}

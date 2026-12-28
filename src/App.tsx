@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import AppLayout from "./components/AppLayout";
 import RequireAuth from "./components/auth/RequireAuth";
@@ -125,8 +125,10 @@ function App() {
             <Routes>
               <Route path="/" element={<LandingPage />} />
               <Route path="/welcome" element={<LandingPage />} />
-              <Route path="/auth/login" element={<LoginPage />} />
-              <Route path="/auth/trial" element={<TrialSignupPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/auth/login" element={<Navigate to="/login" replace />} />
+              <Route path="/try" element={<TrialSignupPage />} />
+              <Route path="/auth/trial" element={<Navigate to="/try" replace />} />
               <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
               <Route element={<ProtectedShell />}>
               <Route path="/dashboard" element={<DashboardPage />} />

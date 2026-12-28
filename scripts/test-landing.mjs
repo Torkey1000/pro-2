@@ -7,8 +7,8 @@ ok(trial.limits.loginUsers===3&&trial.limits.employees===10&&trial.limits.branch
 ok(LANDING_PLANS.filter(p=>p.id!=="trial").every(p=>p.priceSar===null),"no invented prices: price on request");
 ok(LANDING_PLANS.length===4&&new Set(LANDING_PLANS.map(p=>p.id)).size===4,"four distinct plans");
 ok(LANDING_PLANS.every(p=>p.features.length>=3),"each plan features");
-assert.equal(LANDING_ROUTES.trial,"/auth/trial");n++;
-assert.equal(LANDING_ROUTES.login,"/auth/login");n++;
+assert.equal(LANDING_ROUTES.trial,"/try");n++;
+assert.equal(LANDING_ROUTES.login,"/login");n++;
 assert.equal(landingDestination(true),"/dashboard");n++;
 assert.equal(landingDestination(false),null);n++;
 console.log(`landing: ${n}/${n} ok`);

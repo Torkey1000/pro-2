@@ -26,7 +26,7 @@ export default function TrialSignupPage() {
     try {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(), password,
-        options: { data: { trial_company_name: companyName.trim(), trial_tenant_type: tenantType } },
+        options: { emailRedirectTo: `${window.location.origin}/login`, data: { trial_company_name: companyName.trim(), trial_tenant_type: tenantType } },
       });
       if (error) { setMsg(tr("تعذر إنشاء الحساب. قد يكون البريد مسجلاً أو بلغت حد المحاولات.")); return; }
       if (!data.session) {
@@ -72,7 +72,7 @@ export default function TrialSignupPage() {
               {busy ? tr("جارٍ الإنشاء…") : tr("ابدأ التجربة المجانية")}</Button>
             <p className="text-center text-sm text-muted-foreground">
               {tr("بعد انتهاء التجربة تبقى بياناتك محفوظة للقراءة والتصدير، ولا تُحذف.")}
-              {" "}<Link className="underline" to="/auth/login">{tr("تسجيل الدخول")}</Link></p>
+              {" "}<Link className="underline" to="/login">{tr("تسجيل الدخول")}</Link></p>
           </form>
         </CardContent>
       </Card>

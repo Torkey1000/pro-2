@@ -27,7 +27,7 @@ export function DesktopNav({ menuItems, groupedMenuItems, isActive, user }: Desk
   const navigate = useNavigate();
   const logout = async () => {
     await supabase.auth.signOut();
-    navigate("/auth/login", { replace: true });
+    navigate("/login", { replace: true });
   };
   return (
     <nav className="hidden md:flex flex-col h-full bg-card">

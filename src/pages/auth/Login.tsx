@@ -14,7 +14,7 @@ interface LoginLocationState {
 /** وجهة آمنة بعد الدخول: المسار المطلوب أصلاً إن كان داخلياً، وإلا لوحة المعلومات. */
 function resolveDestination(state: LoginLocationState | null): string {
   const pathname = state?.from?.pathname;
-  if (pathname && pathname.startsWith("/") && pathname !== "/auth/login") {
+  if (pathname && pathname.startsWith("/") && pathname !== "/login") {
     return pathname + (state?.from?.search ?? "");
   }
   return "/dashboard";
@@ -123,7 +123,7 @@ export default function LoginPage() {
               {submitting ? tr("جارٍ تسجيل الدخول…") : tr("تسجيل الدخول")}
             </Button>
             <p className="text-center text-sm text-muted-foreground">
-              {' '}{tr("جديد؟")} <Link className="underline" to="/auth/trial">{tr("جرّب النظام مجاناً 14 يوماً")}</Link>{' '}</p>
+              {' '}{tr("جديد؟")} <Link className="underline" to="/try">{tr("جرّب النظام مجاناً 14 يوماً")}</Link>{' '}</p>
             <p className="text-center text-sm text-muted-foreground">
               <Link className="underline" to="/">{tr("استعرض النظام وخطط الاشتراك")}</Link>
             </p>

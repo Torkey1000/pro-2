@@ -82,7 +82,7 @@ export const LANDING_PLANS: LandingPlan[] = [
   },
 ];
 
-export const LANDING_ROUTES = { home: "/", login: "/auth/login", trial: "/auth/trial", dashboard: "/dashboard" } as const;
+export const LANDING_ROUTES = { home: "/", login: "/login", trial: "/try", dashboard: "/dashboard" } as const;
 
 /** وجهة زائر الصفحة العامة: مسجل الدخول للوحة، وغيره يبقى يستعرض. */
 export function landingDestination(hasSession: boolean): string | null {
