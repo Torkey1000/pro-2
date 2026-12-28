@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Download, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n";
-import { db, insertJournal, num, str } from "@/lib/ops";
+import { callAtomic, db, fmt, insertJournal, num, str, type Row } from "@/lib/ops";
+import { newIdempotencyKey } from "@/lib/accountRoles";
 import { defaultAccount, sourceKey } from "@/lib/accountRoles";
 import type { Account } from "@/components/accounting/ledger/calc";
 import { logAudit } from "@/lib/audit";
@@ -18,7 +19,7 @@ import GuidedOperation, { type GuidedResult } from "@/components/guided/GuidedOp
 import {
   OPERATOR_MODEL, SALON_OPERATIONS,
   backupManifest, cashClose, commissionAmount,
-  validateSplitPayment, vatFromInclusive,
+  salonInvoiceTotals, validateSplitPayment, vatFromInclusive,
   type BiText, type GuidedOperation as Op, type SalonRole, type Values,
 } from "@/components/guided/calc";
 
@@ -43,10 +44,10 @@ function summaryFor(op: Op, v: Values): BiText[] {
         T(`عمولة ${g("barber_name")}: ${comm} ريال (${g("commission_rate")}%)`, `Commission for ${g("barber_name")}: SAR ${comm} (${g("commission_rate")}%)`)];
     }
     case "invoice_pay": {
-      const total = num(g("total")); const vat = vatFromInclusive(total);
+      const total = num(g("total"));
       const err = validateSplitPayment(total, num(g("cash")), num(g("card")));
-      return [T(`فاتورة مبسطة حقيقية: ${g("description")} — إجمالي ${total} (أساس ${vat.taxable} + ضريبة ${vat.vat})، تجهيز محلي لا إرسال رسمي لزاتكا`,
-          `Simulation simplified invoice: ${g("description")} — total ${total} (base ${vat.taxable} + VAT ${vat.vat}), local preparation, no official ZATCA reporting`),
+      return [T(`فاتورة صالون حقيقية للعميلة والخدمة المسجلتين أعلاه — إجمالي ${total}، والضريبة حسب تسجيل المنشأة، تجهيز محلي لا إرسال رسمي لزاتكا`,
+          `Real salon invoice for the registered client and service above — total ${total}, VAT per establishment registration, local preparation, no official ZATCA reporting`),
         err ? T("تنبيه: مجموع النقدي والشبكة لا يساوي الإجمالي؛ صحّح قبل التنفيذ", "Warning: cash + card does not equal total; fix before executing")
             : T(`دفع: نقدي ${g("cash")} + شبكة ${g("card")} = ${total}`, `Payment: cash ${g("cash")} + card ${g("card")} = ${total}`)];
     }
@@ -77,6 +78,25 @@ export default function SalonOperations() {
   const [opKey, setOpKey] = useState(SALON_OPERATIONS[0].key);
   const [operator, setOperator] = useState("");
   const [executing, setExecuting] = useState(false);
+  const [clients, setClients] = useState<Row[]>([]);
+  const [services, setServices] = useState<Row[]>([]);
+  const [clientId, setClientId] = useState("");
+  const [serviceId, setServiceId] = useState("");
+  const [vatRegistered, setVatRegistered] = useState<boolean | null>(null);
+  const invoiceKey = useRef(newIdempotencyKey("salon-invoice"));
+  useEffect(() => {
+    void (async () => {
+      const [cl, pr, comp] = await Promise.all([
+        db.from("clients").select("*"), db.from("products").select("*"),
+        fetchCurrentCompany(),
+      ]);
+      if (!cl.error) setClients((cl.data ?? []).filter((c) =>
+        c.is_active !== false && !str(c.name).startsWith(SIM.trim())));
+      if (!pr.error) setServices((pr.data ?? []).filter((x) =>
+        x.is_active !== false && x.is_stock_tracked === false));
+      setVatRegistered(comp?.vat_registered === true);
+    })();
+  }, []);
   const [backingUp, setBackingUp] = useState(false);
   const op = useMemo(() => SALON_OPERATIONS.find((o) => o.key === opKey) ?? SALON_OPERATIONS[0], [opKey]);
   const allowed = true; // المالك وحده داخل وينفذ كل العمليات حالياً
@@ -87,6 +107,10 @@ export default function SalonOperations() {
       return [T("لم يُنفذ: اكتب اسم المالك المنفذ حتى تُنسب العملية لصاحبها في التدقيق.",
         "Not executed: enter the executing owner's name so the operation is attributed in audit.")];
     }
+    if (op.key === "invoice_pay" && (!clientId || !serviceId)) {
+      return [T("لم تُنفذ: اختر عميلة مسجلة وخدمة مسجلة من القائمتين أعلى العملية حتى ترتبط الفاتورة بهما.",
+        "Not executed: choose a registered client and a registered service above so the invoice links to both.")];
+    }
     if (op.key === "invoice_pay" && validateSplitPayment(num(v.total), num(v.cash), num(v.card))) {
       return [T("لم يُنفذ: مجموع النقدي والشبكة لا يساوي إجمالي الفاتورة. صحّح الدفع ثم أعد التأكيد.",
         "Not executed: cash + card does not equal the invoice total. Fix payment and reconfirm.")];
@@ -96,7 +120,7 @@ export default function SalonOperations() {
     try {
       const company = await fetchCurrentCompany();
       const companyId = str(company?.id) || null;
-      const who = `${SIM}${operator.trim()}`;
+      const who = op.key === "invoice_pay" ? operator.trim() : `${SIM}${operator.trim()}`;
       for (const c of result.completions) {
         await logAudit("salon", op.key, `guided_step:${c.step}`,
           `${who} أكمل الخطوة ${c.at}`);
@@ -110,12 +134,13 @@ export default function SalonOperations() {
           ? T(`سُجلت الخطوات في التدقيق؛ حفظ العميل في العملاء تعذر: ${res.error.message}`, `Steps audit-logged; client save failed: ${res.error.message}`)
           : T("حُفظ عميل محاكاة موسوم في العملاء، والحجز في سجل التدقيق حتى تُطبق هجرة جداول الصالون", "Labelled simulation client saved in Clients; booking in audit until salon tables migration is applied"));
       } else if (op.key === "invoice_pay") {
-        // عملية حقيقية: فاتورة مصدرة + دفع + قيد مرحّل متوازن.
-        const total = num(v.total); const vat = vatFromInclusive(total);
-        const invRes = await db.from("invoices").select("number,company_id");
-        const number = nextSequentialNumber("INV", new Date().getFullYear(),
-          ((invRes.data ?? []) as Record<string, unknown>[])
-            .filter((i) => !i.company_id || i.company_id === companyId).map((i) => str(i.number)));
+        // عملية حقيقية بلا شارة محاكاة: عميلة وخدمة مسجلتان، ضريبة
+        // حسب تسجيل المنشأة، حفظ ذري (فاتورة+بند+دفع+قيد) عبر RPC.
+        const client = clients.find((c) => str(c.id) === clientId);
+        const service = services.find((x) => str(x.id) === serviceId);
+        const total = num(v.total);
+        const registered = company?.vat_registered === true;
+        const vat = salonInvoiceTotals(total, registered);
         const accRes = await db.from("chart_of_accounts").select("*");
         const accounts = ((accRes.data ?? []) as unknown as (Account & { company_id?: string })[])
           .filter((a) => !a.company_id || a.company_id === companyId);
@@ -123,52 +148,89 @@ export default function SalonOperations() {
         const cardAcc = defaultAccount(accounts, "card_clearing");
         const revAcc = defaultAccount(accounts, "service_revenue");
         const vatAcc = defaultAccount(accounts, "vat_payable");
-        if (!cashAcc || !revAcc || (vat.vat > 0 && !vatAcc) || (num(v.card) > 0 && !cardAcc)) {
+        if (!client || !service) {
+          outcome.push(T("لم تُنفذ: العميلة أو الخدمة المختارة لم تعد موجودة؛ حدّث الصفحة واختر من جديد.",
+            "Not executed: selected client or service no longer exists; refresh and choose again."));
+        } else if (!cashAcc || !revAcc || (vat.vat > 0 && !vatAcc) || (num(v.card) > 0 && !cardAcc)) {
           outcome.push(T("لم تُنفذ: شجرة الحسابات غير جاهزة بعد. طبّق هجرة شجرة الحسابات أو راجع قسم المحاسبة.",
             "Not executed: chart of accounts not ready. Apply the chart seed migration or check Accounting."));
         } else {
-          const res = await db.from("invoices").insert({
-            company_id: companyId, kind: "sales", number, document_type: "simplified",
-            partner_name: v.client_name || "عميل صالون",
-            issue_date: new Date().toISOString().slice(0, 10), status: "issued",
-            subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total,
-          }).select("id").single();
-          if (res.error || !res.data) {
-            outcome.push(T(`تعذر حفظ الفاتورة: ${res.error?.message ?? ""}`, `Invoice save failed: ${res.error?.message ?? ""}`));
+          const today = new Date().toISOString().slice(0, 10);
+          const issueTime = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Riyadh", hour12: false });
+          const journalLines = [
+            ...(num(v.cash) > 0 ? [{ account_id: cashAcc, debit: num(v.cash), credit: 0 }] : []),
+            ...(num(v.card) > 0 ? [{ account_id: cardAcc, debit: num(v.card), credit: 0 }] : []),
+            { account_id: revAcc, debit: 0, credit: vat.taxable },
+            ...(vat.vat > 0 ? [{ account_id: vatAcc, debit: 0, credit: vat.vat }] : []),
+          ];
+          const rpc = await callAtomic<Row>("create_salon_invoice_atomic", {
+            p_company_id: companyId, p_idempotency_key: invoiceKey.current,
+            p_client_id: clientId, p_service_id: serviceId,
+            p_issue_date: today, p_issue_time: issueTime,
+            p_subtotal: vat.taxable, p_taxable: vat.taxable,
+            p_vat: vat.vat, p_total: vat.total, p_vat_rate: registered ? 15 : 0,
+            p_cash: num(v.cash), p_card: num(v.card),
+            p_journal_lines: journalLines,
+          });
+          if (!rpc.missingRpc) {
+            if (rpc.error) {
+              outcome.push(T(`لم تُحفظ الفاتورة؛ لم يُكتب شيء جزئي: ${rpc.error}`,
+                `Invoice not saved; nothing partial written: ${rpc.error}`));
+            } else {
+              const number = str(rpc.data?.number);
+              const qr = zatcaQrBase64({ number, issue_date: today, issue_time: issueTime,
+                seller: { name: str(company?.name) || "المنشأة", vat_number: str(company?.vat_number) || str(company?.tax_number) },
+                buyer: { name: str(client.name), vat_number: str(client.vat_number) }, lines: [],
+                totals: { subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total } });
+              if (!rpc.data?.already) {
+                await db.from("invoices").update({ zatca_qr: qr }).eq("id", str(rpc.data?.invoice_id));
+              }
+              invoiceKey.current = newIdempotencyKey("salon-invoice");
+              outcome.push(T(
+                `تمت العملية حقيقياً: فاتورة ${number} للعميلة ${str(client.name)} عن خدمة ${str(service.name_ar)}، مصدرة ومدفوعة وقيد مرحّل متوازن${registered ? ` (ضريبة ${vat.vat})` : " بلا ضريبة لعدم التسجيل الضريبي"}.`,
+                `Real operation done: invoice ${number} for ${str(client.name)}, service ${str(service.name_ar)}, issued, paid, balanced journal${registered ? ` (VAT ${vat.vat})` : " with no VAT as not VAT-registered"}.`));
+            }
           } else {
-            const invId = str(res.data.id);
-            await db.from("invoice_lines").insert({
-              company_id: companyId, invoice_id: invId,
-              description: v.description ?? "خدمة صالون", quantity: 1,
-              unit_price: vat.taxable, discount_percent: 0, vat_rate: 15,
-            });
-            const today = new Date().toISOString().slice(0, 10);
-            if (num(v.cash) > 0) await db.from("invoice_payments").insert({
-              company_id: companyId, invoice_id: invId, amount: num(v.cash),
-              payment_date: today, method: "cash" });
-            if (num(v.card) > 0) await db.from("invoice_payments").insert({
-              company_id: companyId, invoice_id: invId, amount: num(v.card),
-              payment_date: today, method: "card" });
-            const lines = [
-              ...(num(v.cash) > 0 ? [{ account_id: cashAcc, debit: num(v.cash), credit: 0 }] : []),
-              ...(num(v.card) > 0 ? [{ account_id: cardAcc, debit: num(v.card), credit: 0 }] : []),
-              { account_id: revAcc, debit: 0, credit: vat.taxable },
-              ...(vat.vat > 0 ? [{ account_id: vatAcc, debit: 0, credit: vat.vat }] : []),
-            ];
-            const journal = await insertJournal(`فاتورة صالون ${number}`, today, number, lines,
-              { idempotencyKey: sourceKey("salon-invoice", invId) });
-            const comp = await fetchCurrentCompany();
-            const issueTime = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Riyadh", hour12: false });
-            const qr = zatcaQrBase64({ number, issue_date: today, issue_time: issueTime,
-              seller: { name: str(comp?.name) || "المنشأة", vat_number: str(comp?.vat_number) || str(comp?.tax_number) },
-              buyer: { name: v.client_name || "عميل صالون", vat_number: "" }, lines: [],
-              totals: { subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total } });
-            await db.from("invoices").update({ journal_entry_id: journal.id, zatca_qr: qr, issue_time: issueTime }).eq("id", invId);
-            outcome.push(journal.error
-              ? T(`حُفظت الفاتورة ${number} مصدرة ومدفوعة؛ تعذر ترحيل القيد: ${journal.error}`,
-                  `Invoice ${number} issued and paid; journal posting failed: ${journal.error}`)
-              : T(`تمت العملية حقيقياً: فاتورة ${number} مصدرة ومدفوعة وقيد مرحّل متوازن (مدين نقدي/شبكة، دائن إيراد وضريبة).`,
-                  `Real operation done: invoice ${number} issued, paid, balanced journal posted.`));
+            // ما قبل هجرة مرحلة 4: مسار قديم معلن، ربط العميلة والخدمة
+            // محفوظ لكن الحفظ ليس ذرياً بعد.
+            const invRes = await db.from("invoices").select("number,company_id");
+            const number = nextSequentialNumber("INV", new Date().getFullYear(),
+              ((invRes.data ?? []) as Record<string, unknown>[])
+                .filter((i) => !i.company_id || i.company_id === companyId).map((i) => str(i.number)));
+            const res = await db.from("invoices").insert({
+              company_id: companyId, kind: "sales", number, document_type: "simplified",
+              client_id: clientId, partner_name: str(client.name),
+              issue_date: today, status: "issued",
+              subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total,
+            }).select("id").single();
+            if (res.error || !res.data) {
+              outcome.push(T(`تعذر حفظ الفاتورة: ${res.error?.message ?? ""}`, `Invoice save failed: ${res.error?.message ?? ""}`));
+            } else {
+              const invId = str(res.data.id);
+              await db.from("invoice_lines").insert({
+                company_id: companyId, invoice_id: invId, product_id: serviceId,
+                description: str(service.name_ar), quantity: 1,
+                unit_price: vat.taxable, discount_percent: 0, vat_rate: registered ? 15 : 0,
+              });
+              if (num(v.cash) > 0) await db.from("invoice_payments").insert({
+                company_id: companyId, invoice_id: invId, amount: num(v.cash),
+                payment_date: today, method: "cash" });
+              if (num(v.card) > 0) await db.from("invoice_payments").insert({
+                company_id: companyId, invoice_id: invId, amount: num(v.card),
+                payment_date: today, method: "card" });
+              const journal = await insertJournal(`فاتورة صالون ${number}`, today, number, journalLines,
+                { idempotencyKey: sourceKey("salon-invoice", invId) });
+              const qr = zatcaQrBase64({ number, issue_date: today, issue_time: issueTime,
+                seller: { name: str(company?.name) || "المنشأة", vat_number: str(company?.vat_number) || str(company?.tax_number) },
+                buyer: { name: str(client.name), vat_number: str(client.vat_number) }, lines: [],
+                totals: { subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total } });
+              await db.from("invoices").update({ journal_entry_id: journal.id, zatca_qr: qr, issue_time: issueTime }).eq("id", invId);
+              outcome.push(journal.error
+                ? T(`حُفظت الفاتورة ${number} مرتبطة بالعميلة والخدمة؛ تعذر ترحيل القيد: ${journal.error}. طبّق هجرة مرحلة 4 للحفظ الذري.`,
+                    `Invoice ${number} saved linked to client and service; journal failed: ${journal.error}. Apply phase 4 migration for atomic save.`)
+                : T(`تمت العملية حقيقياً: فاتورة ${number} للعميلة ${str(client.name)} عن خدمة ${str(service.name_ar)} مصدرة ومدفوعة وقيد مرحّل (مسار ما قبل هجرة مرحلة 4).`,
+                    `Real operation done: invoice ${number} for ${str(client.name)}, service ${str(service.name_ar)}, issued, paid, journal posted (pre-phase-4 path).`));
+            }
           }
         }
       } else if (op.key === "daily_expense_purchasing") {
@@ -192,7 +254,9 @@ export default function SalonOperations() {
           "Operation and its steps audit-logged as simulation with operator and time"));
       }
       await logAudit("salon", op.key, "guided_execute",
-        `${who} نفذ محاكاة ${op.key} بدخول مالك فقط`);
+        op.key === "invoice_pay"
+          ? `${who} نفذ فاتورة صالون حقيقية بدخول مالك فقط`
+          : `${who} نفذ محاكاة ${op.key} بدخول مالك فقط`);
       outcome.push(T("كل خطوة مسجلة بمن أكملها ومتى في سجل التدقيق (الحوكمة)", "Every step recorded with who completed it and when in the audit log (Governance)"));
     } finally {
       setExecuting(false);
@@ -286,6 +350,38 @@ export default function SalonOperations() {
               {ar ? "فتح وحدة النظام المرتبطة" : "Open the linked system module"}
             </Link>
           </div>
+          {op.key === "invoice_pay" && (
+            <div className="mb-4 grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="salon-client">{ar ? "العميلة المسجلة *" : "Registered client *"}</Label>
+                <select id="salon-client" className="h-10 w-full rounded-md border bg-background px-2"
+                  value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                  <option value="">{ar ? "اختر العميلة…" : "Choose client…"}</option>
+                  {clients.map((c) => <option key={str(c.id)} value={str(c.id)}>
+                    {str(c.name)}{str(c.phone) ? ` — ${str(c.phone)}` : ""}</option>)}
+                </select>
+                {clients.length === 0 && <p className="text-[13px] text-muted-foreground">
+                  {ar ? "لا عميلات مسجلات بعد؛ سجّل العميلة من قسم العملاء أولاً." : "No registered clients yet; register the client in Clients first."}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="salon-service">{ar ? "الخدمة المسجلة *" : "Registered service *"}</Label>
+                <select id="salon-service" className="h-10 w-full rounded-md border bg-background px-2"
+                  value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+                  <option value="">{ar ? "اختر الخدمة…" : "Choose service…"}</option>
+                  {services.map((x) => <option key={str(x.id)} value={str(x.id)}>
+                    {str(x.name_ar)} — {fmt(num(x.sale_price))} {ar ? "ريال" : "SAR"}</option>)}
+                </select>
+                {services.length === 0 && <p className="text-[13px] text-muted-foreground">
+                  {ar ? "لا خدمات مسجلة بعد؛ عرّف الخدمة في المخزون بلا تتبع مخزوني وسعر بيع." : "No registered services yet; define the service in Inventory as non-stock-tracked with a sale price."}</p>}
+              </div>
+              <p className="text-[13px] text-muted-foreground sm:col-span-2">
+                {vatRegistered == null ? "" : vatRegistered
+                  ? (ar ? "المنشأة مسجلة ضريبياً: الإجمالي المدخل شامل ضريبة 15% وتُستخرج منه." : "VAT-registered: entered total includes 15% VAT, extracted from it.")
+                  : (ar ? "المنشأة غير مسجلة ضريبياً: لا ضريبة على الفاتورة والإجمالي كله إيراد." : "Not VAT-registered: no VAT on the invoice; the whole total is revenue.")}
+                {" "}{ar ? "اكتب وصف البند والإجمالي في الخطوات كما اتفقت مع العميلة." : "Enter the line description and total in the steps as agreed with the client."}
+              </p>
+            </div>
+          )}
           <GuidedOperation key={`${op.key}-${role}`} op={op}
             summaryLines={(v) => summaryFor(op, v)}
             onExecute={execute} executing={executing} />

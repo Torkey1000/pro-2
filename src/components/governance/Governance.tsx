@@ -147,13 +147,26 @@ export default function Governance() {
         company_id: company?.id ?? null, employee_id: employeeId,
         effective_from: str(c.absence_date) || new Date().toISOString().slice(0, 10),
         is_saudi: str(emp.nationality).includes("سعود"),
+        gosi_new_system: emp.gosi_new_system === true,
         basic_salary: num(emp.base_salary) || num(emp.salary),
         housing_allowance: num(emp.housing_allowance),
         transportation_allowance: num(emp.transportation_allowance),
-        other_allowances: 0, iban: str(emp.iban) || null,
+        other_allowances: num(emp.other_allowances_amount), iban: str(emp.iban) || null,
         bank_name: str(emp.bank_name) || null, is_active: true,
       }).select("id").single();
-      if (st.error) return st.error.message;
+      if (st.error && /column|schema/i.test(st.error.message)) {
+        const retry = await db.from("employee_salary_structures").insert({
+          company_id: company?.id ?? null, employee_id: employeeId,
+          effective_from: str(c.absence_date) || new Date().toISOString().slice(0, 10),
+          is_saudi: str(emp.nationality).includes("سعود"),
+          basic_salary: num(emp.base_salary) || num(emp.salary),
+          housing_allowance: num(emp.housing_allowance),
+          transportation_allowance: num(emp.transportation_allowance),
+          other_allowances: num(emp.other_allowances_amount),
+          iban: str(emp.iban) || null, bank_name: str(emp.bank_name) || null, is_active: true,
+        }).select("id").single();
+        if (retry.error) return retry.error.message;
+      } else if (st.error) return st.error.message;
       await logAudit("الرواتب", "employee_salary_structures",
         "إنشاء هيكل راتب لربط جزاء غياب", str(c.employee_name), str(st.data?.id));
     }
@@ -168,8 +181,13 @@ export default function Governance() {
         deduction_amount: num(c.deduction_amount), deduction_days: num(c.deduction_days),
         reference_code: str(c.reference_code) || null,
       });
-      const ins = await db.from("salary_components")
-        .insert({ company_id: company?.id ?? null, ...body }).select("id").single();
+      let ins = await db.from("salary_components")
+        .insert({ company_id: company?.id ?? null, ...body, absence_case_id: str(c.id) })
+        .select("id").single();
+      if (ins.error && /column|schema/i.test(ins.error.message)) {
+        ins = await db.from("salary_components")
+          .insert({ company_id: company?.id ?? null, ...body }).select("id").single();
+      }
       if (ins.error) return ins.error.message;
       comp = { id: ins.data?.id, code };
     }

@@ -54,7 +54,8 @@
     "test:sales-path": "node --experimental-strip-types scripts/test-sales-path.mjs",
     "test:subscription-lock": "node --experimental-strip-types scripts/test-subscription-lock.mjs",
     "test:roles": "node --experimental-strip-types scripts/test-roles-isolation.mjs",
-    "test:atomic": "node --experimental-strip-types scripts/test-atomic-accounting.mjs"
+    "test:atomic": "node --experimental-strip-types scripts/test-atomic-accounting.mjs",
+    "test:phase4": "node --experimental-strip-types scripts/test-sales-payroll-phase4.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

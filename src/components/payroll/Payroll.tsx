@@ -2,7 +2,7 @@ import { t as tr } from "../../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
-import { db, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { callAtomic, db, fmt, insertJournal, isMissingTable, num, str, type Row } from "@/lib/ops";
 import { defaultAccount, selectorOptions, sourceKey, type AccountRole } from "@/lib/accountRoles";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Account } from "../accounting/ledger/calc";
 import { adaptInsertBody, bankLabel, bankLedgerAccountId } from "../finance/bank";
 import {
-  accrualJournalLines, computePayslip, DEFAULT_GOSI, eosAward, isAbsencePenaltyCode, payrollPreChecks,
+  absenceDeductionOnce, accrualJournalLines, computePayslip, DEFAULT_GOSI, eosAward, isAbsencePenaltyCode, payrollPreChecks,
   payrollPaymentJournalLines, runTotals, serviceYears, wpsCsv, wpsProblems, wpsSif,
   type ComponentCalc, type ComponentKind, type EosReason, type GosiRates,
   type Payslip, type SalaryComponentInput, type WpsRow,
@@ -68,6 +68,7 @@ export default function Payroll() {
   // هيكل راتب
   const [stEmployee, setStEmployee] = useState("");
   const [stSaudi, setStSaudi] = useState(true);
+  const [stGosiNew, setStGosiNew] = useState(false);
   const [stBasic, setStBasic] = useState(0); const [stHousing, setStHousing] = useState(0);
   const [stTransport, setStTransport] = useState(0); const [stOther, setStOther] = useState(0);
   const [stIban, setStIban] = useState(""); const [stBank, setStBank] = useState("");
@@ -129,6 +130,8 @@ export default function Payroll() {
       setSettingsRow(s);
       setRates({
         saudiEmployee: num(s.saudi_employee_rate), saudiEmployer: num(s.saudi_employer_rate),
+        saudiNewEmployee: num(s.saudi_new_employee_rate) || DEFAULT_GOSI.saudiNewEmployee,
+        saudiNewEmployer: num(s.saudi_new_employer_rate) || DEFAULT_GOSI.saudiNewEmployer,
         nonSaudiEmployee: num(s.non_saudi_employee_rate), nonSaudiEmployer: num(s.non_saudi_employer_rate),
         wageFloor: num(s.gosi_wage_floor), wageCeiling: num(s.gosi_wage_ceiling),
       });
@@ -201,11 +204,12 @@ export default function Payroll() {
     const emp = employees.find((e) => str(e.id) === id);
     const st = activeStructure(id);
     setStSaudi(st ? st.is_saudi !== false : str(emp?.nationality).includes("سعود"));
+    setStGosiNew(st ? st.gosi_new_system === true : emp?.gosi_new_system === true);
     setStBasic(st ? num(st.basic_salary) : num(emp?.base_salary) || num(emp?.salary));
     setStHousing(st ? num(st.housing_allowance) : num(emp?.housing_allowance));
     setStTransport(st ? num(st.transportation_allowance) : num(emp?.transportation_allowance));
-    setStOther(st ? num(st.other_allowances) : 0);
-    setStIban(str(st?.iban)); setStBank(str(st?.bank_name)); setStGosiNo(str(st?.gosi_number));
+    setStOther(st ? num(st.other_allowances) : num(emp?.other_allowances_amount));
+    setStIban(str(st?.iban) || str(emp?.iban)); setStBank(str(st?.bank_name) || str(emp?.bank_name)); setStGosiNo(str(st?.gosi_number));
   }
 
   async function saveStructure() {
@@ -217,14 +221,21 @@ export default function Payroll() {
         .update({ is_active: false, updated_at: new Date().toISOString() }).eq("id", str(old.id));
     }
     const { data: auth } = await db.auth.getUser();
-    const res = await db.from("employee_salary_structures").insert({
+    const structureBody: Row = {
       company_id: company?.id ?? null, employee_id: stEmployee, effective_from: stFrom,
-      is_saudi: stSaudi, basic_salary: stBasic, housing_allowance: stHousing,
+      is_saudi: stSaudi, gosi_new_system: stGosiNew,
+      basic_salary: stBasic, housing_allowance: stHousing,
       transportation_allowance: stTransport, other_allowances: stOther,
       iban: stIban.trim() || null, bank_name: stBank.trim() || null,
       gosi_number: stGosiNo.trim() || null, is_active: true,
       created_by: auth.user?.id ?? null,
-    }).select("id").single();
+    };
+    let res = await db.from("employee_salary_structures").insert(structureBody).select("id").single();
+    if (res.error && /column|schema/i.test(res.error.message)) {
+      const { gosi_new_system: _drop, ...legacy } = structureBody;
+      res = await db.from("employee_salary_structures").insert(legacy).select("id").single();
+      if (!res.error) toast({ title: tr("حُفظ الهيكل — نظام التأمينات الجديد يُحفظ بعد هجرة مرحلة 4") });
+    }
     setSaving(false);
     if (res.error) toast({ title: tr("فشل حفظ هيكل الراتب"), description: res.error.message, variant: "destructive" });
     else toast({ title: tr("حُفظ هيكل الراتب") });
@@ -272,14 +283,22 @@ export default function Payroll() {
     const body: Row = {
       company_id: company?.id ?? null,
       saudi_employee_rate: rates.saudiEmployee, saudi_employer_rate: rates.saudiEmployer,
+      saudi_new_employee_rate: rates.saudiNewEmployee ?? DEFAULT_GOSI.saudiNewEmployee,
+      saudi_new_employer_rate: rates.saudiNewEmployer ?? DEFAULT_GOSI.saudiNewEmployer,
       non_saudi_employee_rate: rates.nonSaudiEmployee, non_saudi_employer_rate: rates.nonSaudiEmployer,
       gosi_wage_floor: rates.wageFloor, gosi_wage_ceiling: rates.wageCeiling,
       overtime_multiplier: overtimeMultiplier, daily_hours: dailyHours,
       updated_at: new Date().toISOString(),
     };
-    const res = settingsRow
+    let res = settingsRow
       ? await db.from("payroll_settings").update(body).eq("id", str(settingsRow.id))
       : await db.from("payroll_settings").insert(body).select("id").single();
+    if (res.error && /column|schema/i.test(res.error.message)) {
+      const { saudi_new_employee_rate: _a, saudi_new_employer_rate: _b, ...legacy } = body;
+      res = settingsRow
+        ? await db.from("payroll_settings").update(legacy).eq("id", str(settingsRow.id))
+        : await db.from("payroll_settings").insert(legacy).select("id").single();
+    }
     if (res.error) toast({ title: tr("فشل حفظ إعدادات الرواتب"), description: res.error.message, variant: "destructive" });
     else toast({ title: tr("حُفظت نسب التأمينات والإعدادات") });
     await load();
@@ -289,7 +308,8 @@ export default function Payroll() {
     const st = activeStructure(employeeId);
     if (!st) return null;
     return computePayslip({
-      isSaudi: st.is_saudi !== false, basic: num(st.basic_salary),
+      isSaudi: st.is_saudi !== false, gosiNewSystem: st.gosi_new_system === true,
+      basic: num(st.basic_salary),
       housing: num(st.housing_allowance), transport: num(st.transportation_allowance),
       otherAllowances: num(st.other_allowances), components: componentsFor(employeeId),
       overtimeMultiplier, dailyHours, rates, ...extra,
@@ -319,11 +339,15 @@ export default function Payroll() {
         absentDays: num(summary.absent_days), lateMinutes: num(summary.late_minutes),
         overtimeMinutes: num(summary.overtime_minutes),
       }, fixedWage, dailyHours, overtimeMultiplier) : null;
+      // حسم الغياب مرة واحدة: بند جزاء معتمد يلغي حسم حضور الفترة.
+      const once = impact
+        ? absenceDeductionOnce(componentsFor(str(e.id)), impact.absenceDeduction)
+        : { deduction: 0, suppressed: false };
       return {
-        emp: e, summary,
+        emp: e, summary, absenceSuppressed: once.suppressed,
         slip: payslipFor(str(e.id), summary && impact ? {
           overtimeHours: num(summary.overtime_hours), overtimeAmount: impact.overtimeAmount,
-          absenceDays: num(summary.absent_days), absenceDeduction: impact.absenceDeduction,
+          absenceDays: num(summary.absent_days), absenceDeduction: once.deduction,
           lateMinutes: num(summary.late_minutes), lateDeduction: impact.lateDeduction,
         } : undefined)!,
       };
@@ -334,6 +358,66 @@ export default function Payroll() {
     })));
     const { data: auth } = await db.auth.getUser();
     const number = `PAY-${periodYear}-${String(periodMonth).padStart(2, "0")}`;
+    // بنود جزاء الغياب الداخلة هذا المسير: تُعطَّل إسناداتها معه ذرياً.
+    const penaltyAssignments = slips.flatMap(({ emp }) =>
+      assignments.filter((x) => str(x.employee_id) === str(emp.id) && x.is_active !== false)
+        .filter((x) => isAbsencePenaltyCode(
+          str(components.find((c) => str(c.id) === str(x.component_id))?.code)))
+        .map((x) => ({ assignment: x, emp })));
+    const linePayload = slips.map(({ emp, slip, summary }) => {
+      const st = activeStructure(str(emp.id))!;
+      const compIdByName = new Map(components.map((c) => [str(c.name_ar), str(c.id)]));
+      return {
+        employee_id: str(emp.id), employee_name: str(emp.name),
+        identity_number: str(emp.identity_number) || null,
+        is_saudi: st.is_saudi !== false, gosi_new_system: st.gosi_new_system === true,
+        iban: str(st.iban) || null, bank_name: str(st.bank_name) || null,
+        basic_salary: slip.basic, housing_allowance: slip.housing,
+        transportation_allowance: slip.transport, other_allowances: slip.otherAllowances,
+        allowances_total: slip.allowancesTotal, overtime_hours: slip.overtimeHours,
+        overtime_amount: slip.overtimeAmount, gross: slip.gross,
+        gosi_wage: slip.gosiWage, gosi_employee: slip.gosiEmployee, gosi_employer: slip.gosiEmployer,
+        absence_days: slip.absenceDays, absence_deduction: slip.absenceDeduction,
+        late_minutes: slip.lateMinutes, late_deduction: slip.lateDeduction,
+        other_deductions: slip.otherDeductions, deductions_total: slip.deductionsTotal,
+        net: slip.net,
+        attendance_summary_id: summary ? str(summary.id) : null,
+        components: [
+          ...slip.earnings.map((e2) => ({ name: e2.name, kind: "earning", amount: e2.amount,
+            component_id: compIdByName.get(e2.name) || null })),
+          ...slip.deductionsList.map((d) => ({ name: d.name, kind: "deduction", amount: d.amount,
+            component_id: compIdByName.get(d.name) || null })),
+        ],
+      };
+    });
+    /* ذرياً: مسير + سطور + مكونات + تعطيل جزاء الغياب + ربط ملخص
+       الحضور في معاملة واحدة؛ فترة موجودة تعيد المسير نفسه. */
+    const rpc = await callAtomic<Row>("generate_payroll_run_atomic", {
+      p_company_id: company?.id ?? null, p_number: number,
+      p_period_year: periodYear, p_period_month: periodMonth,
+      p_totals: {
+        total_gross: totals.gross, total_deductions: totals.deductions,
+        total_gosi_employee: totals.gosiEmployee, total_gosi_employer: totals.gosiEmployer,
+        total_net: totals.net, employee_count: totals.employees,
+      },
+      p_lines: linePayload,
+      p_penalty_assignment_ids: penaltyAssignments.map(({ assignment }) => str(assignment.id)),
+    });
+    if (!rpc.missingRpc) {
+      setSaving(false);
+      if (rpc.error) {
+        toast({ title: tr("فشل توليد المسير ذرياً؛ لم يُكتب شيء جزئي"), description: rpc.error, variant: "destructive" });
+        return;
+      }
+      const runId = str(rpc.data?.run_id);
+      toast({ title: rpc.data?.already
+        ? tr("يوجد مسير لهذه الفترة بالفعل؛ لم يُكرر")
+        : tr("أُنشئ مسير الرواتب مسودة ذرياً") });
+      if (runId) setOpenRun(runId);
+      await load();
+      return;
+    }
+    // ما قبل هجرة مرحلة 4: مسار قديم معلن، بلا ادعاء ذرية.
     const res = await db.from("payroll_runs").insert({
       company_id: company?.id ?? null, number,
       period_year: periodYear, period_month: periodMonth, status: "draft",
@@ -348,54 +432,31 @@ export default function Payroll() {
       return;
     }
     const runId = str(res.data.id);
-    for (const { emp, slip, summary } of slips) {
-      const st = activeStructure(str(emp.id))!;
+    let failedLines = 0;
+    for (const line of linePayload) {
+      const { components: comps, attendance_summary_id, gosi_new_system: _g, ...lineBody } = line;
       const lr = await db.from("payroll_lines").insert({
-        company_id: company?.id ?? null, payroll_run_id: runId, employee_id: str(emp.id),
-        employee_name: str(emp.name), identity_number: str(emp.identity_number) || null,
-        is_saudi: st.is_saudi !== false, iban: str(st.iban) || null,
-        bank_name: str(st.bank_name) || null,
-        basic_salary: slip.basic, housing_allowance: slip.housing,
-        transportation_allowance: slip.transport, other_allowances: slip.otherAllowances,
-        allowances_total: slip.allowancesTotal, overtime_hours: slip.overtimeHours,
-        overtime_amount: slip.overtimeAmount, gross: slip.gross,
-        gosi_wage: slip.gosiWage, gosi_employee: slip.gosiEmployee, gosi_employer: slip.gosiEmployer,
-        absence_days: slip.absenceDays, absence_deduction: slip.absenceDeduction,
-        late_minutes: slip.lateMinutes, late_deduction: slip.lateDeduction,
-        other_deductions: slip.otherDeductions, deductions_total: slip.deductionsTotal,
-        net: slip.net,
-        ...(summary ? { attendance_summary_id: str(summary.id) } : {}),
+        company_id: company?.id ?? null, payroll_run_id: runId, ...lineBody,
+        ...(attendance_summary_id ? { attendance_summary_id } : {}),
       }).select("id").single();
-      if (lr.error || !lr.data) {
-        toast({ title: tr("فشل حفظ سطر موظف في المسير"), description: lr.error?.message, variant: "destructive" });
-        continue;
-      }
-      const comps = [
-        ...slip.earnings.map((e) => ({ ...e, kind: "earning" })),
-        ...slip.deductionsList.map((d) => ({ ...d, kind: "deduction" })),
-      ];
+      if (lr.error || !lr.data) { failedLines += 1; continue; }
       if (comps.length) {
         await db.from("payroll_line_components").insert(comps.map((c) => ({
           company_id: company?.id ?? null, payroll_line_id: str(lr.data?.id),
-          name: c.name, kind: c.kind, amount: c.amount,
+          component_id: c.component_id, name: c.name, kind: c.kind, amount: c.amount,
         })));
       }
     }
-    // بند جزاء الغياب مرة واحدة: يُعطَّل إسناده بعد دخوله هذا المسيّر
-    for (const { emp } of slips) {
-      for (const a of assignments.filter((x) => str(x.employee_id) === str(emp.id) && x.is_active !== false)) {
-        const compRow2 = components.find((x) => str(x.id) === str(a.component_id));
-        if (compRow2 && isAbsencePenaltyCode(str(compRow2.code))) {
-          await db.from("employee_component_assignments")
-            .update({ is_active: false, updated_at: new Date().toISOString() }).eq("id", str(a.id));
-          await db.from("audit_log").insert({
-            company_id: company?.id ?? null, actor_id: auth.user?.id ?? null,
-            module: "الرواتب", entity: "employee_component_assignments",
-            entity_id: str(a.id), action: `طُبق بند خصم جزاء غياب ${str(compRow2.code)} في مسيّر ${number} وعُطّل إسناده`,
-            reason: str(emp.name), source: "web",
-          }).select("id").single();
-        }
-      }
+    for (const { assignment, emp } of penaltyAssignments) {
+      await db.from("employee_component_assignments")
+        .update({ is_active: false, updated_at: new Date().toISOString() }).eq("id", str(assignment.id));
+      await db.from("audit_log").insert({
+        company_id: company?.id ?? null, actor_id: auth.user?.id ?? null,
+        module: "الرواتب", entity: "employee_component_assignments",
+        entity_id: str(assignment.id),
+        action: `طُبق بند خصم جزاء غياب في مسيّر ${number} وعُطّل إسناده`,
+        reason: str(emp.name), source: "web",
+      }).select("id").single();
     }
     for (const { summary } of slips) {
       if (summary) {
@@ -405,7 +466,9 @@ export default function Payroll() {
       }
     }
     setSaving(false);
-    toast({ title: tr("أُنشئ مسير الرواتب مسودة") });
+    toast({ title: failedLines
+      ? tr("أُنشئ المسير لكن فشل {0} سطر؛ طبّق هجرة مرحلة 4 للذرية وراجع المسير", failedLines)
+      : tr("أُنشئ مسير الرواتب مسودة (مسار ما قبل هجرة مرحلة 4)") });
     setOpenRun(runId);
     await load();
   }
@@ -438,7 +501,10 @@ export default function Payroll() {
         is_gosi_subject: components.find((x) => str(x.name_ar) === str(c.name))?.is_gosi_subject === true,
       }));
     const slip = computePayslip({
-      isSaudi: line.is_saudi !== false, basic: num(line.basic_salary),
+      isSaudi: line.is_saudi !== false,
+      gosiNewSystem: line.gosi_new_system === true
+        || activeStructure(str(line.employee_id))?.gosi_new_system === true,
+      basic: num(line.basic_salary),
       housing: num(line.housing_allowance), transport: num(line.transportation_allowance),
       otherAllowances: num(line.other_allowances), components: comps,
       overtimeHours: a.ot, absenceDays: a.abs, lateMinutes: a.late,
@@ -527,12 +593,32 @@ export default function Payroll() {
       }
       setSaving(true);
       const periodEnd = `${num(run.period_year)}-${String(num(run.period_month)).padStart(2, "0")}-28`;
+      const accrualLines = accrualJournalLines(totals, {
+        expense: expenseAcc, payable: payableAcc, gosiPayable: gosiAcc,
+        deductionsPayable: dedAcc || payableAcc,
+      });
+      /* ذرياً: قيد الاستحقاق + حالة الاعتماد والحسابات معاً. */
+      const rpc = await callAtomic<Row>("approve_payroll_run_atomic", {
+        p_run_id: str(run.id), p_journal_date: periodEnd,
+        p_journal_description: `${tr("استحقاق رواتب")} ${str(run.number)}`,
+        p_journal_lines: accrualLines,
+        p_expense_account_id: expenseAcc, p_payable_account_id: payableAcc,
+        p_gosi_payable_account_id: gosiAcc,
+        p_deductions_payable_account_id: dedAcc || null,
+      });
+      if (!rpc.missingRpc) {
+        setSaving(false);
+        if (rpc.error) {
+          toast({ title: tr("فشل اعتماد المسير ذرياً"), description: rpc.error, variant: "destructive" });
+          return;
+        }
+        toast({ title: tr("اعتُمد المسير ورُحِّل قيد الاستحقاق") });
+        await load();
+        return;
+      }
       const journal = await insertJournal(
         `${tr("استحقاق رواتب")} ${str(run.number)}`, periodEnd, str(run.number),
-        accrualJournalLines(totals, {
-          expense: expenseAcc, payable: payableAcc, gosiPayable: gosiAcc,
-          deductionsPayable: dedAcc || payableAcc,
-        }), { idempotencyKey: sourceKey("payroll-accrual", str(run.id)) });
+        accrualLines, { idempotencyKey: sourceKey("payroll-accrual", str(run.id)) });
       setSaving(false);
       if (!journal.id) {
         toast({ title: tr("فشل ترحيل قيد استحقاق الرواتب"), description: journal.error ?? undefined, variant: "destructive" });
@@ -581,9 +667,29 @@ export default function Payroll() {
       toast({ title: tr("لا مبلغ مستحقاً للسداد أو حساب المستحق غير محدد"), variant: "destructive" }); return;
     }
     setSaving(true);
+    const payLines = payrollPaymentJournalLines(amount, payable, bankLedger);
+    /* ذرياً: قيد + حركة بنك + حالة سداد، وإعادة النداء لا تكرر. */
+    const rpc = await callAtomic<Row>("pay_payroll_run_atomic", {
+      p_run_id: str(run.id), p_kind: kind, p_amount: amount,
+      p_bank_account_id: payBank || null, p_payment_date: today,
+      p_journal_description: `${kind === "net" ? tr("سداد رواتب") : tr("سداد تأمينات اجتماعية")} ${str(run.number)}`,
+      p_journal_lines: payLines,
+    });
+    if (!rpc.missingRpc) {
+      setSaving(false);
+      if (rpc.error) {
+        toast({ title: tr("فشل سداد المسير ذرياً"), description: rpc.error, variant: "destructive" });
+        return;
+      }
+      toast({ title: rpc.data?.already
+        ? tr("هذا السداد مسجل بالفعل؛ لم يُكرر")
+        : kind === "net" ? tr("سُددت الرواتب ورُحِّل قيدها") : tr("سُددت التأمينات ورُحِّل قيدها") });
+      await load();
+      return;
+    }
     const journal = await insertJournal(
       `${kind === "net" ? tr("سداد رواتب") : tr("سداد تأمينات اجتماعية")} ${str(run.number)}`,
-      today, str(run.number), payrollPaymentJournalLines(amount, payable, bankLedger),
+      today, str(run.number), payLines,
       { idempotencyKey: sourceKey(`payroll-pay-${kind}`, str(run.id)) });
     if (!journal.id) {
       setSaving(false);
@@ -745,7 +851,7 @@ export default function Payroll() {
     ],
   }) : undefined;
   const previewSlip = stEmployee ? computePayslip({
-    isSaudi: stSaudi, basic: stBasic, housing: stHousing, transport: stTransport,
+    isSaudi: stSaudi, gosiNewSystem: stGosiNew, basic: stBasic, housing: stHousing, transport: stTransport,
     otherAllowances: stOther, components: componentsFor(stEmployee),
     overtimeMultiplier, dailyHours, rates,
   }) : null;
@@ -819,6 +925,13 @@ export default function Payroll() {
                   </select></div>
                 <div className="space-y-1"><Label>{tr("ساري من")}</Label>
                   <Input type="date" value={stFrom} onChange={(e) => setStFrom(e.target.value)} /></div>
+                <div className="space-y-1"><Label>{tr("نظام التأمينات")}</Label>
+                  <select className="h-10 w-full rounded-md border bg-background px-2"
+                    value={stGosiNew ? "new" : "old"}
+                    onChange={(e) => setStGosiNew(e.target.value === "new")}>
+                    <option value="old">{tr("اشتراك سابق قبل 2024-07-03")}</option>
+                    <option value="new">{tr("مشترك جديد في النظام الجديد")}</option>
+                  </select></div>
                 {numField("الراتب الأساسي", stBasic, setStBasic)}
                 {numField("بدل السكن", stHousing, setStHousing)}
                 {numField("بدل النقل", stTransport, setStTransport)}
@@ -852,6 +965,7 @@ export default function Payroll() {
                   <div key={str(s.id)} className="flex flex-wrap items-center gap-2 border-b py-2">
                     <span className="font-semibold">{employeeName(str(s.employee_id))}</span>
                     <Badge variant="secondary">{s.is_saudi !== false ? tr("سعودي") : tr("غير سعودي")}</Badge>
+                    {s.gosi_new_system === true && <Badge variant="outline">{tr("تأمينات نظام جديد")}</Badge>}
                     <span>{tr("الأساسي")}: {fmt(num(s.basic_salary))}</span>
                     <span>{tr("السكن")}: {fmt(num(s.housing_allowance))}</span>
                     <span>{tr("النقل")}: {fmt(num(s.transportation_allowance))}</span>
@@ -1200,6 +1314,10 @@ export default function Payroll() {
                   (n) => setRates({ ...rates, saudiEmployee: n }), "0.001")}
                 {numField("سعودي: نسبة صاحب العمل %", rates.saudiEmployer,
                   (n) => setRates({ ...rates, saudiEmployer: n }), "0.001")}
+                {numField("سعودي نظام جديد: نسبة الموظف %", rates.saudiNewEmployee ?? DEFAULT_GOSI.saudiNewEmployee!,
+                  (n) => setRates({ ...rates, saudiNewEmployee: n }), "0.001")}
+                {numField("سعودي نظام جديد: نسبة صاحب العمل %", rates.saudiNewEmployer ?? DEFAULT_GOSI.saudiNewEmployer!,
+                  (n) => setRates({ ...rates, saudiNewEmployer: n }), "0.001")}
                 {numField("غير سعودي: نسبة الموظف %", rates.nonSaudiEmployee,
                   (n) => setRates({ ...rates, nonSaudiEmployee: n }), "0.001")}
                 {numField("غير سعودي: نسبة صاحب العمل %", rates.nonSaudiEmployer,
@@ -1213,7 +1331,7 @@ export default function Payroll() {
               </div>
               <Button onClick={() => void saveSettings()}>{tr("حفظ الإعدادات")}</Button>
               <p className="text-sm text-muted-foreground">
-                {tr("الافتراضي: السعودي 9.75% على الموظف و11.75% على صاحب العمل شاملاً ساند والأخطار المهنية، وغير السعودي 2% أخطار مهنية على صاحب العمل فقط، والأجر الخاضع الأساسي والسكن بين 1500 و45000. عدّلها عند تغير النظام.")}
+                {tr("الافتراضي: السعودي باشتراك سابق 9.75% على الموظف و11.75% على صاحب العمل، والمشترك الجديد في النظام الجديد 10.75% و12.75%، شاملاً ساند والأخطار المهنية، وغير السعودي 2% أخطار مهنية على صاحب العمل فقط، والأجر الخاضع الأساسي والسكن بين 1500 و45000. عدّلها عند تغير النظام.")}
               </p>
             </CardContent></Card>
         </TabsContent>

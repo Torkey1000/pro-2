@@ -1,0 +1,102 @@
+/* استيراد موظفين Excel: تحويل صفوف الورقة لصفوف employees صالحة.
+   منطق نقي: ترويسات عربية/إنجليزية، تحقق، ومنع تكرار بالهوية
+   داخل الملف وضد الموجود. لا حفظ هنا؛ الحفظ في EmployeeImport. */
+
+export type ImportRow = Record<string, unknown>;
+
+const HEADER_MAP: Record<string, string> = {
+  name: "name", "الاسم": "name", "اسم الموظف": "name", "الاسم الكامل": "name",
+  identity_number: "identity_number", "رقم الهوية": "identity_number",
+  "الهوية": "identity_number", "رقم الإقامة": "identity_number",
+  nationality: "nationality", "الجنسية": "nationality",
+  position: "position", "المسمى الوظيفي": "position", "الوظيفة": "position",
+  department: "department", "القسم": "department",
+  base_salary: "base_salary", "الراتب الأساسي": "base_salary", "الأساسي": "base_salary",
+  housing_allowance: "housing_allowance", "بدل السكن": "housing_allowance",
+  transportation_allowance: "transportation_allowance", "بدل النقل": "transportation_allowance",
+  other_allowances: "other_allowances_amount", "بدلات أخرى": "other_allowances_amount",
+  phone: "phone", "الجوال": "phone", "رقم الجوال": "phone",
+  email: "email", "البريد الإلكتروني": "email", "البريد": "email",
+  joining_date: "joining_date", "تاريخ المباشرة": "joining_date", "تاريخ التعيين": "joining_date",
+  gosi_new_system: "gosi_new_system", "نظام التأمينات الجديد": "gosi_new_system",
+  "مشترك جديد": "gosi_new_system",
+  iban: "iban", "الآيبان": "iban",
+  bank_name: "bank_name", "البنك": "bank_name",
+};
+
+const num = (v: unknown) => {
+  const n = Number(String(v ?? "").replace(/[,\s]/g, ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+};
+const txt = (v: unknown) => String(v ?? "").trim();
+
+function dateText(v: unknown): string | null {
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString().slice(0, 10);
+  const s = txt(v);
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+}
+const truthy = (v: unknown) =>
+  v === true || ["yes", "true", "1", "نعم", "جديد"].includes(txt(v).toLowerCase());
+
+export interface EmployeeImportResult {
+  rows: ImportRow[];
+  errors: string[];
+  skippedDuplicates: number;
+}
+
+export function mapEmployeeImport(
+  sheetRows: Record<string, unknown>[],
+  existingIdentityNumbers: string[],
+): EmployeeImportResult {
+  const rows: ImportRow[] = [];
+  const errors: string[] = [];
+  const seen = new Set(existingIdentityNumbers.map((x) => txt(x)).filter(Boolean));
+  let skippedDuplicates = 0;
+  sheetRows.forEach((raw, i) => {
+    const r: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      const field = HEADER_MAP[txt(k)] ?? HEADER_MAP[txt(k).toLowerCase()];
+      if (field) r[field] = v;
+    }
+    const line = i + 2; // صف الترويسة هو الأول
+    const name = txt(r.name);
+    if (!name) { errors.push(`صف ${line}: الاسم مفقود`); return; }
+    const identity = txt(r.identity_number).replace(/\s/g, "");
+    if (identity && !/^\d{10}$/.test(identity)) {
+      errors.push(`صف ${line} (${name}): رقم الهوية/الإقامة يجب أن يكون 10 أرقام`);
+      return;
+    }
+    if (identity && seen.has(identity)) { skippedDuplicates += 1; return; }
+    if (identity) seen.add(identity);
+    const email = txt(r.email);
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      errors.push(`صف ${line} (${name}): بريد غير صحيح`);
+      return;
+    }
+    const basic = num(r.base_salary);
+    const housing = num(r.housing_allowance);
+    const transport = num(r.transportation_allowance);
+    const other = num(r.other_allowances_amount);
+    rows.push({
+      name,
+      identity_number: identity || null,
+      nationality: txt(r.nationality) || "سعودي",
+      position: txt(r.position) || null,
+      department: txt(r.department) || null,
+      base_salary: basic,
+      housing_allowance: housing,
+      transportation_allowance: transport,
+      other_allowances: other > 0 ? [{ name: "بدلات أخرى", amount: other }] : [],
+      other_allowances_amount: other,
+      salary: Math.round((basic + housing + transport + other) * 100) / 100,
+      phone: txt(r.phone) || null,
+      email: email || null,
+      joining_date: dateText(r.joining_date),
+      gosi_new_system: truthy(r.gosi_new_system),
+      iban: txt(r.iban).replace(/\s/g, "") || null,
+      bank_name: txt(r.bank_name) || null,
+      contract_type: "full-time",
+    });
+  });
+  return { rows, errors, skippedDuplicates };
+}

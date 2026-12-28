@@ -13,8 +13,10 @@ export { round2 };
    2% على صاحب العمل فقط. الأجر الخاضع = الأساسي + السكن بحد أدنى وأقصى.
    كلها قابلة للتعديل من إعدادات الرواتب عند تغير النظام. */
 export interface GosiRates {
-  saudiEmployee: number;   // %
+  saudiEmployee: number;   // % اشتراك سابق قبل 2024-07-03
   saudiEmployer: number;   // %
+  saudiNewEmployee?: number;  // % مشترك جديد في النظام الجديد
+  saudiNewEmployer?: number;
   nonSaudiEmployee: number;
   nonSaudiEmployer: number;
   wageFloor: number;       // حد أدنى للأجر الخاضع
@@ -22,6 +24,7 @@ export interface GosiRates {
 }
 export const DEFAULT_GOSI: GosiRates = {
   saudiEmployee: 9.75, saudiEmployer: 11.75,
+  saudiNewEmployee: 10.75, saudiNewEmployer: 12.75,
   nonSaudiEmployee: 0, nonSaudiEmployer: 2,
   wageFloor: 1500, wageCeiling: 45000,
 };
@@ -33,9 +36,11 @@ export function gosiWage(basic: number, housing: number, extraSubject = 0, rates
   return round2(Math.min(Math.max(wage, rates.wageFloor), rates.wageCeiling));
 }
 
-export function gosiContribution(isSaudi: boolean, wage: number, rates: GosiRates = DEFAULT_GOSI) {
-  const employeeRate = isSaudi ? rates.saudiEmployee : rates.nonSaudiEmployee;
-  const employerRate = isSaudi ? rates.saudiEmployer : rates.nonSaudiEmployer;
+export function gosiContribution(isSaudi: boolean, wage: number, rates: GosiRates = DEFAULT_GOSI, newSystem = false) {
+  const employeeRate = !isSaudi ? rates.nonSaudiEmployee
+    : newSystem ? (rates.saudiNewEmployee ?? DEFAULT_GOSI.saudiNewEmployee!) : rates.saudiEmployee;
+  const employerRate = !isSaudi ? rates.nonSaudiEmployer
+    : newSystem ? (rates.saudiNewEmployer ?? DEFAULT_GOSI.saudiNewEmployer!) : rates.saudiEmployer;
   return {
     employeeRate, employerRate,
     employee: round2(wage * employeeRate / 100),
@@ -67,6 +72,7 @@ export function componentAmount(c: SalaryComponentInput, basic: number, housing:
 /* ===== قسيمة راتب شهرية ===== */
 export interface PayslipInput {
   isSaudi: boolean;
+  gosiNewSystem?: boolean; // مشترك جديد بعد 2024-07-03: نسب أعلى بسنة الأساس
   basic: number;
   housing: number;
   transport: number;
@@ -136,7 +142,7 @@ export function computePayslip(input: PayslipInput): Payslip {
     + earnings.reduce((s, e) => s + e.amount, 0));
   const gross = round2(basic + allowancesTotal + overtimeAmount);
   const wage = gosiWage(basic, housing, gosiSubjectExtra, rates);
-  const gosi = gosiContribution(input.isSaudi, wage, rates);
+  const gosi = gosiContribution(input.isSaudi, wage, rates, input.gosiNewSystem === true);
   const otherDeductions = round2(input.otherDeductions ?? 0);
   const deductionsTotal = round2(
     deductionsList.reduce((s, d) => s + d.amount, 0)
@@ -315,6 +321,22 @@ export function absencePenaltyComponent(c: AbsencePenaltyCase) {
   };
 }
 export const isAbsencePenaltyCode = (code: string) => String(code).startsWith(ABSENCE_PENALTY_PREFIX);
+
+/**
+ * حسم الغياب مرة واحدة: إن دخل بند جزاء غياب معتمد في مكونات
+ * الموظف فهو الحسم الموثق، ويُلغى حسم أجر الغياب القادم من ملخص
+ * الحضور لنفس الفترة حتى لا يُحسم الأجر مرتين. أيام الغياب تبقى
+ * ظاهرة للمراجعة. بلا بند جزاء يبقى حسم الحضور كما هو.
+ */
+export function absenceDeductionOnce(
+  components: SalaryComponentInput[], attendanceDeduction: number,
+): { deduction: number; suppressed: boolean } {
+  const hasPenalty = components.some((c) => c.kind === "deduction"
+    && c.name.includes("خصم جزاء غياب"));
+  return hasPenalty && attendanceDeduction > 0
+    ? { deduction: 0, suppressed: true }
+    : { deduction: round2(attendanceDeduction), suppressed: false };
+}
 
 /* ===== فحص رواتب قبل الاعتماد (نمط SAP مبسطاً بمحتوى سعودي) =====
    تنبيهات قابلة للمراجعة قبل اعتماد المسيّر: آيبان، إقامة منتهية/قريبة،

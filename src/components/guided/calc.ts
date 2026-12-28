@@ -64,6 +64,12 @@ export function vatFromInclusive(totalInclusive: number, rate = 15) {
   return { taxable, vat: round2(total - taxable), total, rate };
 }
 
+/** إجمالي صالون شامل: مسجل ضريبياً تُستخرج الضريبة، وغير المسجل
+    الإجمالي كله إيراد بلا ضريبة مفروضة. */
+export function salonInvoiceTotals(totalInclusive: number, vatRegistered: boolean) {
+  return vatFromInclusive(totalInclusive, vatRegistered ? 15 : 0);
+}
+
 export function commissionAmount(serviceAmount: number, ratePercent: number) {
   const rate = Math.min(100, Math.max(0, ratePercent || 0));
   return round2(Math.max(0, serviceAmount || 0) * rate / 100);
@@ -203,9 +209,9 @@ export const SALON_OPERATIONS: GuidedOperation[] = [
     steps: [
       { key: "invoice", title: T("بنود الفاتورة", "Invoice lines"),
         why: T("الفاتورة المبسطة تجهيز محلي هنا؛ الإرسال الرسمي لزاتكا لا يتم إلا بعد الربط المعتمد.", "Simplified invoice is local preparation here; official ZATCA reporting only after approved integration."),
-        required: T("وصف الخدمة/المنتج والإجمالي شامل الضريبة كما اتفق مع العميل.", "Service/product description and VAT-inclusive total as agreed."),
-        example: T("مثال محاكاة: قص + ذقن 60 ريالاً شامل الضريبة.", "Simulation example: cut + beard SAR 60 VAT-inclusive."),
-        fields: [txt("description", "وصف البند", "Line description"), num("total", "الإجمالي شامل الضريبة (ريال)", "VAT-inclusive total (SAR)", 0.01)],
+        required: T("اختر العميلة والخدمة المسجلتين أعلى العملية، واكتب وصفاً مختصراً والإجمالي كما اتفق مع العميلة؛ الضريبة حسب تسجيل المنشأة.", "Choose the registered client and service above, enter a short description and the agreed total; VAT follows establishment registration."),
+        example: T("مثال: قص + ذقن 60 ريالاً.", "Example: cut + beard SAR 60."),
+        fields: [txt("description", "وصف مختصر", "Short description"), num("total", "الإجمالي (ريال)", "Total (SAR)", 0.01)],
         checks: [T("راجعت البنود والسعر مع العميل قبل الإصدار", "I reviewed lines and price with the client before issuing")] },
       { key: "payment", title: T("وسيلة الدفع", "Payment method"),
         why: T("تسجيل الوسيلة بدقة هو ما يجعل إقفال الصندوق يطابق الشبكة والنقد.", "Recording the method accurately is what makes close match card and cash."),

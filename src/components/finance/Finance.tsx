@@ -24,7 +24,7 @@ import {
   type InvoiceKind, type InvoiceLineInput, type InvoiceStatus,
 } from "./calc";
 import { adaptInsertBody, bankInsertPayload, bankLabel, bankLedgerAccountId, txnDate } from "./bank";
-import { classifyDocument, complianceGaps, DOC_TITLE, nextSequentialNumber, noteJournalLines, type DocumentType } from "./invoiceCompliance";
+import { classifyDocument, complianceGaps, creditNoteCap, DOC_TITLE, linesByVatRegistration, nextSequentialNumber, noteJournalLines, stockReturnCap, type DocumentType } from "./invoiceCompliance";
 import { cogsJournalLines, stockByProduct, validateOutflow, warehouseQty, type Movement, type MovementKind } from "../inventory/calc";
 import { LiveKpi } from "../live/LiveKpi";
 import { lastMonths, monthlySums } from "../live/calc";
@@ -171,7 +171,9 @@ export default function Finance() {
     return m;
   }, [payments]);
 
-  const totals = invoiceTotals(draftLines);
+  const vatRegistered = company?.vat_registered === true;
+  const effectiveDraftLines = linesByVatRegistration(draftLines, vatRegistered);
+  const totals = invoiceTotals(effectiveDraftLines);
   const sales = invoices.filter((i) => i.kind === "sales");
   const purchases = invoices.filter((i) => i.kind === "purchase");
   const agingOf = (list: Row[]) => aging(
@@ -221,7 +223,7 @@ export default function Finance() {
   async function createInvoice(issue: boolean) {
     const name = partnerName.trim() || str(clients.find((c) => str(c.id) === clientId)?.name);
     if (!name) { toast({ title: tr("اكتب اسم العميل أو المورد"), variant: "destructive" }); return; }
-    if (!draftLines.some((l) => l.description.trim() && num(l.quantity) > 0 && num(l.unit_price) > 0)) {
+    if (!effectiveDraftLines.some((l) => l.description.trim() && num(l.quantity) > 0 && num(l.unit_price) > 0)) {
       toast({ title: tr("أضف بنداً واحداً على الأقل بوصف وكمية وسعر"), variant: "destructive" }); return;
     }
     if (issue && (!accRP || !accRE || (totals.vat > 0 && !accVat))) {
@@ -251,7 +253,7 @@ export default function Finance() {
       return;
     }
     const invoiceId = str(res.data.id);
-    const le = await db.from("invoice_lines").insert(draftLines.filter((l) => l.description.trim()).map((l) => ({
+    const le = await db.from("invoice_lines").insert(effectiveDraftLines.filter((l) => l.description.trim()).map((l) => ({
       company_id: company?.id ?? null, invoice_id: invoiceId, description: l.description.trim(),
       quantity: num(l.quantity), unit_price: num(l.unit_price),
       discount_percent: num(l.discount_percent), vat_rate: l.vat_rate ?? 15,
@@ -261,7 +263,7 @@ export default function Finance() {
     if (le.error) toast({ title: tr("فشل حفظ بنود الفاتورة"), description: le.error.message, variant: "destructive" });
     if (issue) await issueInvoice({ id: invoiceId, kind, number, partner_name: name, issue_date: issueDate, ...totals, project_id: projectId || null,
       receivable_payable_account_id: accRP, revenue_expense_account_id: accRE, vat_account_id: accVat, partner_vat_number: partnerVat, document_type: documentType },
-      draftLines.filter((l) => l.description.trim()).map((l) => ({ ...l })));
+      effectiveDraftLines.filter((l) => l.description.trim()).map((l) => ({ ...l })));
     else toast({ title: tr("حُفظت الفاتورة مسودة") });
     setSaving(false);
     setPartnerName(""); setPartnerVat(""); setDraftLines([emptyLine()]);
@@ -296,7 +298,7 @@ export default function Finance() {
     /* بنود متتبعة مخزونياً: مبيعات تخصم + تكلفة، ومشتريات مباشرة تضيف
        وتُرسمل مخزوناً لا مصروفاً (منع الازدواج). مرتبطة بأمر شراء:
        الاستلام أضاف ورسمل، فالمقابل GRNI للمتتبع ومصروف لغيره. */
-    const tracked = isNote ? [] : invLineRows.filter((l) => {
+    const tracked = (isNote && docType !== "credit_note") ? [] : invLineRows.filter((l) => {
       const product = products.find((p) => str(p.id) === str(l.product_id));
       return product && product.is_stock_tracked !== false;
     });
@@ -350,7 +352,56 @@ export default function Finance() {
           unit_cost: num(m.unit_cost), movement_date: str(m.movement_date), created_at: str(m.created_at),
         } satisfies Movement)));
         const { data: auth } = await db.auth.getUser();
-        if (inv.kind === "sales") {
+        if (docType === "credit_note") {
+          // عودة مخزون بسقف المباع أصلاً، بتكلفة حركة الخروج الأصلية،
+          // وقيد عكس تكلفة (مدين مخزون / دائن تكلفة بضاعة مباعة).
+          const originalId = str(inv.original_invoice_id);
+          const soldOut = allMovements.filter((m) =>
+            str(m.source_id) === originalId && str(m.kind) === "out");
+          const priorReturns = allMovements.filter((m) =>
+            str(m.kind) === "in" && str(m.source_id) !== str(inv.id)
+            && invoices.some((x) => str(x.id) === str(m.source_id)
+              && str(x.document_type) === "credit_note"
+              && str(x.original_invoice_id) === originalId
+              && str(x.status) !== "cancelled" && str(x.status) !== "draft"));
+          let returnCost = 0;
+          for (const l of tracked) {
+            const pid = str(l.product_id); const wid = str(l.warehouse_id);
+            const soldQty = soldOut.filter((m) => str(m.product_id) === pid && str(m.warehouse_id) === wid)
+              .reduce((sum, m) => sum + num(m.quantity), 0);
+            const returnedQty = priorReturns.filter((m) => str(m.product_id) === pid && str(m.warehouse_id) === wid)
+              .reduce((sum, m) => sum + num(m.quantity), 0);
+            const cap = stockReturnCap(soldQty, returnedQty, num(l.quantity));
+            if (cap.error) {
+              toast({ title: tr(cap.error), variant: "destructive" });
+              return;
+            }
+            const orig = soldOut.find((m) => str(m.product_id) === pid && str(m.warehouse_id) === wid);
+            const unitCost = orig ? num(orig.unit_cost) : (stock.get(pid)?.avgCost ?? 0);
+            returnCost = Math.round((returnCost + unitCost * num(l.quantity)) * 100) / 100;
+            movementRows.push({
+              company_id: company?.id ?? null, product_id: pid, warehouse_id: wid,
+              kind: "in", quantity: num(l.quantity), unit_cost: unitCost,
+              movement_date: str(inv.issue_date) || today,
+              source_type: "sales_invoice", source_id: str(inv.id),
+              reference: str(inv.number), created_by: auth.user?.id ?? null,
+              notes: `عودة مخزون إشعار دائن عن ${str(inv.original_number)}`,
+            });
+          }
+          const firstProduct = products.find((pp) => str(pp.id) === str(tracked[0].product_id));
+          const cogsId = str(firstProduct?.cogs_account_id) || defaultAccount(accounts, "cogs");
+          const invAccId = str(firstProduct?.inventory_account_id) || inventoryAcc;
+          if (returnCost > 0 && (!cogsId || !invAccId)) {
+            toast({ title: tr("اربط حسابي المخزون وتكلفة البضاعة المباعة من خريطة الحسابات قبل الإصدار"), variant: "destructive" });
+            return;
+          }
+          if (returnCost > 0) {
+            cogsLines = [
+              { account_id: invAccId, debit: returnCost, credit: 0, project_id: str(inv.project_id) || null },
+              { account_id: cogsId, debit: 0, credit: returnCost, project_id: str(inv.project_id) || null },
+            ];
+          }
+        } else if (inv.kind === "sales") {
           const needed = new Map<string, number>();
           tracked.forEach((l) => {
             const k = `${str(l.product_id)}|${str(l.warehouse_id)}`;
@@ -416,7 +467,7 @@ export default function Finance() {
       p_journal_date: str(inv.issue_date) || today,
       p_journal_lines: lines,
       p_stock_movements: movementRows,
-      p_stock_journal_description: `${tr("تكلفة بضاعة مباعة")} ${str(inv.number)}`,
+      p_stock_journal_description: `${docType === "credit_note" ? tr("عودة مخزون إشعار دائن") : tr("تكلفة بضاعة مباعة")} ${str(inv.number)}`,
       p_stock_journal_lines: cogsLines,
       p_zatca_qr: qr, p_issue_time: issueTime,
     });
@@ -439,7 +490,7 @@ export default function Finance() {
       }
       if (cogsLines.length) {
         const cogsJournal = await insertJournal(
-          `${tr("تكلفة بضاعة مباعة")} ${str(inv.number)}`, str(inv.issue_date) || today,
+          `${docType === "credit_note" ? tr("عودة مخزون إشعار دائن") : tr("تكلفة بضاعة مباعة")} ${str(inv.number)}`, str(inv.issue_date) || today,
           str(inv.number), cogsLines, { idempotencyKey: sourceKey("invoice-cogs", str(inv.id)) });
         if (!cogsJournal.id) {
           toast({ title: tr("خُصم المخزون لكن فشل قيد التكلفة؛ أعد الإصدار ولن يُخصم مرتين"), description: cogsJournal.error ?? undefined, variant: "destructive" });
@@ -571,6 +622,40 @@ export default function Finance() {
   async function createNote(inv: Row, type: "credit_note" | "debit_note") {
     const reason = window.prompt(tr("سبب الإشعار"));
     if (!reason?.trim()) return;
+    const srcLines = invLines.filter((l) => str(l.invoice_id) === str(inv.id));
+    let noteLines = srcLines.map((l) => ({
+      description: str(l.description), quantity: num(l.quantity),
+      unit_price: num(l.unit_price), discount_percent: num(l.discount_percent),
+      vat_rate: num(l.vat_rate), product_id: str(l.product_id),
+      warehouse_id: str(l.warehouse_id),
+    }));
+    if (type === "credit_note") {
+      const prior = invoices.filter((x) => str(x.document_type) === "credit_note"
+        && str(x.original_invoice_id) === str(inv.id) && str(x.status) !== "cancelled")
+        .reduce((sum, x) => sum + num(x.total), 0);
+      const cap0 = creditNoteCap(num(inv.total), prior, 1);
+      if (cap0.remaining <= 0) {
+        toast({ title: tr("بلغت الإشعارات الدائنة سقف الفاتورة الأصلية؛ لا متبقي"), variant: "destructive" });
+        return;
+      }
+      const amountText = window.prompt(
+        tr("مبلغ الإشعار الدائن (المتبقي القابل للإشعار {0})", fmt(cap0.remaining)),
+        String(cap0.remaining));
+      if (amountText == null) return;
+      const amount = Number(amountText) || 0;
+      const cap = creditNoteCap(num(inv.total), prior, amount);
+      if (cap.error) { toast({ title: tr(cap.error), variant: "destructive" }); return; }
+      // إشعار جزئي: تُنسب كميات البنود للمبلغ، فتعود للمخزون بنسبتها.
+      const factor = num(inv.total) > 0 ? amount / num(inv.total) : 0;
+      noteLines = noteLines.map((l) => ({
+        ...l, quantity: Math.round(l.quantity * factor * 1000) / 1000,
+      })).filter((l) => l.quantity > 0);
+      if (!noteLines.length) {
+        toast({ title: tr("مبلغ الإشعار صغير لا ينتج بنداً"), variant: "destructive" });
+        return;
+      }
+    }
+    const noteTotals = invoiceTotals(noteLines);
     const prefix = type === "credit_note" ? "CN" : "DN";
     const number = nextSequentialNumber(prefix, new Date().getFullYear(), invoices.map((i) => str(i.number)));
     const res = await insertAdaptive("invoices", {
@@ -578,8 +663,8 @@ export default function Finance() {
       client_id: str(inv.client_id) || null, partner_name: str(inv.partner_name),
       partner_vat_number: str(inv.partner_vat_number) || null,
       project_id: str(inv.project_id) || null, issue_date: today, status: "draft",
-      subtotal: num(inv.subtotal), discount: num(inv.discount), taxable: num(inv.taxable),
-      vat: num(inv.vat), total: num(inv.total),
+      subtotal: noteTotals.subtotal, discount: noteTotals.discount, taxable: noteTotals.taxable,
+      vat: noteTotals.vat, total: noteTotals.total,
       receivable_payable_account_id: str(inv.receivable_payable_account_id) || null,
       revenue_expense_account_id: str(inv.revenue_expense_account_id) || null,
       vat_account_id: str(inv.vat_account_id) || null,
@@ -587,13 +672,21 @@ export default function Finance() {
       notes: `${tr(DOC_TITLE[type])} — ${tr("مرجع")} ${str(inv.number)}: ${reason.trim()}`,
     });
     if (res.error || !res.data) { toast({ title: tr("فشل إنشاء الإشعار"), description: res.error?.message, variant: "destructive" }); return; }
-    const srcLines = invLines.filter((l) => str(l.invoice_id) === str(inv.id));
-    await db.from("invoice_lines").insert(srcLines.map((l) => ({
-      company_id: company?.id ?? null, invoice_id: str(res.data?.id), description: str(l.description),
-      quantity: num(l.quantity), unit_price: num(l.unit_price),
-      discount_percent: num(l.discount_percent), vat_rate: num(l.vat_rate),
+    const le = await db.from("invoice_lines").insert(noteLines.map((l) => ({
+      company_id: company?.id ?? null, invoice_id: str(res.data?.id), description: l.description,
+      quantity: l.quantity, unit_price: l.unit_price,
+      discount_percent: l.discount_percent, vat_rate: l.vat_rate,
+      ...(l.product_id ? { product_id: l.product_id } : {}),
+      ...(l.warehouse_id ? { warehouse_id: l.warehouse_id } : {}),
     })));
-    toast({ title: tr("أُنشئ الإشعار مسودة؛ راجعه ثم أصدره ورحّل قيده") });
+    if (le.error) {
+      toast({ title: tr("فشل حفظ بنود الإشعار"), description: le.error.message, variant: "destructive" });
+      await load();
+      return;
+    }
+    toast({ title: type === "credit_note"
+      ? tr("أُنشئ الإشعار الدائن مسودة بسقف الأصلية؛ إصداره يعيد المخزون المتتبع ويعكس تكلفته")
+      : tr("أُنشئ الإشعار مسودة؛ راجعه ثم أصدره ورحّل قيده") });
     await load();
   }
 
@@ -881,7 +974,8 @@ export default function Finance() {
                       <Input type="number" min="0" max="100" step="0.01" value={l.discount_percent || ""}
                         onChange={(e) => setDraftLines((p) => p.map((x) => x.key === l.key ? { ...x, discount_percent: Number(e.target.value) || 0 } : x))} /></div>
                     <div className="space-y-1"><Label>{tr("ضريبة %")}</Label>
-                      <Input type="number" min="0" max="100" step="0.01" value={l.vat_rate ?? 15}
+                      <Input type="number" min="0" max="100" step="0.01" disabled={!vatRegistered}
+                        value={vatRegistered ? (l.vat_rate ?? 15) : 0}
                         onChange={(e) => setDraftLines((p) => p.map((x) => x.key === l.key ? { ...x, vat_rate: Number(e.target.value) || 0 } : x))} /></div>
                     <Button type="button" variant="ghost" disabled={draftLines.length <= 1}
                       onClick={() => setDraftLines((p) => p.filter((x) => x.key !== l.key))}>{tr("حذف")}</Button>
@@ -896,6 +990,10 @@ export default function Finance() {
                 {accountSelect(accVat, setAccVat, kind === "sales" ? "حساب ضريبة المخرجات المستحقة" : "حساب ضريبة المدخلات", kind === "sales" ? "vat_payable" : "vat_input")}
               </div>
 
+              {!vatRegistered && (
+                <Alert><AlertTitle>{tr("المنشأة غير مسجلة في ضريبة القيمة المضافة")}</AlertTitle>
+                  <AlertDescription>{tr("لا ضريبة تُفرض على المبيعات ولا مدخلات تُسترد في المشتريات؛ أدخل سعر البند شاملاً ما دفعته. إن كانت مسجلة ففعّل التسجيل من معلومات الشركة أولاً.")}</AlertDescription></Alert>
+              )}
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span>{tr("قبل الضريبة")}: {fmt(totals.taxable)}</span>
                 <span>{tr("الخصم")}: {fmt(totals.discount)}</span>

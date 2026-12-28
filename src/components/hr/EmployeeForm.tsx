@@ -86,7 +86,8 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
         contract_type: f.contract_type, email: f.email || null, phone: f.phone || null,
         base_salary: num("base_salary"), housing_allowance: num("housing_allowance"),
         transportation_allowance: num("transportation_allowance"),
-        other_allowances: [], gosi_subscription: cost.gosiWage,
+        other_allowances: num("other_allowances") > 0 ? [{ name: "بدلات أخرى", amount: num("other_allowances") }] : [],
+        gosi_subscription: cost.gosiWage,
         employee_gosi_contribution: cost.gosiEmployee,
         company_gosi_contribution: cost.gosiEmployer,
         medical_insurance_cost: num("medical_insurance_cost"),
@@ -102,6 +103,9 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
         iban: f.iban?.replace(/\s/g, "") || null, bank_name: f.bank_name || null,
         emergency_name: f.emergency_name || null, emergency_phone: f.emergency_phone || null,
         preferred_channel: f.preferred_channel,
+        // مرحلة 4: نظام التأمينات والبدلات الرقمية تُحفظ وتصل الرواتب.
+        gosi_new_system: f.gosi_new === "yes",
+        other_allowances_amount: num("other_allowances"),
       };
       const loose = supabase as unknown as { from: (t: string) => { insert: (v: unknown) => Promise<{ error: { message: string } | null }> } };
       let res = await loose.from("employees").insert([{ ...base, ...extra }]);

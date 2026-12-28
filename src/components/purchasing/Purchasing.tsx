@@ -18,6 +18,7 @@ import {
   deriveStatus, invoiceTotals, paymentJournalLines,
   remainingAmount, validatePayment, type InvoiceStatus,
 } from "../finance/calc";
+import { linesByVatRegistration } from "../finance/invoiceCompliance";
 import { adaptInsertBody, bankLabel, bankLedgerAccountId } from "../finance/bank";
 import { riyadhToday, stockInJournalLines } from "../inventory/calc";
 import {
@@ -198,7 +199,8 @@ export default function Purchasing() {
             <Input type="number" min="0" max="100" step="0.01" value={l.discount_percent || ""}
               onChange={(e) => setDraft(draft.map((x) => x.key === l.key ? { ...x, discount_percent: Number(e.target.value) || 0 } : x))} /></div>
           <div className="space-y-1"><Label>{tr("ضريبة %")}</Label>
-            <Input type="number" min="0" max="100" step="0.01" value={l.vat_rate}
+            <Input type="number" min="0" max="100" step="0.01" disabled={company?.vat_registered !== true}
+              value={company?.vat_registered === true ? l.vat_rate : 0}
               onChange={(e) => setDraft(draft.map((x) => x.key === l.key ? { ...x, vat_rate: Number(e.target.value) || 0 } : x))} /></div>
           <Button type="button" variant="ghost" disabled={draft.length <= 1}
             onClick={() => setDraft(draft.filter((x) => x.key !== l.key))}>{tr("حذف")}</Button>
@@ -233,7 +235,7 @@ export default function Purchasing() {
 
   async function createPo(submit: boolean) {
     if (!poSupplier) { toast({ title: tr("اختر المورد"), variant: "destructive" }); return; }
-    const lines = poDraft.filter((l) => l.description.trim() && l.quantity > 0);
+    const lines = linesByVatRegistration(poDraft.filter((l) => l.description.trim() && l.quantity > 0), company?.vat_registered === true);
     if (!lines.length) { toast({ title: tr("أضف بنداً واحداً على الأقل بوصف وكمية وسعر"), variant: "destructive" }); return; }
     const totals = invoiceTotals(lines);
     setSaving(true);
@@ -436,7 +438,7 @@ export default function Purchasing() {
   async function createSupplierInvoice(issue: boolean) {
     const supplier = suppliers.find((s) => str(s.id) === invSupplier);
     if (!supplier) { toast({ title: tr("اختر المورد"), variant: "destructive" }); return; }
-    const lines = invDraft.filter((l) => l.description.trim() && l.quantity > 0);
+    const lines = linesByVatRegistration(invDraft.filter((l) => l.description.trim() && l.quantity > 0), company?.vat_registered === true);
     if (!lines.length) { toast({ title: tr("أضف بنداً واحداً على الأقل بوصف وكمية وسعر"), variant: "destructive" }); return; }
     if (issue && invPo && currentMatch && currentMatch.status !== "matched") {
       toast({ title: tr("المطابقة الثلاثية غير مكتملة: {0}؛ احفظها مسودة وصحح الفرق قبل الإصدار", tr(MATCH_LABEL[currentMatch.status])), variant: "destructive" });

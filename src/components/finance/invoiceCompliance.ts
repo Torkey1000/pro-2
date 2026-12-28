@@ -107,3 +107,38 @@ export function noteJournalLines(
 }
 
 export { invoiceTotals };
+
+/* ===== مرحلة 4: ضريبة حسب التسجيل وسقف إشعار وعودة مخزون ===== */
+
+/** غير المسجل في ضريبة القيمة المضافة لا يفرضها ولا يسترد مدخلاتها:
+    تُصفَّر نسبة كل بند فيصير سعر البند هو المبلغ الكلي كما هو. */
+export function linesByVatRegistration<T extends InvoiceLineInput>(
+  lines: T[], vatRegistered: boolean,
+): T[] {
+  if (vatRegistered) return lines;
+  return lines.map((l) => ({ ...l, vat_rate: 0 }));
+}
+export const vatRateByRegistration = (vatRegistered: boolean, rate = 15) =>
+  vatRegistered ? rate : 0;
+
+/** سقف الإشعار الدائن: مجموع الإشعارات غير الملغاة على الأصلية
+    لا يتجاوز إجماليها. يعيد المتبقي القابل للإشعار ورسالة منع. */
+export function creditNoteCap(
+  originalTotal: number, priorCreditNotesTotal: number, requested: number,
+): { remaining: number; error: string | null } {
+  const remaining = round2(Math.max(0, round2(originalTotal) - round2(priorCreditNotesTotal)));
+  if (!(requested > 0)) return { remaining, error: "مبلغ الإشعار يجب أن يكون أكبر من صفر" };
+  if (round2(requested) > remaining)
+    return { remaining, error: `الإشعار يتجاوز سقف الفاتورة الأصلية؛ المتبقي القابل للإشعار ${remaining}` };
+  return { remaining, error: null };
+}
+
+/** سقف عودة المخزون: المعاد بكل الإشعارات لا يتجاوز المباع أصلاً. */
+export function stockReturnCap(
+  soldQty: number, priorReturnedQty: number, requestedQty: number,
+): { remaining: number; error: string | null } {
+  const remaining = Math.round(Math.max(0, soldQty - priorReturnedQty) * 1000) / 1000;
+  if (requestedQty > remaining + 1e-9)
+    return { remaining, error: `كمية العودة تتجاوز المباع؛ المتبقي القابل للعودة ${remaining}` };
+  return { remaining, error: null };
+}
