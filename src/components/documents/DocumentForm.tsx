@@ -100,10 +100,12 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
     try {
       setUploading(true);
       
-      // إنشاء اسم فريد للملف باستخدام التاريخ والوقت واسم الملف الأصلي
+      const companyId = await fetchCurrentCompanyId();
+      if (!companyId) throw new Error(tr("لا شركة حالية محددة؛ لا يُرفع مستند بلا شركة"));
       const fileExt = file.name.split('.').pop();
       const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
-      const filePath = `documents/${fileName}`;
+      // مسار خاص يبدأ بالشركة؛ يُحفظ المسار لا رابط عام، والفتح برابط موقّع
+      const filePath = `${companyId}/documents/${fileName}`;
       
       const { data, error } = await supabase.storage
         .from('documents')
@@ -115,13 +117,7 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
       if (error) {
         throw error;
       }
-      
-      // الحصول على رابط عام للملف
-      const { data: urlData } = await supabase.storage
-        .from('documents')
-        .getPublicUrl(filePath);
-        
-      return urlData.publicUrl;
+      return filePath; // مسار خاص لا رابط عام؛ الفتح برابط موقّع قصير
     } catch (error) {
       console.error('Error uploading file:', error);
       toast({
@@ -177,11 +173,15 @@ export default function DocumentForm({ onSuccess }: DocumentFormProps) {
         } as Json
       };
 
-      // حفظ المستند في قاعدة البيانات
-      const { error } = await supabase.from("company_documents").insert(documentToSave as never);
-
-      if (error) {
-        throw error;
+      if (!documentToSave.company_id) throw new Error(tr("لا شركة حالية محددة؛ لا يُحفظ مستند بلا شركة"));
+      const { data: inserted, error } = await supabase.from("company_documents")
+        .insert(documentToSave as never).select("id");
+      if (error || !inserted?.length) {
+        // لا نجاح كاذب ولا ملف يتيم: احذف المرفوع إن فشل الحفظ
+        if (uploadedFile && document_url) {
+          await supabase.storage.from('documents').remove([document_url]);
+        }
+        throw error ?? new Error(tr("لم يتأثر أي سجل؛ لم يُحفظ المستند"));
       }
 
       toast({

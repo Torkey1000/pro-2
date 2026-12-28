@@ -6,7 +6,7 @@ import { Calculator, FileText, Download, FileCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -26,9 +26,13 @@ import PageHeader from "@/components/PageHeader";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import {
-  correctionInsertBody, draftUpdateBody, isEditableDraft, isSimulation,
-  newCalculationBody, partitionZakat, zakatAmount, type ZakatRecordLike,
+  correctionInsertBody, draftUpdateBody, hawlDays, hawlWarning, isEditableDraft,
+  isSimulation, newCalculationBody, partitionZakat, zakatAmount, zakatBase,
+  zakatPaymentLines, zakatRatePercent, type ZakatRecordLike,
 } from "./calc";
+import { defaultAccount, sourceKey } from "@/lib/accountRoles";
+import { insertJournal } from "@/lib/ops";
+import type { Account } from "@/components/accounting/ledger/calc";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import { zakatFromLedger } from "@/components/finance/calc";
 
@@ -126,9 +130,11 @@ export default function ZakatPage() {
     queryClient.invalidateQueries({ queryKey: ['zakat_payments'] });
   };
   const [form, setForm] = useState<null | {
-    mode: "edit" | "correction" | "delete" | "save-new";
+    mode: "edit" | "correction" | "delete" | "save-new" | "pay";
     calc?: ZakatCalculation;
     year: number; capital: number; profits: number; tax: number;
+    additions: number; deductions: number; hawlStart: string; hawlEnd: string;
+    paySource: "bank" | "cash"; payDebit: "zakat_payable" | "other_expense";
     reason: string; simulation: boolean;
   }>(null);
   const [saving, setSaving] = useState(false);
@@ -158,13 +164,20 @@ export default function ZakatPage() {
     }
     setForm({
       mode, calc, year: calc.year, capital: calc.capital_amount,
-      profits: calc.annual_profits, tax: calc.tax_amount, reason: "", simulation: false,
+      profits: calc.annual_profits, tax: calc.tax_amount,
+      additions: Number(calc.additions_amount) || 0,
+      deductions: Number(calc.deductions_amount) || 0,
+      hawlStart: calc.hawl_start ?? "", hawlEnd: calc.hawl_end ?? "",
+      paySource: "bank", payDebit: "zakat_payable",
+      reason: "", simulation: false,
     });
   };
 
   async function submitForm() {
     if (!form || saving) return;
-    const values = { year: form.year, capital_amount: form.capital, annual_profits: form.profits, tax_amount: form.tax };
+    const values = { year: form.year, capital_amount: form.capital, annual_profits: form.profits,
+      tax_amount: form.tax, additions_amount: form.additions, deductions_amount: form.deductions,
+      hawl_start: form.hawlStart || null, hawl_end: form.hawlEnd || null };
     setSaving(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -173,9 +186,12 @@ export default function ZakatPage() {
       const companyId = (company as { id?: string } | null)?.id ?? null;
       if (form.mode === "save-new") {
         if (!ledgerZakat) throw new Error(tr("تعذر قراءة الدفاتر المرحلة"));
+        const rate = zakatRatePercent(hawlDays(values.hawl_start, values.hawl_end));
         const body = newCalculationBody(
           { ...values, year: new Date().getFullYear(), capital_amount: ledgerZakat.equity,
-            annual_profits: ledgerZakat.netProfit, zakat_amount: ledgerZakat.zakat,
+            annual_profits: ledgerZakat.netProfit,
+            zakat_amount: zakatAmount(ledgerZakat.equity, ledgerZakat.netProfit,
+              form.additions, form.deductions, rate),
             tax_amount: vatFromLedger ?? 0 },
           companyId, session.user.id, form.simulation);
         const { data, error } = await looseDb.from('zakat_calculations').insert(body).select('id');
@@ -203,6 +219,31 @@ export default function ZakatPage() {
         if (!data?.length) { failNoRows(); return; }
         await audit("تصحيح موثق لزكاة", form.calc, form.calc, { ...body, id: data[0].id }, form.reason.trim());
         toast({ title: tr("أُنشئ تصحيح موثق كنسخة جديدة مرتبطة بالأصل") });
+      } else if (form.mode === "pay" && form.calc) {
+        if (isSimulation(form.calc)) throw new Error(tr("سجل محاكاة لا يُدفع ولا يُرحَّل له قيد"));
+        const amount = Number(form.calc.zakat_amount) || 0;
+        if (amount <= 0) throw new Error(tr("مبلغ الزكاة صفر؛ لا دفع ولا قيد"));
+        const accRes = await (supabase as unknown as { from: (t: string) => { select: (c: string) => Promise<{ data: Account[] | null; error: { message: string } | null }> } })
+          .from('chart_of_accounts').select('*');
+        if (accRes.error) throw new Error(accRes.error.message);
+        const accounts = accRes.data ?? [];
+        const debitId = defaultAccount(accounts, form.payDebit);
+        const sourceId = defaultAccount(accounts, form.paySource);
+        if (!debitId || !sourceId) throw new Error(tr("اربط حساب الزكاة المستحقة/المصروف وحساب البنك/النقدية من خريطة الحسابات قبل الدفع"));
+        const journal = await insertJournal(
+          `${tr("دفع زكاة")} ${form.calc.year}`, new Date().toISOString().slice(0, 10),
+          `zakat-${form.calc.id}`, zakatPaymentLines(amount, debitId, sourceId),
+          { idempotencyKey: sourceKey("zakat-payment", form.calc.id) });
+        if (!journal.id) throw new Error(journal.error ?? tr("فشل ترحيل قيد دفع الزكاة؛ لم تُعلَّم مدفوعة"));
+        const { data, error } = await looseDb.from('zakat_calculations')
+          .update({ status: 'paid', payment_date: new Date().toISOString(),
+            payment_journal_entry_id: journal.id })
+          .eq('id', form.calc.id).select('id');
+        if (error || !data?.length) throw new Error(
+          `${tr("رُحِّل قيد الدفع لكن تعذر تحديث حالة السجل؛ أعد المحاولة وسيُستخدم القيد نفسه دون تكرار")}: ${error?.message ?? ""}`);
+        await audit("دفع زكاة بقيد", form.calc, { status: form.calc.status },
+          { status: 'paid', journal_entry_id: journal.id, amount });
+        toast({ title: tr("دُفعت الزكاة ورُحِّل قيدها") });
       } else if (form.mode === "delete" && form.calc) {
         const { data, error } = await looseDb.from('zakat_calculations')
           .update({ deleted_at: new Date().toISOString() }).eq('id', form.calc.id).select('id');
@@ -226,24 +267,6 @@ export default function ZakatPage() {
     toast({ title: tr("استُعيدت المسودة إلى السجل") }); refreshZakat();
   }
 
-  const updateZakatStatus = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const paymentData = status === 'paid'
-        ? { status, payment_date: new Date().toISOString() } : { status };
-      const { data, error } = await looseDb.from('zakat_calculations')
-        .update(paymentData).eq('id', id).select('id');
-      if (error) throw new Error(error.message);
-      if (!data?.length) throw new Error(tr("لم يتأثر أي سجل؛ قد يكون لشركة أخرى أو خارج صلاحيتك"));
-      return data;
-    },
-    onSuccess: async (_d, vars) => {
-      const calc = (zakatHistory ?? []).find((c) => c.id === vars.id) ?? null;
-      await audit("تحديث حالة دفع الزكاة", calc, { status: calc?.status }, { status: vars.status });
-      refreshZakat();
-      toast({ title: tr("تم تحديث الحالة") });
-    },
-    onError: (error: Error) => toast({ title: tr("حدث خطأ"), description: error.message, variant: "destructive" }),
-  });
 
   /* الحساب وحده لا يحفظ شيئاً: يعرض النتيجة، والحفظ مسودة معلقة بتأكيد
      صريح في حوار يبين المبالغ وخيار وسم المحاكاة. */
@@ -263,12 +286,14 @@ export default function ZakatPage() {
       return;
     }
     setForm({ mode: "save-new", year: new Date().getFullYear(), capital: ledgerZakat.equity,
-      profits: ledgerZakat.netProfit, tax: vatFromLedger ?? 0, reason: "", simulation: false });
+      profits: ledgerZakat.netProfit, tax: vatFromLedger ?? 0,
+      additions: 0, deductions: 0, hawlStart: "", hawlEnd: "",
+      paySource: "bank", payDebit: "zakat_payable", reason: "", simulation: false });
   };
 
   // تنزيل تقرير الزكاة كملف نصي
   const handleDownloadReport = (item: ZakatCalculation) => {
-    const reportContent = tr("\nتقرير حساب الزكاة والضريبة\n===============================\nالتاريخ: {0}\nالسنة المالية: {1}\n\nمعلومات الشركة:\n--------------\nاسم الشركة: {2}\nالرقم الضريبي: {3}\nالسجل التجاري: {4}\n\nتفاصيل الحساب:\n------------\nرأس المال: {5} ريال\nالأرباح السنوية: {6} ريال\nإجمالي الوعاء الزكوي: {7} ريال\n\nالمستحقات:\n---------\nمبلغ الزكاة (2.5%): {8} ريال\nضريبة الدخل (15% من الأرباح): {9} ريال\nالإجمالي المستحق: {10} ريال\n\nالحالة: {11}\nتاريخ الدفع: {12}\n    ", new Date().toLocaleDateString(currentLocale()), item.year, (companyInfo as unknown as {name?:string}|null)?.name || tr("غير متوفر"), (companyInfo as unknown as {tax_number?:string}|null)?.tax_number || tr("غير متوفر"), (companyInfo as unknown as {cr_number?:string}|null)?.cr_number || tr("غير متوفر"), item.capital_amount.toLocaleString(currentLocale()), item.annual_profits.toLocaleString(currentLocale()), (item.capital_amount + item.annual_profits).toLocaleString(currentLocale()), item.zakat_amount.toLocaleString(currentLocale()), item.tax_amount.toLocaleString(currentLocale()), (item.zakat_amount + item.tax_amount).toLocaleString(currentLocale()), item.status === 'paid' ? tr('مدفوع') : item.status === 'overdue' ? tr('متأخر') : tr('معلق'), item.payment_date ? new Date(item.payment_date).toLocaleDateString(currentLocale()) : tr('لم يتم الدفع بعد'));
+    const reportContent = tr("\nتقرير حساب الزكاة والضريبة\n===============================\nالتاريخ: {0}\nالسنة المالية: {1}\n\nمعلومات الشركة:\n--------------\nاسم الشركة: {2}\nالرقم الضريبي: {3}\nالسجل التجاري: {4}\n\nتفاصيل الحساب:\n------------\nرأس المال: {5} ريال\nالأرباح السنوية: {6} ريال\nإجمالي الوعاء الزكوي: {7} ريال\n\nالمستحقات:\n---------\nمبلغ الزكاة: {8} ريال\nضريبة مسجلة في السجل (ليست ضريبة دخل محسوبة هنا): {9} ريال\nملاحظة: لا يُجمع البندان مستحقاً واحداً؛ لكل منهما إقراره وجهته\n\nالحالة: {11}\nتاريخ الدفع: {12}\n    ", new Date().toLocaleDateString(currentLocale()), item.year, (companyInfo as unknown as {name?:string}|null)?.name || tr("غير متوفر"), (companyInfo as unknown as {tax_number?:string}|null)?.tax_number || tr("غير متوفر"), (companyInfo as unknown as {cr_number?:string}|null)?.cr_number || tr("غير متوفر"), item.capital_amount.toLocaleString(currentLocale()), item.annual_profits.toLocaleString(currentLocale()), zakatBase(item.capital_amount, item.annual_profits, Number(item.additions_amount)||0, Number(item.deductions_amount)||0).toLocaleString(currentLocale()), item.zakat_amount.toLocaleString(currentLocale()), item.tax_amount.toLocaleString(currentLocale()), (item.zakat_amount + item.tax_amount).toLocaleString(currentLocale()), item.status === 'paid' ? tr('مدفوع') : item.status === 'overdue' ? tr('متأخر') : tr('معلق'), item.payment_date ? new Date(item.payment_date).toLocaleDateString(currentLocale()) : tr('لم يتم الدفع بعد'));
 
     const element = document.createElement('a');
     const file = new Blob([reportContent], { type: 'text/plain;charset=utf-8' });
@@ -339,7 +364,7 @@ export default function ZakatPage() {
                         <p className="font-semibold text-green-600">{(ledgerZakat?.zakat ?? 0).toLocaleString(currentLocale())} {tr("ريال")}</p></div>
                     </div>
                   )}
-                  <p className="text-xs text-muted-foreground">{tr("تقدير من القيود المرحلة فقط قبل خصومات الأصول الثابتة والتسويات النظامية، ويحتاج مراجعة محاسب قبل الإقرار.")}</p>
+                  <p className="text-xs text-muted-foreground">{tr("تقدير أولي من القيود المرحلة فقط: لا يشمل الإضافات والخصومات النظامية (أصول ثابتة واستثمارات ومخصصات وغيرها) ولا يتحقق من الحول، والنسبة 2.5% لحول هجري وتُعدَّل للمدة الأطول عند حفظ المسودة. راجع محاسباً قبل الإقرار.")}</p>
 
                   <div className="flex flex-wrap gap-2">
                     <Button className="flex items-center gap-2" variant="outline" onClick={handleCalculateZakat}>
@@ -419,7 +444,13 @@ export default function ZakatPage() {
                                 variant="outline" 
                                 size="sm" 
                                 className="bg-green-50 text-green-600 hover:bg-green-100"
-                                onClick={() => updateZakatStatus.mutate({ id: calc.id, status: 'paid' })}
+                                onClick={() => setForm({ mode: "pay", calc, year: calc.year,
+                                  capital: calc.capital_amount, profits: calc.annual_profits,
+                                  tax: calc.tax_amount, additions: Number(calc.additions_amount) || 0,
+                                  deductions: Number(calc.deductions_amount) || 0,
+                                  hawlStart: calc.hawl_start ?? "", hawlEnd: calc.hawl_end ?? "",
+                                  paySource: "bank", payDebit: "zakat_payable",
+                                  reason: "", simulation: false })}
                               >
                                 {' '}{tr("تم الدفع")}{' '}</Button>
                             )}
@@ -524,14 +555,16 @@ export default function ZakatPage() {
             <DialogTitle>
               {form?.mode === "edit" ? tr("تعديل مسودة زكاة")
                 : form?.mode === "correction" ? tr("تصحيح موثق — نسخة جديدة مرتبطة بالأصل")
+                : form?.mode === "pay" ? tr("دفع الزكاة بقيد محاسبي")
                 : form?.mode === "delete" ? tr("حذف ناعم قابل للاستعادة")
                 : tr("تأكيد حفظ مسودة معلقة")}
             </DialogTitle>
             <DialogDescription>
               {form?.mode === "correction" ? tr("الأصل لا يُعدل؛ تُنشأ نسخة معلقة جديدة مرتبطة به مع سبب إلزامي، ويُسجل الإجراء في سجل التدقيق.")
                 : form?.mode === "delete" ? tr("تختفي المسودة من السجل وتبقى في تبويب المحذوفات للاستعادة، ويُسجل الحذف في سجل التدقيق.")
+                : form?.mode === "pay" ? tr("سيُرحَّل قيد دفع (مدين زكاة مستحقة أو مصروف، دائن بنك أو نقدية) ثم تُعلَّم مدفوعة؛ إن فشل القيد لا تتغير الحالة. هذا تسجيل داخلي لا سداد عبر بوابة الهيئة.")
                 : form?.mode === "save-new" ? tr("سيُحفظ سجل معلق بهذه المبالغ من الدفاتر المرحلة. هذا ليس إقراراً ولا دفعاً.")
-                : tr("تعديل المسودة المعلقة فقط؛ الزكاة تُعاد حسابها 2.5% من الوعاء، ويُسجل قبل/بعد في سجل التدقيق.")}
+                : tr("تعديل المسودة المعلقة فقط؛ الزكاة تُعاد حسابها من الوعاء بعد الإضافات والخصومات وبنسبة الحول، ويُسجل قبل/بعد في سجل التدقيق.")}
             </DialogDescription>
           </DialogHeader>
           {form && (
@@ -548,11 +581,46 @@ export default function ZakatPage() {
                     <Input type="number" value={form.tax} onChange={(e) => setForm({ ...form, tax: Number(e.target.value) || 0 })} /></div>
                 </div>
               )}
+              {(form.mode === "edit" || form.mode === "correction" || form.mode === "save-new") && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label>{tr("إضافات نظامية للوعاء")}</Label>
+                    <Input type="number" min="0" value={form.additions} onChange={(e) => setForm({ ...form, additions: Number(e.target.value) || 0 })} /></div>
+                  <div className="space-y-1"><Label>{tr("خصومات نظامية من الوعاء")}</Label>
+                    <Input type="number" min="0" value={form.deductions} onChange={(e) => setForm({ ...form, deductions: Number(e.target.value) || 0 })} /></div>
+                  <div className="space-y-1"><Label>{tr("بداية الحول")}</Label>
+                    <Input type="date" dir="ltr" value={form.hawlStart} onChange={(e) => setForm({ ...form, hawlStart: e.target.value })} /></div>
+                  <div className="space-y-1"><Label>{tr("نهاية الحول")}</Label>
+                    <Input type="date" dir="ltr" value={form.hawlEnd} onChange={(e) => setForm({ ...form, hawlEnd: e.target.value })} /></div>
+                  <p className="col-span-2 text-xs text-muted-foreground">
+                    {tr("الإضافات والخصومات يحددها المحاسب من القوائم (الدفاتر وحدها لا تعرفها). النسبة")}:{" "}
+                    <b dir="ltr">{zakatRatePercent(hawlDays(form.hawlStart, form.hawlEnd))}%</b>
+                    {hawlWarning(form.hawlStart, form.hawlEnd) && <> — {tr(hawlWarning(form.hawlStart, form.hawlEnd)!, hawlDays(form.hawlStart, form.hawlEnd) ?? 0)}</>}
+                  </p>
+                </div>
+              )}
+              {form.mode === "pay" && form.calc && (
+                <div className="space-y-3 text-sm">
+                  <p>{tr("مبلغ الزكاة")}: <b dir="ltr">{Number(form.calc.zakat_amount).toLocaleString(currentLocale())}</b> {tr("ريال")}</p>
+                  <div className="space-y-1"><Label>{tr("الجانب المدين")}</Label>
+                    <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      value={form.payDebit} onChange={(e) => setForm({ ...form, payDebit: e.target.value as typeof form.payDebit })}>
+                      <option value="zakat_payable">{tr("تسوية زكاة مستحقة (إن سبق استحقاقها بقيد)")}</option>
+                      <option value="other_expense">{tr("مصروف (إن لم يسبق استحقاق)")}</option>
+                    </select></div>
+                  <div className="space-y-1"><Label>{tr("مصدر الدفع")}</Label>
+                    <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      value={form.paySource} onChange={(e) => setForm({ ...form, paySource: e.target.value as typeof form.paySource })}>
+                      <option value="bank">{tr("البنك")}</option>
+                      <option value="cash">{tr("النقدية بالخزنة")}</option>
+                    </select></div>
+                </div>
+              )}
               {form.mode === "save-new" && ledgerZakat && (
                 <div className="space-y-1 text-sm">
                   <p>{tr("حقوق الملكية من الدفاتر")}: <b dir="ltr">{ledgerZakat.equity.toLocaleString(currentLocale())}</b></p>
                   <p>{tr("صافي ربح الفترة من القيود المرحلة")}: <b dir="ltr">{ledgerZakat.netProfit.toLocaleString(currentLocale())}</b></p>
-                  <p>{tr("مبلغ الزكاة المتوقع (2.5%)")}: <b dir="ltr">{ledgerZakat.zakat.toLocaleString(currentLocale())}</b> {tr("ريال")}</p>
+                  <p>{tr("الوعاء بعد الإضافات والخصومات")}: <b dir="ltr">{zakatBase(ledgerZakat.equity, ledgerZakat.netProfit, form.additions, form.deductions).toLocaleString(currentLocale())}</b></p>
+                  <p>{tr("مبلغ الزكاة المتوقع")}: <b dir="ltr">{zakatAmount(ledgerZakat.equity, ledgerZakat.netProfit, form.additions, form.deductions, zakatRatePercent(hawlDays(form.hawlStart, form.hawlEnd))).toLocaleString(currentLocale())}</b> {tr("ريال")}</p>
                   <label className="flex items-center gap-2 pt-1">
                     <input type="checkbox" checked={form.simulation}
                       onChange={(e) => setForm({ ...form, simulation: e.target.checked })} />
@@ -561,7 +629,7 @@ export default function ZakatPage() {
                 </div>
               )}
               {(form.mode === "edit" || form.mode === "correction") && (
-                <p className="text-sm">{tr("الزكاة بعد التعديل (2.5% من الوعاء)")}: <b dir="ltr">{zakatAmount(form.capital, form.profits).toLocaleString(currentLocale())}</b> {tr("ريال")}</p>
+                <p className="text-sm">{tr("الزكاة بعد التعديل")}: <b dir="ltr">{zakatAmount(form.capital, form.profits, form.additions, form.deductions, zakatRatePercent(hawlDays(form.hawlStart, form.hawlEnd))).toLocaleString(currentLocale())}</b> {tr("ريال")}</p>
               )}
               {(form.mode === "correction" || form.mode === "delete") && (
                 <div className="space-y-1">
@@ -573,6 +641,7 @@ export default function ZakatPage() {
               <div className="flex gap-2">
                 <Button disabled={saving || (form.mode === "correction" && !form.reason.trim())} onClick={submitForm}>
                   {saving ? tr("جاري الحفظ...") : form.mode === "delete" ? tr("تأكيد الحذف الناعم")
+                    : form.mode === "pay" ? tr("ترحيل قيد الدفع وتعليمها مدفوعة")
                     : form.mode === "correction" ? tr("إنشاء نسخة التصحيح")
                     : form.mode === "save-new" ? tr("تأكيد الحفظ مسودة معلقة") : tr("حفظ تعديل المسودة")}
                 </Button>

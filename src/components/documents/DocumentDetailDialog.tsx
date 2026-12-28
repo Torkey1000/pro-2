@@ -60,7 +60,7 @@ export default function DocumentDetailDialog({ doc, today, onClose }: {
     try {
       const { data, error } = await supabase.storage
         .from(doc.attachment.bucket)
-        .createSignedUrl(doc.attachment.value, 3600);
+        .createSignedUrl(doc.attachment.value, 300);
       if (error || !data?.signedUrl) throw error ?? new Error("signed-url");
       window.open(data.signedUrl, "_blank", "noopener,noreferrer");
     } catch (e) {

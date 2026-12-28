@@ -1,8 +1,9 @@
 // اختبار منطق الزكاة: مسودة/تصحيح موثق/حذف ناعم/حفظ بتأكيد ووسم محاكاة.
 import assert from "node:assert";
 import {
-  correctionInsertBody, draftUpdateBody, isEditableDraft, isSimulation,
-  newCalculationBody, partitionZakat, zakatAmount, SIMULATION_NOTE,
+  correctionInsertBody, draftUpdateBody, hawlDays, hawlWarning, isEditableDraft,
+  isSimulation, newCalculationBody, partitionZakat, zakatAmount, zakatBase,
+  zakatPaymentLines, zakatRatePercent, SIMULATION_NOTE,
 } from "../src/pages/zakat/calc.ts";
 
 assert.equal(zakatAmount(100000, 20000), 3000);
@@ -22,7 +23,28 @@ assert.deepEqual(parts.deleted.map((r) => r.id), ["c"]); // يختفي من ال
 // تعديل مسودة يعيد حساب الزكاة من الوعاء
 assert.deepEqual(
   draftUpdateBody({ year: 2026, capital_amount: 120000, annual_profits: 8000, tax_amount: 500 }),
-  { year: 2026, capital_amount: 120000, annual_profits: 8000, tax_amount: 500, zakat_amount: 3200 });
+  { year: 2026, capital_amount: 120000, annual_profits: 8000, tax_amount: 500,
+    additions_amount: 0, deductions_amount: 0, hawl_start: null, hawl_end: null,
+    rate_percent: 2.5, zakat_amount: 3200 });
+// إضافات/خصومات صريحة ونسبة مدة ميلادية وحول ناقص بتحذير
+assert.equal(zakatBase(100000, 20000, 10000, 30000), 100000);
+assert.equal(zakatBase(1000, 0, 0, 5000), 0);
+assert.equal(zakatRatePercent(354), 2.5);
+assert.equal(zakatRatePercent(365), 2.5777);
+assert.equal(hawlDays("2026-01-01", "2027-01-01"), 365);
+assert.ok(hawlWarning("2026-01-01", "2026-06-01").includes("{0}"));
+assert.ok(hawlWarning(null, null).includes("لم يُسجل الحول"));
+assert.equal(hawlWarning("2025-01-01", "2026-01-01"), null);
+const adj = draftUpdateBody({ year: 2026, capital_amount: 100000, annual_profits: 0,
+  tax_amount: 0, additions_amount: 20000, deductions_amount: 20000,
+  hawl_start: "2026-01-01", hawl_end: "2027-01-01" });
+assert.equal(adj.rate_percent, 2.5777);
+assert.equal(adj.zakat_amount, 2577.7);
+// قيد دفع متوازن، وبلا حسابات أو مبلغ لا بنود
+assert.deepEqual(zakatPaymentLines(2500, "z", "b"),
+  [{ account_id: "z", debit: 2500, credit: 0 }, { account_id: "b", debit: 0, credit: 2500 }]);
+assert.deepEqual(zakatPaymentLines(2500, "", "b"), []);
+assert.deepEqual(zakatPaymentLines(0, "z", "b"), []);
 
 // تصحيح موثق: نسخة معلقة مرتبطة بالأصل، وسبب إلزامي
 const corr = correctionInsertBody(pending,

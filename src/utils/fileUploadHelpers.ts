@@ -1,6 +1,8 @@
 import { t as tr, currentLocale } from '../i18n';
 
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
+import { parseStorageUrl } from "@/components/documents/calc";
 
 /**
  * رفع ملف إلى Supabase Storage
@@ -17,7 +19,10 @@ export const uploadFile = async (
   try {
     const fileExt = file.name.split('.').pop();
     const generatedFileName = fileName || `${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
-    const filePath = `${path}/${generatedFileName}`;
+    const companyId = await fetchCurrentCompanyId();
+    if (!companyId) throw new Error(tr("لا شركة حالية محددة؛ لا يُرفع مرفق بلا شركة"));
+    const filePath = path.startsWith(`${companyId}/`) ? `${path}/${generatedFileName}`
+      : `${companyId}/${path}/${generatedFileName}`;
 
     const { data, error } = await supabase.storage
       .from('documents')
@@ -26,12 +31,7 @@ export const uploadFile = async (
     if (error) {
       throw error;
     }
-
-    const { data: urlData } = supabase.storage
-      .from('documents')
-      .getPublicUrl(filePath);
-
-    return urlData.publicUrl;
+    return filePath; // مسار خاص لا رابط عام؛ الفتح برابط موقّع قصير
   } catch (error) {
     console.error(tr("خطأ في رفع الملف:"), error);
     throw error;
@@ -44,16 +44,10 @@ export const uploadFile = async (
  */
 export const deleteFile = async (filePath: string): Promise<void> => {
   try {
-    // استخراج اسم الملف من المسار
-    const fileName = getFileNameFromPath(filePath);
-    
-    // استخراج bucket واسم الملف من عنوان URL
-    const url = new URL(filePath);
-    const pathParts = url.pathname.split('/');
-    const bucketName = pathParts[1]; // افتراض أن المسار هو /storage/v1/[bucket_name]/...
-    
-    // إنشاء مسار الملف بدون الـ URL الكامل
-    const storageFilePath = pathParts.slice(3).join('/');
+    // مسار خاص مباشر، أو رابط تخزين قديم يُفك لمساره وحاويته
+    const stored = parseStorageUrl(filePath);
+    const bucketName = stored?.bucket ?? 'documents';
+    const storageFilePath = stored?.path ?? filePath;
 
     const { error } = await supabase.storage
       .from(bucketName)

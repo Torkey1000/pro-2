@@ -6,7 +6,8 @@ import {
   RENEWAL_GUIDES, buildRenewalNotification, buildRenewalTask, classifyDocument,
   documentDictKeys, documentStatus, fromCompanyDocument, fromEmployeeDocument,
   fromEmployeeJsonDocuments, fromPartnerDocuments, mergeDocuments,
-  renewalAlreadyCreated, renewalGuide, renewalMarker, renewalStartBy,
+  companyStoragePath, parseStorageUrl, renewalAlreadyCreated, renewalGuide,
+  renewalMarker, renewalStartBy,
 } from "../src/components/documents/calc.ts";
 
 const today = "2026-12-26";
@@ -132,3 +133,19 @@ assert.deepEqual(
 assert.deepEqual(renewalAlreadyCreated(soonDoc, null, null), { task: false, notification: false });
 
 console.log("اختبار المستندات والتجديد ناجح: تصنيف وأدلة وروابط رسمية وتوحيد مصادر ومهمة وتنبيه بلا تكرار.");
+
+// مستندات خاصة: رابط عام قديم يتحول لمسار يُفتح موقّعاً، والمسار يبدأ بالشركة
+assert.deepEqual(
+  parseStorageUrl("https://x.supabase.co/storage/v1/object/public/documents/co-1/documents/a.pdf"),
+  { bucket: "documents", path: "co-1/documents/a.pdf" });
+assert.equal(parseStorageUrl("https://example.com/a.pdf"), null);
+const legacyDoc = fromCompanyDocument({ id: "d1", company_id: "co-1", title: "سجل",
+  type: "commercial_registration",
+  document_url: "https://x.supabase.co/storage/v1/object/public/documents/documents/old.pdf?x=1" });
+assert.equal(legacyDoc.attachment.kind, "storage");
+assert.equal(legacyDoc.attachment.value, "documents/old.pdf");
+assert.equal(companyStoragePath("co-1", "documents", "a.pdf"), "co-1/documents/a.pdf");
+const priv = fromCompanyDocument({ id: "d2", company_id: "co-1", title: "سجل",
+  type: "commercial_registration", document_url: "co-1/documents/a.pdf" });
+assert.equal(priv.attachment.kind, "storage");
+assert.equal(priv.attachment.bucket, "documents");

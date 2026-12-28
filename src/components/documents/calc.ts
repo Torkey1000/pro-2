@@ -344,9 +344,24 @@ function parseJson(value: unknown): unknown {
 const asRecord = (v: unknown): Row => (v && typeof v === "object" && !Array.isArray(v) ? v as Row : {});
 const fileNameOf = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 
+/** رابط تخزين Supabase (عام/موقّع قديم) يتحول لمسار خاص يُفتح برابط
+ * موقّع قصير فقط؛ الرابط الخارجي الحقيقي يبقى رابطاً كما هو. */
+export function parseStorageUrl(raw: string): { bucket: string; path: string } | null {
+  const m = raw.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/(.+?)(?:\?.*)?$/);
+  if (!m) return null;
+  try { return { bucket: decodeURIComponent(m[1]), path: decodeURIComponent(m[2]) }; }
+  catch { return { bucket: m[1], path: m[2] }; }
+}
+
+/** مسار تخزين خاص يبدأ بشركة المالك حتى تفرضه سياسات التخزين. */
+export const companyStoragePath = (companyId: string, folder: string, fileName: string) =>
+  `${companyId}/${folder}/${fileName}`;
+
 function attachmentFrom(value: unknown, defaultBucket: string): Attachment | null {
   const raw = str(value).trim();
   if (!raw) return null;
+  const stored = parseStorageUrl(raw);
+  if (stored) return { kind: "storage", value: stored.path, bucket: stored.bucket, fileName: fileNameOf(stored.path) };
   if (/^https?:\/\//i.test(raw)) return { kind: "url", value: raw, bucket: "", fileName: fileNameOf(raw.split("?")[0]) };
   // مسار تخزين: قد يبدأ باسم الحاوية (documents/partners/...)
   const knownBuckets = ["documents", "employee-files", "employee-photos"];

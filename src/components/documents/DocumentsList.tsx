@@ -60,9 +60,10 @@ export default function DocumentsList() {
     const companyName = company ? str(company.name) : "";
     const employeeRows = collect("الموظفون", employees);
     const nameById = new Map(employeeRows.map((e) => [str(e.id), str(e.name)]));
+    const alive = (rows: Row[]) => rows.filter((r) => !r.deleted_at);
     const docs = mergeDocuments([
-      ...collect("مستندات الشركة", companyDocs).map((r) => fromCompanyDocument(r, companyName)),
-      ...collect("مستندات الموظفين", employeeDocs)
+      ...alive(collect("مستندات الشركة", companyDocs)).map((r) => fromCompanyDocument(r, companyName)),
+      ...alive(collect("مستندات الموظفين", employeeDocs))
         .map((r) => fromEmployeeDocument(r, nameById.get(str(r.employee_id)) ?? "")),
       ...employeeRows.flatMap((e) => fromEmployeeJsonDocuments(e)),
       ...collect("مستندات الشركاء", partners).flatMap((p) => fromPartnerDocuments(p)),
@@ -75,11 +76,15 @@ export default function DocumentsList() {
 
   const handleDelete = async () => {
     if (!deleteDoc) return;
-    const { error } = await supabase.from("company_documents").delete().eq("id", deleteDoc.sourceId);
-    if (error) {
-      toast({ variant: "destructive", title: tr("خطأ في حذف المستند"), description: toLatinDigits(error.message) });
+    // حذف ناعم قابل للاستعادة، ويُتحقق من الصف العائد فلا نجاح كاذب
+    const { data, error } = await supabase.from("company_documents")
+      .update({ deleted_at: new Date().toISOString() } as never)
+      .eq("id", deleteDoc.sourceId).select("id");
+    if (error || !data?.length) {
+      toast({ variant: "destructive", title: tr("خطأ في حذف المستند"),
+        description: toLatinDigits(error?.message ?? tr("لم يتأثر أي سجل؛ قد يكون لشركة أخرى أو خارج صلاحيتك")) });
     } else {
-      toast({ title: tr("تم الحذف بنجاح"), description: tr("تم حذف المستند بنجاح") });
+      toast({ title: tr("حُذف حذفاً ناعماً"), description: tr("المستند مخفي وقابل للاستعادة من قاعدة البيانات") });
       setLoaded((prev) => prev && { ...prev, docs: prev.docs.filter((d) => d.id !== deleteDoc.id) });
       if (selected?.id === deleteDoc.id) setSelected(null);
     }
@@ -239,7 +244,7 @@ export default function DocumentsList() {
           <AlertDialogHeader>
             <AlertDialogTitle>{tr("تأكيد حذف المستند")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {tr("هل أنت متأكد من رغبتك في حذف هذا المستند؟ هذا الإجراء لا يمكن التراجع عنه.")}
+              {tr("سيُحذف المستند حذفاً ناعماً: يختفي من القائمة ويبقى قابلاً للاستعادة، ولا يُحذف الملف نهائياً.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -22,6 +22,23 @@ assert.equal(built.manifest.fingerprint, fingerprint(built.json)); n++;
 ok(fingerprint("x") !== fingerprint("y"), "fingerprint differs");
 // CSV آمن للفواصل والاقتباس
 ok(rowsToCsv([{ a: 'x,"y"', b: 1 }]).includes('"x,""y"""'), "csv escape");
+// حماية حقن الصيغ: نص صيغي يُسبق بفاصلة، والرقم السالب الحقيقي لا يُمس
+ok(rowsToCsv([{ a: "=SUM(A1:A2)" }]).includes("'=SUM"), "formula guard =");
+ok(rowsToCsv([{ a: "@cmd" }]).includes("'@cmd"), "formula guard @");
+ok(rowsToCsv([{ a: " +1+1" }]).includes("' +1"), "formula guard +");
+ok(rowsToCsv([{ a: -5 }]).includes("\r\n-5"), "negative number untouched");
+// journal_lines تدخل، وبند قديم بلا company_id يُقبل بقيد شركته فقط
+const withLines = buildExport("a", "عين", {
+  journal_entries_v2: [{ id: "e1", company_id: "a" }, { id: "e2", company_id: "b" }],
+  journal_lines: [
+    { id: "l1", entry_id: "e1", company_id: null },
+    { id: "l2", entry_id: "e2", company_id: null },
+    { id: "l3", entry_id: "e9", company_id: "a" },
+  ],
+}, [], "2026-12-28T00:00:00Z");
+assert.deepEqual(withLines.clean.journal_lines.map((r) => r.id), ["l1", "l3"]); n++;
+ok(withLines.manifest.complete === true, "complete when nothing missing");
+ok(built.manifest.complete === false, "incomplete flagged when tables missing");
 assert.equal(rowsToCsv([]), ""); n++;
 // تنبيهات 90/60/30/7 وبعد الانتهاء
 assert.equal(expiryAlert("2027-03-28", "2026-12-28").level, "notice"); n++; // 90

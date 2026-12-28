@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { Loader2 } from "lucide-react";
 
 interface JournalEntryAttachmentProps {
@@ -67,7 +68,9 @@ export const JournalEntryAttachment: React.FC<JournalEntryAttachmentProps> = ({
       // Create a unique file name
       const fileExt = file.name.split('.').pop();
       const fileName = `${entryId || Date.now()}_${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
-      const filePath = `journal-entries/${fileName}`;
+      const companyId = await fetchCurrentCompanyId();
+      if (!companyId) throw new Error(tr("لا شركة حالية محددة؛ لا يُرفع مرفق بلا شركة"));
+      const filePath = `${companyId}/journal-entries/${fileName}`;
       
       // Upload file to Supabase Storage
       const { data, error } = await supabase.storage
@@ -75,13 +78,7 @@ export const JournalEntryAttachment: React.FC<JournalEntryAttachmentProps> = ({
         .upload(filePath, file);
       
       if (error) throw error;
-      
-      // Get public URL
-      const { data: urlData } = supabase.storage
-        .from('documents')
-        .getPublicUrl(filePath);
-      
-      return urlData.publicUrl;
+      return filePath; // مسار خاص لا رابط عام؛ الفتح برابط موقّع قصير
     } catch (error) {
       console.error("Error uploading file:", error);
       setError(tr("حدث خطأ أثناء رفع الملف"));

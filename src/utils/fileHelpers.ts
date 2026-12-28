@@ -5,6 +5,8 @@ import autoTable from 'jspdf-autotable';
 import { saveAs } from 'file-saver';
 import Papa from 'papaparse';
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
+import { parseStorageUrl } from "@/components/documents/calc";
 
 /**
  * تحويل ملف Excel إلى JSON
@@ -157,7 +159,12 @@ export const uploadFileToStorage = async (
   try {
     const fileExt = file.name.split('.').pop();
     const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
-    const filePath = path ? `${path}/${fileName}` : fileName;
+    let filePath = path ? `${path}/${fileName}` : fileName;
+    if (bucket === 'documents') {
+      const companyId = await fetchCurrentCompanyId();
+      if (!companyId) throw new Error('no_current_company');
+      if (!filePath.startsWith(`${companyId}/`)) filePath = `${companyId}/${filePath}`;
+    }
     
     const { data, error } = await supabase.storage
       .from(bucket)
@@ -169,13 +176,7 @@ export const uploadFileToStorage = async (
     if (error) {
       throw error;
     }
-    
-    // الحصول على رابط عام للملف
-    const { data: urlData } = await supabase.storage
-      .from(bucket)
-      .getPublicUrl(filePath);
-      
-    return urlData.publicUrl;
+      return filePath; // مسار خاص لا رابط عام؛ الفتح برابط موقّع قصير
   } catch (error) {
     console.error('Error uploading file:', error);
     throw error;
@@ -190,9 +191,9 @@ export const uploadFileToStorage = async (
  */
 export const deleteFileFromStorage = async (filePath: string, bucket: string = 'documents'): Promise<void> => {
   try {
-    // استخراج مسار الملف من الرابط العام
-    const url = new URL(filePath);
-    const path = url.pathname.split('/').slice(3).join('/');
+    const stored = parseStorageUrl(filePath);
+    const path = stored?.path ?? filePath;
+    if (stored) bucket = stored.bucket;
     
     const { error } = await supabase.storage
       .from(bucket)

@@ -1,7 +1,9 @@
 import { DateText } from "@/i18n";
 import { t as tr, currentLocale } from '../../i18n';
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { db, str, type Row } from "@/lib/ops";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,8 +27,25 @@ interface Task {
   repeat: TaskRepeat;
 }
 
+const MARKER = "[scheduler]";
+const rowToTask = (r: Row): Task => {
+  const desc = str(r.description);
+  const repeat = (desc.match(/\[repeat:(daily|weekly|monthly|yearly)\]/)?.[1] ?? "never") as TaskRepeat;
+  return {
+    id: str(r.id), title: str(r.title),
+    description: desc.replace(MARKER, "").replace(/\[repeat:[^\]]+\]/, "").trim(),
+    dueDate: new Date(`${str(r.due_date).slice(0, 10) || new Date().toISOString().slice(0, 10)}T00:00:00`),
+    priority: (["high", "medium", "low"].includes(str(r.priority)) ? str(r.priority) : "medium") as TaskPriority,
+    status: str(r.status) === "completed" ? "completed" : "pending",
+    repeat,
+  };
+};
+
+/* مجدول حقيقي: المهام في project_tasks بشركة حالية، لا ذاكرة صفحة.
+ * التكرار يُسجل في الوصف فقط؛ لا إنشاء تلقائي لنسخ لاحقة بعد. */
 export function TaskScheduler() {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [loadError, setLoadError] = useState("");
 
   const [newTask, setNewTask] = useState<Omit<Task, "id" | "status">>({
     title: "",
@@ -36,7 +55,18 @@ export function TaskScheduler() {
     repeat: "never"
   });
 
-  const addTask = () => {
+  const load = useCallback(async () => {
+    const res = await db.from("project_tasks").select("*");
+    if (res.error) { setLoadError(res.error.message); return; }
+    setLoadError("");
+    setTasks((res.data ?? [])
+      .filter((r) => !r.deleted_at && str(r.description).includes(MARKER))
+      .map(rowToTask)
+      .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime()));
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const addTask = async () => {
     if (!newTask.title) {
       toast({
         title: tr("خطأ"),
@@ -46,14 +76,24 @@ export function TaskScheduler() {
       return;
     }
 
-    const task: Task = {
-      ...newTask,
-      id: Date.now().toString(),
-      status: "pending"
-    };
+    const companyId = await fetchCurrentCompanyId();
+    const { data: auth } = await db.auth.getUser();
+    if (!companyId || !auth.user) {
+      toast({ title: tr("خطأ"), description: tr("لا شركة حالية أو جلسة؛ لم تُحفظ المهمة"), variant: "destructive" });
+      return;
+    }
+    const res = await db.from("project_tasks").insert({
+      company_id: companyId, project_id: null, title: newTask.title.trim(),
+      description: `${newTask.description} ${MARKER}${newTask.repeat !== "never" ? ` [repeat:${newTask.repeat}]` : ""}`.trim(),
+      due_date: newTask.dueDate.toISOString().slice(0, 10),
+      priority: newTask.priority, status: "pending", created_by: auth.user.id,
+    }).select("id").single();
+    if (res.error || !res.data) {
+      toast({ title: tr("خطأ"), description: res.error?.message ?? tr("لم تُحفظ المهمة"), variant: "destructive" });
+      return;
+    }
+    await load();
 
-    setTasks([...tasks, task]);
-    
     // Reset form
     setNewTask({
       title: "",
@@ -64,32 +104,34 @@ export function TaskScheduler() {
     });
 
     toast({
-      title: tr("تمت الإضافة"),
-      description: tr("تم إضافة المهمة بنجاح")
+      title: tr("حُفظت المهمة"),
+      description: newTask.repeat !== "never"
+        ? tr("حُفظت في مهام الشركة؛ التكرار مسجل في الوصف ولا ينشئ نسخاً تلقائياً بعد")
+        : tr("حُفظت في مهام الشركة وتبقى بعد تحديث الصفحة")
     });
   };
 
-  const completeTask = (id: string) => {
-    const updatedTasks = tasks.map(task => 
-      task.id === id ? { ...task, status: "completed" as TaskStatus } : task
-    );
-    
-    setTasks(updatedTasks);
-    
-    toast({
-      title: tr("تمت المهمة"),
-      description: tr("تم تحديث حالة المهمة إلى مكتملة")
-    });
+  const completeTask = async (id: string) => {
+    const res = await db.from("project_tasks")
+      .update({ status: "completed" }).eq("id", id).select("id");
+    if (res.error || !res.data?.length) {
+      toast({ title: tr("خطأ"), description: res.error?.message ?? tr("لم يتأثر أي سجل"), variant: "destructive" });
+      return;
+    }
+    await load();
+    toast({ title: tr("تمت المهمة"), description: tr("حُفظ إكمال المهمة في مهام الشركة") });
   };
 
-  const deleteTask = (id: string) => {
-    const updatedTasks = tasks.filter(task => task.id !== id);
-    setTasks(updatedTasks);
-    
-    toast({
-      title: tr("تم الحذف"),
-      description: tr("تم حذف المهمة بنجاح")
-    });
+  const deleteTask = async (id: string) => {
+    // حذف ناعم قابل للاستعادة
+    const res = await db.from("project_tasks")
+      .update({ deleted_at: new Date().toISOString() }).eq("id", id).select("id");
+    if (res.error || !res.data?.length) {
+      toast({ title: tr("خطأ"), description: res.error?.message ?? tr("لم يتأثر أي سجل"), variant: "destructive" });
+      return;
+    }
+    await load();
+    toast({ title: tr("حُذفت حذفاً ناعماً"), description: tr("المهمة مخفية وقابلة للاستعادة") });
   };
 
   const formatDate = (date: Date) => {
@@ -139,6 +181,11 @@ export function TaskScheduler() {
 
   return (
     <div className="space-y-4">
+      {loadError && (
+        <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+          {tr("تعذر تحميل المهام المحفوظة")}: <span dir="ltr">{loadError}</span>
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
           <CardHeader>
@@ -218,7 +265,7 @@ export function TaskScheduler() {
             </div>
           </CardContent>
           <CardFooter>
-            <Button onClick={addTask} className="w-full">
+            <Button onClick={() => void addTask()} className="w-full">
               <Plus className="h-4 w-4 me-2" />
               {' '}{tr("إضافة المهمة")}{' '}</Button>
           </CardFooter>
@@ -275,7 +322,7 @@ export function TaskScheduler() {
                               <Button 
                                 size="icon" 
                                 variant="ghost" 
-                                onClick={() => completeTask(task.id)}
+                                onClick={() => void completeTask(task.id)}
                                 className="h-7 w-7"
                               >
                                 <CheckCircle2 className="h-4 w-4" />
@@ -284,7 +331,7 @@ export function TaskScheduler() {
                             <Button 
                               size="icon" 
                               variant="ghost" 
-                              onClick={() => deleteTask(task.id)}
+                              onClick={() => void deleteTask(task.id)}
                               className="h-7 w-7 text-destructive"
                             >
                               <Trash className="h-4 w-4" />

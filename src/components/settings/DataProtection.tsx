@@ -20,12 +20,17 @@ import { Label } from "@/components/ui/label";
    فقط لا يحذف)، تنبيه انتهاء الاشتراك، وطلب تجديد معلق بلا دفع ولا
    تمديد حتى اعتماد. المرفقات الملفية في التخزين لا تدخل JSON. */
 
+type Res = Promise<{ data: Row[] | null; error: { message: string } | null }>;
 type Q = {
   from: (t: string) => {
     select: (c: string) => {
       eq: (c: string, v: string) => {
-        range: (a: number, b: number) => Promise<{ data: Row[] | null; error: { message: string } | null }>;
-      } & Promise<{ data: Row[] | null; error: { message: string } | null }>;
+        order: (c: string) => { range: (a: number, b: number) => Res };
+        range: (a: number, b: number) => Res;
+      } & Res;
+      in: (c: string, v: string[]) => {
+        order: (c: string) => { range: (a: number, b: number) => Res };
+      };
     };
     insert: (v: Row) => Promise<{ error: { message: string } | null }>;
   };
@@ -34,15 +39,47 @@ type Q = {
 const db = supabase as unknown as Q;
 const PAGE = 1000;
 
+/* ترتيب ثابت بـ id حتى لا تكرر الصفحات أو تسقط صفوفاً؛ جدول بلا id
+   يرجع لغير المرتب مرة واحدة، وخطأ القراءة يُبلَّغ جدولاً ناقصاً. */
 async function fetchTenantTable(table: string, companyId: string) {
   const rows: Row[] = [];
+  let ordered = true;
   for (let from = 0; ; from += PAGE) {
-    const res = await db.from(table).select("*").eq("company_id", companyId)
-      .range(from, from + PAGE - 1);
-    if (res.error) return { rows: null, error: res.error.message };
+    const q = db.from(table).select("*").eq("company_id", companyId);
+    const res = ordered
+      ? await q.order("id").range(from, from + PAGE - 1)
+      : await q.range(from, from + PAGE - 1);
+    if (res.error) {
+      if (ordered && from === 0 && /id|order/i.test(res.error.message)) {
+        ordered = false; continue;
+      }
+      return { rows: null, error: res.error.message };
+    }
     rows.push(...(res.data ?? []));
     if (!res.data || res.data.length < PAGE) return { rows, error: null };
   }
+}
+
+/* بنود القيود: بـ company_id، وتُستكمل بقيود الشركة نفسها للبنود
+   القديمة بلا company_id حتى لا يسقط قيد من التصدير الكامل. */
+async function fetchJournalLines(companyId: string, entryIds: string[]) {
+  const byCompany = await fetchTenantTable("journal_lines", companyId);
+  const seen = new Map<string, Row>();
+  for (const r of byCompany.rows ?? []) seen.set(String(r.id), r);
+  let failed = byCompany.rows === null;
+  for (let i = 0; i < entryIds.length; i += 200) {
+    const chunk = entryIds.slice(i, i + 200);
+    for (let from = 0; ; from += PAGE) {
+      const res = await db.from("journal_lines").select("*")
+        .in("entry_id", chunk).order("id").range(from, from + PAGE - 1);
+      if (res.error) { failed = true; break; }
+      for (const r of res.data ?? []) seen.set(String(r.id), r);
+      if (!res.data || res.data.length < PAGE) break;
+    }
+  }
+  return failed && seen.size === 0
+    ? { rows: null, error: "journal_lines" }
+    : { rows: [...seen.values()], error: failed ? "partial" : null };
 }
 
 const download = (name: string, text: string, type: string) => {
@@ -91,33 +128,52 @@ export default function DataProtection() {
     const data: Record<string, Row[]> = {};
     const missing: string[] = [];
     const comp = await db.from("companies").select("*").eq("id", companyId);
+    if (comp.error) missing.push("companies");
     data.companies = comp.data ?? [];
     for (const table of TENANT_EXPORT_TABLES) {
+      if (table === "journal_lines") continue; // بعد القيود أدناه
       const res = await fetchTenantTable(table, companyId);
       if (res.rows === null) missing.push(table); else data[table] = res.rows;
     }
+    const entryIds = (data.journal_entries_v2 ?? []).map((r) => String(r.id));
+    const lines = await fetchJournalLines(companyId, entryIds);
+    if (lines.rows === null || lines.error) missing.push("journal_lines");
+    if (lines.rows) data.journal_lines = lines.rows;
     const exportedAt = new Date().toISOString();
     const built = buildExport(companyId, companyName, data, missing, exportedAt);
     const stamp = exportedAt.slice(0, 10);
     if (format === "json") {
       download(`pro2-backup-${stamp}.json`, built.json, "application/json");
     } else {
-      const parts = Object.entries(data)
+      const parts = Object.entries(built.clean)
         .filter(([, rows]) => rows.length)
         .map(([t, rows]) => `# table: ${t}\r\n${rowsToCsv(rows)}`);
-      download(`pro2-backup-${stamp}.csv`, parts.join("\r\n\r\n"), "text/csv;charset=utf-8");
+      download(`pro2-backup-${stamp}.csv`, "\ufeff" + parts.join("\r\n\r\n"), "text/csv;charset=utf-8");
     }
     download(`pro2-backup-${stamp}-manifest.json`,
       JSON.stringify(built.manifest, null, 2), "application/json");
     setManifest(built.manifest);
     const { data: auth } = await db.auth.getUser();
-    await db.from("data_export_log").insert({
+    const logRes = await db.from("data_export_log").insert({
       company_id: companyId, exported_by: auth.user?.id ?? null, format,
       total_records: built.manifest.totalRecords,
       fingerprint: built.manifest.fingerprint,
-    }); // سجل تدقيق؛ فشله قبل الهجرة لا يبطل التصدير المنزّل
+    });
     setBusy(false);
-    toast({ title: tr("اكتمل التصدير دون حذف أي بيانات") });
+    if (!built.manifest.complete) {
+      toast({
+        title: tr("التصدير ناقص — تعذرت قراءة بعض الجداول"),
+        description: `${tr("الجداول الناقصة")}: ${built.manifest.missingTables.join(", ")}`,
+        variant: "destructive",
+      });
+    } else if (logRes.error) {
+      toast({
+        title: tr("اكتمل التصدير دون حذف أي بيانات"),
+        description: tr("تعذر كتابة سجل تدقيق التصدير"),
+      });
+    } else {
+      toast({ title: tr("اكتمل التصدير دون حذف أي بيانات") });
+    }
   };
 
   const requestRenewal = async () => {
@@ -175,7 +231,7 @@ export default function DataProtection() {
               {tr("آخر تصدير")}: <span dir="ltr">{manifest.exportedAt.slice(0, 10)}</span> —{" "}
               <span dir="ltr">{manifest.totalRecords}</span> {tr("سجل")} — {tr("البصمة")}{" "}
               <span dir="ltr" className="font-mono">{manifest.fingerprint}</span>
-              {manifest.missingTables.length > 0 && <> — {tr("جداول غير متاحة بعد")}: <span dir="ltr">{manifest.missingTables.length}</span></>}
+              {manifest.missingTables.length > 0 && <> — {tr("التصدير ناقص، الجداول الناقصة")}: <span dir="ltr">{manifest.missingTables.join(", ")}</span></>}
             </p>
           )}
           <p className="text-sm text-muted-foreground">

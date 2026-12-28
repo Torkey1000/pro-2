@@ -1,6 +1,8 @@
 import { t as tr, currentLocale } from '../../i18n';
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { db, num, str, type Row } from "@/lib/ops";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
@@ -26,9 +28,20 @@ interface BusinessGoal {
   category: "sales" | "profit" | "expansion" | "other";
 }
 
+const rowToGoal = (r: Row): BusinessGoal => ({
+  id: str(r.id), title: str(r.title), description: str(r.description),
+  targetAmount: num(r.target_amount), currentAmount: num(r.current_amount),
+  deadline: str(r.deadline).slice(0, 10),
+  category: (["sales", "profit", "expansion", "other"].includes(str(r.category))
+    ? str(r.category) : "other") as BusinessGoal["category"],
+});
+
+/* مخطط حقيقي: الأهداف في business_goals بشركة حالية (هجرة مرحلة 5)؛
+ * قبل تطبيقها يظهر خطأ صريح ولا نجاح في ذاكرة الصفحة. */
 export function BusinessPlanner() {
   const [activeTab, setActiveTab] = useState("goals");
   const [goals, setGoals] = useState<BusinessGoal[]>([]);
+  const [loadError, setLoadError] = useState("");
   
   const [newGoal, setNewGoal] = useState<Omit<BusinessGoal, "id">>({
     title: "",
@@ -39,7 +52,15 @@ export function BusinessPlanner() {
     category: "sales"
   });
 
-  const handleAddGoal = () => {
+  const load = useCallback(async () => {
+    const res = await db.from("business_goals").select("*");
+    if (res.error) { setLoadError(res.error.message); return; }
+    setLoadError("");
+    setGoals((res.data ?? []).filter((r) => !r.deleted_at).map(rowToGoal));
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const handleAddGoal = async () => {
     if (!newGoal.title) {
       toast({
         title: tr("خطأ"),
@@ -49,13 +70,25 @@ export function BusinessPlanner() {
       return;
     }
 
-    const goal: BusinessGoal = {
-      ...newGoal,
-      id: Date.now().toString()
-    };
+    const companyId = await fetchCurrentCompanyId();
+    const { data: auth } = await db.auth.getUser();
+    if (!companyId || !auth.user) {
+      toast({ title: tr("خطأ"), description: tr("لا شركة حالية أو جلسة؛ لم يُحفظ الهدف"), variant: "destructive" });
+      return;
+    }
+    const res = await db.from("business_goals").insert({
+      company_id: companyId, title: newGoal.title.trim(),
+      description: newGoal.description || null,
+      target_amount: newGoal.targetAmount, current_amount: newGoal.currentAmount,
+      deadline: newGoal.deadline || null, category: newGoal.category,
+      created_by: auth.user.id,
+    }).select("id").single();
+    if (res.error || !res.data) {
+      toast({ title: tr("خطأ"), description: res.error?.message ?? tr("لم يُحفظ الهدف"), variant: "destructive" });
+      return;
+    }
+    await load();
 
-    setGoals([...goals, goal]);
-    
     // Reset the form
     setNewGoal({
       title: "",
@@ -67,22 +100,22 @@ export function BusinessPlanner() {
     });
 
     toast({
-      title: tr("تم إضافة الهدف"),
-      description: tr("تم إضافة الهدف بنجاح إلى خطة العمل")
+      title: tr("حُفظ الهدف"),
+      description: tr("حُفظ في خطة عمل الشركة ويبقى بعد تحديث الصفحة")
     });
   };
 
-  const handleUpdateGoal = (id: string, currentAmount: number) => {
-    const updatedGoals = goals.map(goal => 
-      goal.id === id ? { ...goal, currentAmount } : goal
-    );
-    
-    setGoals(updatedGoals);
-    
-    toast({
-      title: tr("تم التحديث"),
-      description: tr("تم تحديث التقدم في الهدف بنجاح")
-    });
+  const handleUpdateGoal = async (id: string, currentAmount: number) => {
+    const res = await db.from("business_goals")
+      .update({ current_amount: currentAmount, updated_at: new Date().toISOString() })
+      .eq("id", id).select("id");
+    if (res.error || !res.data?.length) {
+      toast({ title: tr("خطأ"), description: res.error?.message ?? tr("لم يتأثر أي سجل"), variant: "destructive" });
+      await load();
+      return;
+    }
+    setGoals((g) => g.map((goal) => goal.id === id ? { ...goal, currentAmount } : goal));
+    toast({ title: tr("حُفظ التقدم"), description: tr("حُفظ تقدم الهدف في خطة عمل الشركة") });
   };
 
   const getProgressPercentage = (current: number, target: number) => {
@@ -110,6 +143,11 @@ export function BusinessPlanner() {
 
   return (
     <div className="space-y-4">
+      {loadError && (
+        <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+          {tr("تعذر تحميل أهداف خطة العمل المحفوظة؛ قد تكون هجرة مرحلة 5 غير مطبقة بعد")}: <span dir="ltr">{loadError}</span>
+        </p>
+      )}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
           <TabsTrigger value="goals" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground py-2">
@@ -166,11 +204,12 @@ export function BusinessPlanner() {
                       <Input
                         id={`update-${goal.id}`}
                         type="number"
-                        value={goal.currentAmount}
-                        onChange={(e) => {
+                        defaultValue={goal.currentAmount}
+                        key={`${goal.id}-${goal.currentAmount}`}
+                        onBlur={(e) => {
                           const value = parseFloat(e.target.value);
-                          if (!isNaN(value)) {
-                            handleUpdateGoal(goal.id, value);
+                          if (!isNaN(value) && value !== goal.currentAmount) {
+                            void handleUpdateGoal(goal.id, value);
                           }
                         }}
                         className="w-full"
@@ -258,7 +297,7 @@ export function BusinessPlanner() {
                 </div>
                 
                 <Button 
-                  onClick={handleAddGoal} 
+                  onClick={() => void handleAddGoal()} 
                   className="w-full"
                 >
                   <Save className="me-2 h-4 w-4" />
