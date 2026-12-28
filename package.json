@@ -46,7 +46,8 @@
     "test:landing": "node --experimental-strip-types scripts/test-landing.mjs",
     "test:boot": "node scripts/test-boot.mjs",
     "test:trial-ui": "node scripts/test-trial-ui.mjs",
-    "test:auth-link": "node --experimental-strip-types scripts/test-auth-link.mjs"
+    "test:auth-link": "node --experimental-strip-types scripts/test-auth-link.mjs",
+    "test:cr-extract": "node --experimental-strip-types scripts/test-cr-extract.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

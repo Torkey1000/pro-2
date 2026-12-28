@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { TRIAL_DAYS, TRIAL_LIMITS, validateTrialSignup } from "@/lib/trial";
+import { LEGAL_FORMS, TRIAL_DAYS, TRIAL_LIMITS, internalTenantType, validateTrialSignup } from "@/lib/trial";
 import { authLinkType } from "@/lib/authLink";
+import { extractCrFile } from "@/lib/crExtract";
 
 /** تسجيل تجربة ذاتي: حساب مستقل معزول بعد تأكيد البريد، 14 يوماً. */
 export default function TrialSignupPage() {
@@ -27,29 +28,60 @@ export default function TrialSignupPage() {
     return () => { mounted = false; listener.subscription.unsubscribe(); };
   }, [navigate]);
   const [companyName, setCompanyName] = useState("");
-  const [tenantType, setTenantType] = useState("company");
+  const [legalForm, setLegalForm] = useState("sole_establishment");
+  const [activity, setActivity] = useState("");
+  const [crNumber, setCrNumber] = useState("");
+  const [crCity, setCrCity] = useState("");
+  const [crExpiry, setCrExpiry] = useState("");
+  const [crMsg, setCrMsg] = useState<string | null>(null);
+  const onCrFile = async (file: File | undefined) => {
+    if (!file) return;
+    setCrMsg(tr("جارٍ قراءة السجل على جهازك…"));
+    try {
+      const d = await extractCrFile(file);
+      if (!d) {
+        setCrMsg(tr("تعذر استخراج بيانات من الملف. أكمل الإدخال يدوياً، والملف لم يغادر جهازك."));
+        return;
+      }
+      if (d.companyName) setCompanyName(d.companyName);
+      if (d.legalForm) setLegalForm(d.legalForm);
+      if (d.activity) setActivity(d.activity);
+      if (d.crNumber) setCrNumber(d.crNumber);
+      if (d.city) setCrCity(d.city);
+      if (d.expiryDate) setCrExpiry(d.expiryDate);
+      setCrMsg(tr("استُخرجت بيانات من السجل محلياً. راجعها وعدّلها قبل الإرسال، فالاستخراج مساعد لا إثبات رسمي."));
+    } catch {
+      setCrMsg(tr("تعذر استخراج بيانات من الملف. أكمل الإدخال يدوياً، والملف لم يغادر جهازك."));
+    }
+  };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setMsg(null);
-    if (validateTrialSignup({ companyName, email, password, tenantType }).length) {
-      setMsg(tr("تحقق من اسم الشركة والبريد وكلمة مرور من 6 أحرف على الأقل.")); return;
+    if (validateTrialSignup({ companyName, email, password, legalForm, activity }).length) {
+      setMsg(tr("تحقق من اسم المنشأة ونوعها ونشاطها والبريد وكلمة مرور من 6 أحرف على الأقل.")); return;
     }
     setBusy(true);
     try {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(), password,
-        options: { emailRedirectTo: `${window.location.origin}/login`, data: { trial_company_name: companyName.trim(), trial_tenant_type: tenantType } },
+        options: { emailRedirectTo: `${window.location.origin}/login`, data: { trial_company_name: companyName.trim(), trial_legal_form: legalForm, trial_activity: activity.trim(), trial_cr_number: crNumber.trim(), trial_cr_city: crCity.trim(), trial_cr_expiry: crExpiry } },
       });
       if (error) { setMsg(tr("تعذر إنشاء الحساب. قد يكون البريد مسجلاً أو بلغت حد المحاولات.")); return; }
       if (!data.session) {
         setMsg(tr("أرسلنا رابط تأكيد إلى بريدك. أكّد البريد ثم سجل الدخول لبدء التجربة.")); return;
       }
       const rpc = supabase as unknown as { rpc: (f: string, a: object) => Promise<{ error: unknown }> };
-      const res = await rpc.rpc("start_trial_tenant",
-        { p_name: companyName.trim(), p_tenant_type: tenantType });
+      let res = await rpc.rpc("start_trial_tenant",
+        { p_name: companyName.trim(), p_legal_form: legalForm, p_activity: activity.trim(),
+          p_cr_number: crNumber.trim() || null, p_cr_city: crCity.trim() || null,
+          p_cr_expiry: crExpiry || null });
+      if (res.error) { // قبل تطبيق هجرة الشكل القانوني: المسار القديم
+        res = await rpc.rpc("start_trial_tenant",
+          { p_name: companyName.trim(), p_tenant_type: internalTenantType(activity) });
+      }
       if (res.error) { setMsg(tr("أُنشئ الحساب، أكّد بريدك ثم سجل الدخول لإكمال بدء التجربة.")); return; }
       navigate("/dashboard", { replace: true });
     } finally { setBusy(false); }
@@ -72,20 +104,50 @@ export default function TrialSignupPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">
+            <div className="space-y-2 rounded-md border border-dashed p-3">
+              <Label htmlFor="cr-file"><BiStack ar="إرفاق السجل التجاري (اختياري)" /></Label>
+              <Input id="cr-file" type="file" accept="application/pdf,image/*"
+                onChange={(e) => void onCrFile(e.target.files?.[0])} />
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {tr("نقرأ السجل على جهازك فقط لتعبئة الحقول، ولا يُرفع الملف ولا يُرسل لأي خدمة خارجية. راجع البيانات وعدّلها قبل الإرسال.")}
+              </p>
+              {crMsg && <p role="status" className="text-xs leading-relaxed">{crMsg}</p>}
+            </div>
             <div className="space-y-2">
               <Label htmlFor="co"><BiStack ar="اسم الشركة أو المؤسسة" /></Label>
               <Input id="co" required value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <span id="type-label" className="text-sm font-medium"><BiStack ar="نوع الحساب" /></span>
-              <div role="radiogroup" aria-labelledby="type-label" className="grid grid-cols-2 gap-2">
-                {[{ v: "company", ar: "شركة / مؤسسة" }, { v: "salon", ar: "صالون" }].map((o) => (
-                  <button key={o.v} type="button" role="radio" aria-checked={tenantType === o.v}
-                    onClick={() => setTenantType(o.v)}
-                    className={`min-h-11 rounded-md border px-3 py-2 text-sm transition-colors ${tenantType === o.v ? "border-primary bg-primary/10 font-semibold" : "bg-background hover:bg-accent"}`}>
-                    <BiStack center ar={o.ar} />
-                  </button>
+              <Label htmlFor="legal-form"><BiStack ar="نوع المنشأة حسب نظام الشركات" /></Label>
+              <select id="legal-form" required value={legalForm}
+                onChange={(e) => setLegalForm(e.target.value)}
+                className="min-h-11 w-full rounded-md border bg-background px-3 py-2 text-sm">
+                {LEGAL_FORMS.map((f) => (
+                  <option key={f.v} value={f.v}>{tr(f.ar)}</option>
                 ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="activity"><BiStack ar="النشاط حسب السجل التجاري" /></Label>
+              <Input id="activity" required maxLength={120} value={activity}
+                onChange={(e) => setActivity(e.target.value)}
+                placeholder={tr("مثال: سوبر ماركت، حلويات، خضروات، نقل")} />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="cr-number"><BiStack ar="رقم السجل التجاري" /></Label>
+                <Input id="cr-number" dir="ltr" inputMode="numeric" maxLength={20}
+                  value={crNumber} onChange={(e) => setCrNumber(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cr-city"><BiStack ar="المدينة" /></Label>
+                <Input id="cr-city" maxLength={80} value={crCity}
+                  onChange={(e) => setCrCity(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cr-expiry"><BiStack ar="انتهاء السجل" /></Label>
+                <Input id="cr-expiry" type="date" dir="ltr" value={crExpiry}
+                  onChange={(e) => setCrExpiry(e.target.value)} />
               </div>
             </div>
             <div className="space-y-2">

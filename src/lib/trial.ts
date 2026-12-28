@@ -4,13 +4,36 @@
 export const TRIAL_DAYS = 14;
 export const TRIAL_LIMITS = { maxLoginUsers: 3, maxActiveEmployees: 10, maxBranches: 1 } as const;
 export type TrialStatus = "trial" | "active" | "expired" | "suspended";
-export interface TrialInput { companyName: string; email: string; password: string; tenantType: string; }
+/** أشكال المنشأة كما في نظام الشركات السعودي (المادة الرابعة: تضامن،
+    توصية بسيطة، مساهمة، مساهمة مبسطة، ذات مسؤولية محدودة؛ والمهنية
+    صفة تضاف لأحدها) إضافة إلى المؤسسة الفردية بسجل تجاري.
+    النشاط (سوبر ماركت/حلويات/نقل...) يكتبه صاحب الحساب حسب سجله،
+    ولا يظهر «صالون» نوعاً في القائمة. */
+export const LEGAL_FORMS = [
+  { v: "sole_establishment", ar: "مؤسسة فردية" },
+  { v: "llc", ar: "شركة ذات مسؤولية محدودة" },
+  { v: "jsc", ar: "شركة مساهمة" },
+  { v: "sjsc", ar: "شركة مساهمة مبسطة" },
+  { v: "general_partnership", ar: "شركة تضامن" },
+  { v: "limited_partnership", ar: "شركة توصية بسيطة" },
+  { v: "professional", ar: "شركة مهنية" },
+] as const;
+export const legalFormLabel = (v: unknown): string =>
+  LEGAL_FORMS.find((f) => f.v === v)?.ar ?? "";
+/** tenant_type داخلي فقط لفتح قسم العمليات الموجهة، لا يظهر للمستخدم. */
+export const internalTenantType = (activity: string): "company" | "salon" =>
+  /صالون|حلاقة|حلاق|barber|salon/i.test(activity) ? "salon" : "company";
+export interface TrialInput {
+  companyName: string; email: string; password: string;
+  legalForm: string; activity: string;
+}
 export function validateTrialSignup(i: TrialInput): string[] {
   const e: string[] = [];
   if (i.companyName.trim().length < 2 || i.companyName.trim().length > 120) e.push("company_name");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.email.trim())) e.push("email");
   if (i.password.length < 6) e.push("password_6");
-  if (!["company", "salon"].includes(i.tenantType)) e.push("tenant_type");
+  if (!LEGAL_FORMS.some((f) => f.v === i.legalForm)) e.push("legal_form");
+  if (i.activity.trim().length < 2 || i.activity.trim().length > 120) e.push("activity");
   return e;
 }
 export const trialEndsAt = (createdAt: string): string =>

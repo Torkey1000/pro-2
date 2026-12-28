@@ -13,10 +13,10 @@ import { cn } from "@/lib/utils";
 import { Bi, LanguageToggle, useLanguage } from "@/i18n";
 import GlobalSearch from "@/components/search/GlobalSearch";
 import { fetchCurrentMembership, fetchMemberships, setCurrentCompanyId } from "@/lib/currentCompany";
-import { canSeeSalon, tenantNameOf, tenantTypeOf, type TenantMembership } from "@/lib/tenant";
+import { canSeeSalon, tenantNameOf, type TenantMembership } from "@/lib/tenant";
 import { preloadRoute } from "@/lib/routePreload";
 import { currentExpiryAlert, type ExpiryAlert } from "@/lib/dataProtection";
-import { trialState } from "@/lib/trial";
+import { internalTenantType, legalFormLabel, trialState } from "@/lib/trial";
 import {
   MODULE_BY_HREF, effectiveAgreement, filterNavGroups, isModuleEnabled,
   resolveEntitlements, type CompanyAgreement, type CompanyEntitlement,
@@ -111,8 +111,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           if (name) {
             const rpc = supabase as unknown as { rpc: (f: string, a: object) =>
               Promise<{ error: unknown }> };
-            const res = await rpc.rpc("start_trial_tenant", { p_name: name,
-              p_tenant_type: meta.trial_tenant_type === "salon" ? "salon" : "company" });
+            const legalForm = typeof meta.trial_legal_form === "string" ? meta.trial_legal_form : "";
+            const activity = typeof meta.trial_activity === "string" ? meta.trial_activity : "";
+            let res = legalForm
+              ? await rpc.rpc("start_trial_tenant",
+                  { p_name: name, p_legal_form: legalForm, p_activity: activity,
+                    p_cr_number: typeof meta.trial_cr_number === "string" && meta.trial_cr_number ? meta.trial_cr_number : null,
+                    p_cr_city: typeof meta.trial_cr_city === "string" && meta.trial_cr_city ? meta.trial_cr_city : null,
+                    p_cr_expiry: typeof meta.trial_cr_expiry === "string" && meta.trial_cr_expiry ? meta.trial_cr_expiry : null })
+              : { error: true as unknown };
+            if (res.error) { // قبل هجرة الشكل القانوني أو تسجيل قديم
+              res = await rpc.rpc("start_trial_tenant", { p_name: name,
+                p_tenant_type: meta.trial_tenant_type === "salon" || internalTenantType(activity) === "salon"
+                  ? "salon" : "company" });
+            }
             if (!res.error) {
               [all, cur] = await Promise.all([fetchMemberships(true), fetchCurrentMembership()]);
             }
@@ -229,7 +241,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </span>
         <span className="leading-tight">
           <span className="block text-[15px] font-bold leading-tight">{current ? tenantNameOf(current.company) : tr("عين المتكاملة")}</span>
-          <span className="block text-xs text-muted-foreground">{tr(tenantTypeOf(current?.company) === "salon" ? "حساب صالون مستقل" : "حساب شركة مستقل")}</span>
+          <span className="block text-xs text-muted-foreground">{legalFormLabel((current?.company as Record<string, unknown> | undefined)?.legal_form) ? tr(legalFormLabel((current?.company as Record<string, unknown>).legal_form)) : tr("حساب منشأة مستقل")}</span>
         </span>
       </Link>
       {memberships.length > 1 && current && (
@@ -240,7 +252,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             className="min-h-11 w-full rounded-md border bg-background px-2 text-sm">
             {memberships.map((m) => (
               <option key={m.companyId} value={m.companyId}>
-                {tenantNameOf(m.company)} — {tr(tenantTypeOf(m.company) === "salon" ? "صالون" : "شركة")}
+                {tenantNameOf(m.company)}{legalFormLabel((m.company as Record<string, unknown> | undefined)?.legal_form) ? ` — ${tr(legalFormLabel((m.company as Record<string, unknown>).legal_form))}` : ""}
               </option>
             ))}
           </select>
