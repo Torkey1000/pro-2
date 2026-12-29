@@ -117,6 +117,9 @@ try {
     INSERT INTO public.investor_links (user_id)
       VALUES ('30000000-0000-4000-8000-000000000006');
 
+    INSERT INTO public.employees (id, company_id) VALUES
+      ('44000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001'),
+      ('44000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002');
     INSERT INTO public.departments (id, company_id, name) VALUES
       ('11000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'Dept A'),
       ('11000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 'Dept B'),
@@ -148,6 +151,8 @@ try {
   const titleA = "22000000-0000-4000-8000-000000000001";
   const titleB = "22000000-0000-4000-8000-000000000002";
   const crossTitle = "22000000-0000-4000-8000-000000000003";
+  const employeeA = "44000000-0000-4000-8000-000000000001";
+  const employeeB = "44000000-0000-4000-8000-000000000002";
 
   async function asUser(userId, operation) {
     await db.exec("BEGIN");
@@ -229,7 +234,7 @@ try {
       "INSERT INTO public.job_titles (company_id, department_id, title) VALUES ($1, $2, 'cross link')",
       [companyA, deptB],
     )),
-    /row-level security policy/i,
+    /مرجع عابر للشركات: department_id|row-level security policy/i,
     "HR A cannot attach a title to B department",
   );
   await assert.rejects(
@@ -237,7 +242,7 @@ try {
       "UPDATE public.departments SET company_id = $1 WHERE id = $2",
       [companyB, deptA],
     )),
-    /row-level security policy/i,
+    /لا يمكن نقل الصف بين الشركات|row-level security policy/i,
     "HR A cannot move an A row into B",
   );
 
@@ -258,6 +263,78 @@ try {
   ));
   assert.equal(explicitMultiCompany.rows[0].company_id, companyA, "multi-company HR may write to explicitly selected company");
   assert.equal(await visibleCount(user.adminA, "departments"), 1, "admin retains own-company read");
+
+  // مخول في الشركتين: النقل بتغيير company_id مرفوض رغم التخويل المزدوج.
+  await assert.rejects(
+    asUser(user.hrBoth, () => db.query(
+      "UPDATE public.departments SET company_id = $1 WHERE id = $2",
+      [companyB, deptA],
+    )),
+    /لا يمكن نقل الصف بين الشركات/i,
+    "dual-company HR cannot move a department A->B",
+  );
+  await assert.rejects(
+    asUser(user.hrBoth, () => db.query(
+      "UPDATE public.job_titles SET company_id = $1, department_id = $2 WHERE id = $3",
+      [companyB, deptB, titleA],
+    )),
+    /لا يمكن نقل الصف بين الشركات/i,
+    "dual-company HR cannot move a job title A->B",
+  );
+
+  // مراجع عابرة للشركات: إنشاء وتحديث، للقسم الأب والمدير وقسم المسمى.
+  await assert.rejects(
+    asUser(user.hrBoth, () => db.query(
+      "INSERT INTO public.departments (company_id, name, parent_department_id) VALUES ($1, 'cross parent', $2)",
+      [companyA, deptB],
+    )),
+    /مرجع عابر للشركات: parent_department_id/i,
+    "insert with B parent department is rejected",
+  );
+  await assert.rejects(
+    asUser(user.hrBoth, () => db.query(
+      "UPDATE public.departments SET parent_department_id = $1 WHERE id = $2",
+      [deptB, deptA],
+    )),
+    /مرجع عابر للشركات: parent_department_id/i,
+    "update to B parent department is rejected",
+  );
+  await assert.rejects(
+    asUser(user.hrBoth, () => db.query(
+      "INSERT INTO public.departments (company_id, name, manager_id) VALUES ($1, 'cross manager', $2)",
+      [companyA, employeeB],
+    )),
+    /مرجع عابر للشركات: manager_id/i,
+    "insert with B manager is rejected",
+  );
+  await assert.rejects(
+    asUser(user.hrBoth, () => db.query(
+      "UPDATE public.departments SET manager_id = $1 WHERE id = $2",
+      [employeeB, deptA],
+    )),
+    /مرجع عابر للشركات: manager_id/i,
+    "update to B manager is rejected",
+  );
+  await assert.rejects(
+    asUser(user.hrBoth, () => db.query(
+      "UPDATE public.job_titles SET department_id = $1 WHERE id = $2",
+      [deptB, titleA],
+    )),
+    /مرجع عابر للشركات: department_id|row-level security policy/i,
+    "update title to B department is rejected",
+  );
+
+  // مراجع نفس الشركة ما زالت تعمل إنشاءً وتحديثاً.
+  const validRefs = await asUser(user.hrBoth, () => db.query(
+    "INSERT INTO public.departments (company_id, name, parent_department_id, manager_id) VALUES ($1, 'valid refs', $2, $3) RETURNING company_id",
+    [companyA, deptA, employeeA],
+  ));
+  assert.equal(validRefs.rows[0].company_id, companyA, "same-company parent and manager insert succeeds");
+  const validRefUpdate = await asUser(user.hrBoth, () => db.query(
+    "UPDATE public.departments SET manager_id = $1 WHERE id = $2 RETURNING manager_id",
+    [employeeA, deptA],
+  ));
+  assert.equal(validRefUpdate.rows[0].manager_id, employeeA, "same-company manager update succeeds");
 
   await assert.rejects(
     (async () => {

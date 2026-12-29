@@ -104,4 +104,91 @@ CREATE TRIGGER job_titles_company_id_autofill
   BEFORE INSERT ON public.job_titles
   FOR EACH ROW EXECUTE FUNCTION public.tenant_fill_company_id();
 
+-- RLS وحده لا يمنع مستخدماً مخولاً في شركتين من نقل صف بتغيير
+-- company_id، ولا يفحص مراجع القسم الأب/المدير. هذا الحارس يغلق
+-- الحالتين على مستوى القاعدة لأي عميل API (authenticated/anon).
+-- تبقى أدوار الصيانة (postgres/service_role) قادرة على إصلاح صفوف
+-- قديمة بلا شركة عبر SQL إداري موثق، خارج واجهة التطبيق.
+CREATE OR REPLACE FUNCTION public.guard_department_job_title_company_refs()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_new jsonb := to_jsonb(NEW);
+  v_company_id uuid := (v_new ->> 'company_id')::uuid;
+  v_parent_id uuid := (v_new ->> 'parent_department_id')::uuid;
+  v_manager_id uuid := (v_new ->> 'manager_id')::uuid;
+  v_department_id uuid := (v_new ->> 'department_id')::uuid;
+BEGIN
+  -- SECURITY DEFINER يجعل current_user هو مالك الدالة، لذا يُفحص دور
+  -- الجلسة الفعلي: PostgREST يضبطه authenticated/service_role، وSQL
+  -- الإداري المباشر يبقيه none.
+  IF current_setting('role', true) IN ('service_role', 'none') THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE'
+     AND v_company_id IS DISTINCT FROM (to_jsonb(OLD) ->> 'company_id')::uuid THEN
+    RAISE EXCEPTION 'لا يمكن نقل الصف بين الشركات بتغيير company_id'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF TG_TABLE_NAME = 'departments' THEN
+    IF v_parent_id IS NOT NULL THEN
+      IF v_parent_id = (v_new ->> 'id')::uuid THEN
+        RAISE EXCEPTION 'مرجع عابر للشركات أو ذاتي: parent_department_id'
+          USING ERRCODE = '23514';
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 FROM public.departments parent
+        WHERE parent.id = v_parent_id
+          AND parent.company_id = v_company_id
+      ) THEN
+        RAISE EXCEPTION 'مرجع عابر للشركات: parent_department_id من شركة أخرى'
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+
+    IF v_manager_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.employees manager
+      WHERE manager.id = v_manager_id
+        AND manager.company_id = v_company_id
+    ) THEN
+      RAISE EXCEPTION 'مرجع عابر للشركات: manager_id من شركة أخرى'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF TG_TABLE_NAME = 'job_titles'
+     AND v_department_id IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM public.departments department
+       WHERE department.id = v_department_id
+         AND department.company_id = v_company_id
+     ) THEN
+    RAISE EXCEPTION 'مرجع عابر للشركات: department_id من شركة أخرى'
+      USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.guard_department_job_title_company_refs()
+  FROM PUBLIC, anon, authenticated;
+
+-- اسم zz يضمن تشغيل حارس المراجع بعد محفز تعبئة company_id التلقائية
+-- (ترتيب أبجدي لمحفزات BEFORE INSERT على الجدول نفسه).
+DROP TRIGGER IF EXISTS departments_zz_company_refs_guard ON public.departments;
+CREATE TRIGGER departments_zz_company_refs_guard
+  BEFORE INSERT OR UPDATE ON public.departments
+  FOR EACH ROW EXECUTE FUNCTION public.guard_department_job_title_company_refs();
+
+DROP TRIGGER IF EXISTS job_titles_zz_company_refs_guard ON public.job_titles;
+CREATE TRIGGER job_titles_zz_company_refs_guard
+  BEFORE INSERT OR UPDATE ON public.job_titles
+  FOR EACH ROW EXECUTE FUNCTION public.guard_department_job_title_company_refs();
+
 COMMIT;
