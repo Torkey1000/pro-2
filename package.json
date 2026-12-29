@@ -57,7 +57,8 @@
     "test:roles": "node --experimental-strip-types scripts/test-roles-isolation.mjs",
     "test:atomic": "node --experimental-strip-types scripts/test-atomic-accounting.mjs",
     "test:phase4": "node --experimental-strip-types scripts/test-sales-payroll-phase4.mjs",
-    "test:phase5": "node scripts/test-phase5.mjs"
+    "test:phase5": "node scripts/test-phase5.mjs",
+    "test:employee-partner-fix": "node --experimental-strip-types scripts/test-employee-partner-fix.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

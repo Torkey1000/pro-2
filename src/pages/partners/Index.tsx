@@ -3,7 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Users2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PartnersList } from "@/components/partners/PartnersList";
 import PartnerForm from "@/components/partners/PartnerForm";
@@ -16,7 +17,14 @@ import { fetchCurrentCompany } from "@/lib/currentCompany";
 
 export default function PartnersPage() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState("list");
+  const { id: editId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState(
+    editId ? "edit" : location.pathname.endsWith("/add") ? "new" : "list");
+  useEffect(() => {
+    setActiveTab(editId ? "edit" : location.pathname.endsWith("/add") ? "new" : "list");
+  }, [editId, location.pathname]);
 
   return (
     <>
@@ -48,7 +56,11 @@ export default function PartnersPage() {
           </TabsContent>
 
           <TabsContent value="new">
-            <PartnerForm onSuccess={() => setActiveTab("list")} />
+            <PartnerForm onSuccess={() => navigate("/partners")} />
+          </TabsContent>
+
+          <TabsContent value="edit">
+            {editId ? <PartnerForm partnerId={editId} onSuccess={() => navigate("/partners")} /> : null}
           </TabsContent>
         </Tabs>
       </div>

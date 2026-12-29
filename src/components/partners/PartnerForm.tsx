@@ -9,14 +9,15 @@ import BasicInfoFields from './BasicInfoFields';
 import OwnershipFields from './OwnershipFields';
 import ContactInfoFields from './ContactInfoFields';
 
-const PartnerForm: React.FC<PartnerFormProps> = ({ onSuccess }) => {
+const PartnerForm: React.FC<PartnerFormProps> = ({ onSuccess, partnerId }) => {
   const {
     partnerData,
     isLoading,
     handleChange,
     handlePartnerTypeChange,
-    handleSubmit
-  } = usePartnerForm(onSuccess);
+    handleSubmit,
+    isEditing, isLoadingPartner,
+  } = usePartnerForm(onSuccess, partnerId);
 
   return (
     <Card>
@@ -38,8 +39,8 @@ const PartnerForm: React.FC<PartnerFormProps> = ({ onSuccess }) => {
             handleChange={handleChange}
           />
           
-          <Button type="submit" className="w-full" disabled={isLoading}>
-            {isLoading ? tr("جاري الإضافة...") : tr("إضافة شريك")}
+          <Button type="submit" className="w-full" disabled={isLoading || isLoadingPartner}>
+            {isLoadingPartner ? tr("جاري تحميل بيانات الشريك...") : isLoading ? tr("جاري الحفظ...") : isEditing ? tr("حفظ تعديل الشريك") : tr("إضافة شريك")}
           </Button>
         </form>
       </CardContent>

@@ -28,9 +28,11 @@ const EmployeeImport: React.FC = () => {
         toast({ title: tr("حد الاشتراك"), description: tr(limitError), variant: "destructive" });
         return;
       }
+      if (file.size > 5*1024*1024) throw new Error(tr("حجم الملف يتجاوز 5MB"));
       const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const sheetRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+      if (sheetRows.length > 5000) throw new Error(tr("الملف يتجاوز حد 5000 صف"));
       if (!sheetRows.length) throw new Error(tr("الملف لا يحتوي على بيانات"));
       const companyId = await fetchCurrentCompanyId();
       if (!companyId) throw new Error(tr("تعذر تحديد الشركة الحالية للاستيراد"));

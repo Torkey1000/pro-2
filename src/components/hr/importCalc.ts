@@ -18,6 +18,7 @@ const HEADER_MAP: Record<string, string> = {
   phone: "phone", "الجوال": "phone", "رقم الجوال": "phone",
   email: "email", "البريد الإلكتروني": "email", "البريد": "email",
   joining_date: "joining_date", "تاريخ المباشرة": "joining_date", "تاريخ التعيين": "joining_date",
+  birth_date: "birth_date", "تاريخ الميلاد": "birth_date",
   gosi_new_system: "gosi_new_system", "نظام التأمينات الجديد": "gosi_new_system",
   "مشترك جديد": "gosi_new_system",
   iban: "iban", "الآيبان": "iban",
@@ -30,10 +31,30 @@ const num = (v: unknown) => {
 };
 const txt = (v: unknown) => String(v ?? "").trim();
 
+/** تاريخ Excel: كائن Date، أو رقم تسلسلي، أو نص ISO أو DD/MM/YYYY
+ *  بأرقام عربية/لاتينية. غير الصالح null صريح لا تاريخ مخترع. */
 function dateText(v: unknown): string | null {
   if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString().slice(0, 10);
-  const s = txt(v);
-  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+  if (typeof v === "number" && Number.isFinite(v) && v >= 1 && v < 80000) {
+    const day = Math.floor(v);
+    // Excel serial 60 is its fictitious 1900-02-29; reject it rather than
+    // silently mapping it to a different real date.
+    if (day === 60) return null;
+    const epoch = day < 60 ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30);
+    const d = new Date(epoch + day * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+  const s = txt(v).replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660));
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s);
+  if (m) return validISO(+m[1], +m[2], +m[3]);
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(s);
+  if (m) return validISO(+m[3], +m[2], +m[1]);
+  return null;
+}
+function validISO(y: number, mo: number, d: number): string | null {
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return dt.toISOString().slice(0, 10);
 }
 const truthy = (v: unknown) =>
   v === true || ["yes", "true", "1", "نعم", "جديد"].includes(txt(v).toLowerCase());
@@ -47,11 +68,13 @@ export interface EmployeeImportResult {
 export function mapEmployeeImport(
   sheetRows: Record<string, unknown>[],
   existingIdentityNumbers: string[],
+  today = new Date().toISOString().slice(0, 10),
 ): EmployeeImportResult {
   const rows: ImportRow[] = [];
   const errors: string[] = [];
   const seen = new Set(existingIdentityNumbers.map((x) => txt(x)).filter(Boolean));
   let skippedDuplicates = 0;
+  if (sheetRows.length > 5000) return { rows, errors: ["الملف يتجاوز حد 5000 صف"], skippedDuplicates };
   sheetRows.forEach((raw, i) => {
     const r: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(raw)) {
@@ -72,26 +95,34 @@ export function mapEmployeeImport(
       errors.push(`صف ${line} (${name}): بريد غير صحيح`);
       return;
     }
-    if (identity) seen.add(identity);
+    const joining = dateText(r.joining_date);
+    const birth = dateText(r.birth_date);
+    if (!identity) { errors.push(`صف ${line} (${name}): رقم الهوية/الإقامة مطلوب`); return; }
+    if (!joining) { errors.push(`صف ${line} (${name}): تاريخ مباشرة صحيح مطلوب`); return; }
+    if (!birth) { errors.push(`صف ${line} (${name}): تاريخ ميلاد صحيح مطلوب`); return; }
+    if (birth > today) { errors.push(`صف ${line} (${name}): تاريخ الميلاد لا يمكن أن يكون في المستقبل`); return; }
     const basic = num(r.base_salary);
     const housing = num(r.housing_allowance);
     const transport = num(r.transportation_allowance);
     const other = num(r.other_allowances_amount);
+    // Reserve the identity only after every row validation has succeeded.
+    seen.add(identity);
     rows.push({
       name,
-      identity_number: identity || null,
+      identity_number: identity,
       nationality: txt(r.nationality) || "سعودي",
-      position: txt(r.position) || null,
-      department: txt(r.department) || null,
+      position: txt(r.position),
+      department: txt(r.department),
       base_salary: basic,
       housing_allowance: housing,
       transportation_allowance: transport,
       other_allowances: other > 0 ? [{ name: "بدلات أخرى", amount: other }] : [],
       other_allowances_amount: other,
       salary: Math.round((basic + housing + transport + other) * 100) / 100,
-      phone: txt(r.phone) || null,
-      email: email || null,
-      joining_date: dateText(r.joining_date),
+      phone: txt(r.phone),
+      email,
+      joining_date: joining,
+      birth_date: birth,
       gosi_new_system: truthy(r.gosi_new_system),
       iban: txt(r.iban).replace(/\s/g, "") || null,
       bank_name: txt(r.bank_name) || null,

@@ -58,11 +58,12 @@ assert.deepEqual(absenceDeductionOnce([], 450), { deduction: 450, suppressed: fa
 // استيراد Excel: ترويسات عربية، بدلات ونظام تأمينات، تكرار وأخطاء صريحة.
 const imported = mapEmployeeImport([
   { "الاسم": "موظف أول", "رقم الهوية": "1234567890", "الراتب الأساسي": 5000,
+    "تاريخ الميلاد": "01/01/1990", "تاريخ المباشرة": "2026-01-01",
     "بدل السكن": 1000, "بدلات أخرى": 250, "مشترك جديد": "نعم" },
   { "الاسم": "مكرر", "رقم الهوية": "1234567890" },
   { "الاسم": "هوية خاطئة", "رقم الهوية": "123" },
   { "رقم الهوية": "2222222222" },
-  { name: "Second", identity_number: "3333333333", base_salary: "4000" },
+  { name: "Second", identity_number: "3333333333", base_salary: "4000", birth_date: "1995-05-05", joining_date: "05/01/2026" },
 ], ["9999999999"]);
 assert.equal(imported.rows.length, 2);
 assert.equal(imported.skippedDuplicates, 1);

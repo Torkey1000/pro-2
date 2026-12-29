@@ -3,7 +3,8 @@ import { Partner } from "@/types/database";
 
 export interface PartnerFormProps {
   onSuccess?: () => void;
-  partner?: Partner; // For future edit functionality
+  partner?: Partner;
+  partnerId?: string;
 }
 
 export interface PartnerData {
