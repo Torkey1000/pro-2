@@ -20,6 +20,7 @@ const db = supabase as unknown as Loose;
 export const usePartnerForm = (onSuccess?: () => void, partnerId?: string) => {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingPartner, setIsLoadingPartner] = useState(!!partnerId);
+  const [partnerLoadError, setPartnerLoadError] = useState<string | null>(null);
   const [partnerData, setPartnerData] = useState<PartnerData>(initialPartnerData);
   const { toast } = useToast();
   const isEditing = !!partnerId;
@@ -29,33 +30,47 @@ export const usePartnerForm = (onSuccess?: () => void, partnerId?: string) => {
     let cancelled = false;
     (async () => {
       setIsLoadingPartner(true);
-      const companyId = await fetchCurrentCompanyId();
-      if (!companyId) {
-        if (!cancelled) { setIsLoadingPartner(false); toast({ variant: "destructive", title: tr("تعذر تحديد الشركة الحالية") }); }
-        return;
+      setPartnerLoadError(null);
+      try {
+        const companyId = await fetchCurrentCompanyId();
+        if (!companyId) {
+          if (!cancelled) {
+            setIsLoadingPartner(false);
+            setPartnerLoadError(tr("تعذر تحديد الشركة الحالية"));
+            toast({ variant: "destructive", title: tr("تعذر تحديد الشركة الحالية") });
+          }
+          return;
+        }
+        const { data, error } = await db.from('company_partners').select('*')
+          .eq('id', partnerId).eq('company_id', companyId).maybeSingle();
+        if (cancelled) return;
+        setIsLoadingPartner(false);
+        if (error || !data) {
+          setPartnerLoadError(tr("لم يُعثر على الشريك في هذه الشركة"));
+          toast({ variant: "destructive", title: tr("لم يُعثر على الشريك في هذه الشركة"),
+            description: tr("تحقق من رابط التعديل أو ارجع إلى قائمة الشركاء") });
+          return;
+        }
+        const contact = (data.contact_info && typeof data.contact_info === 'object' && !Array.isArray(data.contact_info))
+          ? data.contact_info as Record<string, unknown> : {};
+        const text = (v: unknown) => v == null ? '' : String(v);
+        setPartnerData({
+          name: text(data.name),
+          nationality: text(contact.nationality),
+          identity_number: text(contact.identity_number),
+          partner_type: text(data.partner_type) || 'individual',
+          ownership_percentage: Number(data.ownership_percentage) || 0,
+          share_value: Number(data.share_value) || 0,
+          position: text(contact.position),
+          contact_info: { email: text(contact.email), phone: text(contact.phone) },
+        });
+      } catch {
+        if (!cancelled) {
+          setIsLoadingPartner(false);
+          setPartnerLoadError(tr("تعذر تحميل بيانات الشريك"));
+          toast({ variant: "destructive", title: tr("تعذر تحميل بيانات الشريك") });
+        }
       }
-      const { data, error } = await db.from('company_partners').select('*')
-        .eq('id', partnerId).eq('company_id', companyId).maybeSingle();
-      if (cancelled) return;
-      setIsLoadingPartner(false);
-      if (error || !data) {
-        toast({ variant: "destructive", title: tr("لم يُعثر على الشريك في هذه الشركة"),
-          description: error?.message });
-        return;
-      }
-      const contact = (data.contact_info && typeof data.contact_info === 'object' && !Array.isArray(data.contact_info))
-        ? data.contact_info as Record<string, unknown> : {};
-      const text = (v: unknown) => v == null ? '' : String(v);
-      setPartnerData({
-        name: text(data.name),
-        nationality: text(contact.nationality),
-        identity_number: text(contact.identity_number),
-        partner_type: text(data.partner_type) || 'individual',
-        ownership_percentage: Number(data.ownership_percentage) || 0,
-        share_value: Number(data.share_value) || 0,
-        position: text(contact.position),
-        contact_info: { email: text(contact.email), phone: text(contact.phone) },
-      });
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -125,6 +140,6 @@ export const usePartnerForm = (onSuccess?: () => void, partnerId?: string) => {
     } finally { setIsLoading(false); }
   };
 
-  return { partnerData, isLoading, isLoadingPartner, isEditing,
+  return { partnerData, isLoading, isLoadingPartner, partnerLoadError, isEditing,
     handleChange, handlePartnerTypeChange, handleSubmit };
 };

@@ -7,9 +7,9 @@ const migration = read("supabase/migrations/20261229100000_audit_remediation_pha
 
 // صف مرفوض بسبب البريد لا يحجز الهوية عن أول صف صحيح يأتي بعده.
 const imported = mapEmployeeImport([
-  { name: "صف مرفوض", identity_number: "1234567890", email: "bad-email" },
-  { name: "صف صحيح", identity_number: "1234567890", email: "valid@example.com" },
-  { name: "تكرار حقيقي", identity_number: "1234567890", email: "other@example.com" },
+  { name: "صف مرفوض", identity_number: "1234567890", email: "bad-email", birth_date: "1990-01-01", joining_date: "2026-01-01" },
+  { name: "صف صحيح", identity_number: "1234567890", email: "valid@example.com", birth_date: "1990-01-01", joining_date: "2026-01-01" },
+  { name: "تكرار حقيقي", identity_number: "1234567890", email: "other@example.com", birth_date: "1990-01-01", joining_date: "2026-01-01" },
 ], []);
 assert.equal(imported.rows.length, 1);
 assert.equal(imported.rows[0].name, "صف صحيح");

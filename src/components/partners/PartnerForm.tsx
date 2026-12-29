@@ -1,6 +1,7 @@
 import { t as tr, currentLocale } from '../../i18n';
 
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PartnerFormProps } from './types';
@@ -10,14 +11,28 @@ import OwnershipFields from './OwnershipFields';
 import ContactInfoFields from './ContactInfoFields';
 
 const PartnerForm: React.FC<PartnerFormProps> = ({ onSuccess, partnerId }) => {
+  const navigate = useNavigate();
   const {
     partnerData,
     isLoading,
     handleChange,
     handlePartnerTypeChange,
     handleSubmit,
-    isEditing, isLoadingPartner,
+    isEditing, isLoadingPartner, partnerLoadError,
   } = usePartnerForm(onSuccess, partnerId);
+
+  if (isEditing && partnerLoadError) {
+    return (
+      <Card>
+        <CardContent className="pt-6 space-y-4">
+          <p role="alert">{partnerLoadError}</p>
+          <Button type="button" onClick={() => navigate('/partners')}>
+            {tr("العودة إلى قائمة الشركاء")}
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>
