@@ -68,6 +68,7 @@ export type Database = {
       }
       capital_history: {
         Row: {
+          company_id: string | null
           amount: number
           approval_date: string | null
           created_at: string
@@ -79,6 +80,7 @@ export type Database = {
           transaction_type: string
         }
         Insert: {
+          company_id?: string | null
           amount: number
           approval_date?: string | null
           created_at?: string
@@ -90,6 +92,7 @@ export type Database = {
           transaction_type: string
         }
         Update: {
+          company_id?: string | null
           amount?: number
           approval_date?: string | null
           created_at?: string
@@ -583,6 +586,7 @@ export type Database = {
       }
       journal_entries: {
         Row: {
+          company_id: string | null
           amount: number | null
           attachment_url: string | null
           created_at: string
@@ -602,6 +606,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          company_id?: string | null
           amount?: number | null
           attachment_url?: string | null
           created_at?: string
@@ -621,6 +626,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          company_id?: string | null
           amount?: number | null
           attachment_url?: string | null
           created_at?: string
@@ -1066,6 +1072,7 @@ export type Database = {
       }
       zakat_calculations: {
         Row: {
+          company_id: string | null
           annual_profits: number
           capital_amount: number
           created_at: string
@@ -1080,6 +1087,7 @@ export type Database = {
           zakat_amount: number
         }
         Insert: {
+          company_id?: string | null
           annual_profits: number
           capital_amount: number
           created_at?: string
@@ -1094,6 +1102,7 @@ export type Database = {
           zakat_amount: number
         }
         Update: {
+          company_id?: string | null
           annual_profits?: number
           capital_amount?: number
           created_at?: string

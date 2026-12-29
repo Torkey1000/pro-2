@@ -71,16 +71,21 @@ export function PartnersList() {
       type PartnerDeleteClient = {
         from: (table: string) => {
           delete: () => {
-            eq: (column: string, value: string) => Promise<{
-              error: { message: string } | null;
-            }>;
+            eq: (column: string, value: string) => {
+              eq: (column: string, value: string) => Promise<{
+                error: { message: string } | null;
+              }>;
+            };
           };
         };
       };
+      const companyId = await fetchCurrentCompanyId();
+      if (!companyId) throw new Error(tr("تعذر تحديد الشركة الحالية"));
       const { error } = await (supabase as unknown as PartnerDeleteClient)
         .from('company_partners')
         .delete()
-        .eq('id', partnerToDelete);
+        .eq('id', partnerToDelete)
+        .eq('company_id', companyId);
       
       if (error) throw error;
       

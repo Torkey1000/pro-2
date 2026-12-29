@@ -68,6 +68,7 @@ export function mapEmployeeImport(
   const errors: string[] = [];
   const seen = new Set(existingIdentityNumbers.map((x) => txt(x)).filter(Boolean));
   let skippedDuplicates = 0;
+  if (sheetRows.length > 5000) return { rows, errors: ["الملف يتجاوز حد 5000 صف"], skippedDuplicates };
   sheetRows.forEach((raw, i) => {
     const r: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(raw)) {
