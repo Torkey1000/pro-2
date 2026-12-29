@@ -3,7 +3,7 @@ import { renderSVG } from "uqr";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
-import { db, fmt, isMissingTable, num, str, type Row } from "@/lib/ops";
+import { callAtomic, db, fmt, isMissingTable, num, str, type Row } from "@/lib/ops";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,9 +12,9 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  attendanceImpact, buildQrPayload, DEFAULT_SCHEDULE, evaluateDay,
+  applyApprovedLeaveDays, attendanceImpact, buildQrPayload, DEFAULT_SCHEDULE, evaluateDay,
   monthlySummary, newQrToken, parseQrPayload, scheduledMinutes,
-  type WorkSchedule,
+  type ApprovedLeaveDay, type WorkSchedule,
 } from "./calc";
 
 const DAY_LABEL = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -301,12 +301,33 @@ export default function Attendance() {
     const monthEnd = `${periodYear}-${String(periodMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
     const through = monthEnd > today ? today : monthEnd;
     setSaving(true);
+    if (!company?.id) {
+      setSaving(false);
+      toast({ title: tr("تعذر تحميل الحضور"), variant: "destructive" });
+      return;
+    }
+    const leaveResult = await callAtomic<ApprovedLeaveDay[]>("attendance_approved_leave_days", {
+      p_company_id: str(company.id), p_year: periodYear, p_month: periodMonth,
+    });
+    if (leaveResult.missingRpc) {
+      setSaving(false);
+      toast({ title: tr("ميزة ربط الإجازات بالحضور غير مفعّلة بعد"),
+        description: tr("طبّق هجرة ربط الإجازات بالحضور قبل توليد الملخص. لم يُحفظ أي ملخص؛ تسجيل الحضور اليومي ما زال متاحاً."),
+        variant: "destructive" });
+      return;
+    }
+    if (leaveResult.error) {
+      setSaving(false);
+      toast({ title: tr("تعذر تحميل الحضور"), description: leaveResult.error, variant: "destructive" });
+      return;
+    }
+    const approvedLeaveDays = leaveResult.data ?? [];
     let saved = 0; let lockedSkipped = 0;
     const { data: auth } = await db.auth.getUser();
     for (const emp of employees) {
       const employeeId = str(emp.id);
       const schedule = scheduleFor(employeeId);
-      const empRecords = records
+      const recordedDays = records
         .filter((r) => str(r.employee_id) === employeeId
           && str(r.work_date).startsWith(`${periodYear}-${String(periodMonth).padStart(2, "0")}`))
         .map((r) => ({
@@ -314,6 +335,7 @@ export default function Attendance() {
           worked_minutes: num(r.worked_minutes), late_minutes: num(r.late_minutes),
           overtime_minutes: num(r.overtime_minutes),
         }));
+      const empRecords = applyApprovedLeaveDays(recordedDays, approvedLeaveDays, employeeId, schedule);
       const summary = monthlySummary(empRecords, schedule, periodYear, periodMonth, through);
       const existing = summaries.find((s) => str(s.employee_id) === employeeId
         && num(s.period_year) === periodYear && num(s.period_month) === periodMonth);

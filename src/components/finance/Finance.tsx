@@ -260,7 +260,11 @@ export default function Finance() {
       ...(l.product_id ? { product_id: l.product_id } : {}),
       ...(l.warehouse_id ? { warehouse_id: l.warehouse_id } : {}),
     })));
-    if (le.error) toast({ title: tr("فشل حفظ بنود الفاتورة"), description: le.error.message, variant: "destructive" });
+    if (le.error) {
+      setSaving(false);
+      toast({ title: tr("فشل حفظ بنود الفاتورة"), description: le.error.message, variant: "destructive" });
+      return;
+    }
     if (issue) await issueInvoice({ id: invoiceId, kind, number, partner_name: name, issue_date: issueDate, ...totals, project_id: projectId || null,
       receivable_payable_account_id: accRP, revenue_expense_account_id: accRE, vat_account_id: accVat, partner_vat_number: partnerVat, document_type: documentType },
       effectiveDraftLines.filter((l) => l.description.trim()).map((l) => ({ ...l })));
@@ -608,7 +612,7 @@ export default function Finance() {
       document_type: (str(inv.document_type) || "simplified") as DocumentType,
       original_number: str(inv.original_number) || undefined, note_reason: str(inv.note_reason) || undefined,
       supply_date: str(inv.supply_date) || undefined, issue_time: str(inv.issue_time) || undefined,
-      uuid: str(inv.document_uuid) || undefined,
+      uuid: str(inv.document_uuid) || undefined, id: str(inv.id) || undefined,
       seller: { name: str(company?.name), vat_number: str(company?.vat_number) || str(company?.tax_number), cr_number: str(company?.cr_number) },
       buyer: { name: str(inv.partner_name), vat_number: str(inv.partner_vat_number), cr_number: str(inv.partner_cr_number), address: str(inv.partner_address) },
       lines, totals: { subtotal: num(inv.subtotal), discount: num(inv.discount), taxable: num(inv.taxable), vat: num(inv.vat), total: num(inv.total) },

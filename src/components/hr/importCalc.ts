@@ -67,12 +67,12 @@ export function mapEmployeeImport(
       return;
     }
     if (identity && seen.has(identity)) { skippedDuplicates += 1; return; }
-    if (identity) seen.add(identity);
     const email = txt(r.email);
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       errors.push(`صف ${line} (${name}): بريد غير صحيح`);
       return;
     }
+    if (identity) seen.add(identity);
     const basic = num(r.base_salary);
     const housing = num(r.housing_allowance);
     const transport = num(r.transportation_allowance);

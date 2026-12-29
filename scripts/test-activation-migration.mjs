@@ -151,8 +151,10 @@ assert.ok(inv.includes("syncProductName(nameAr.trim())"), "الصنف يكتب n
 assert.ok(inv.includes("riyadhToday()") && pur.includes("riyadhToday()"), "يوم الرياض في الواجهتين");
 assert.ok(!inv.includes("toISOString().slice(0, 10)") && !pur.includes("toISOString().slice(0, 10)"),
   "لا تاريخ UTC افتراضي");
-assert.ok(inv.includes("pickInventoryAccount") && inv.includes("pickCogsAccount")
-  && pur.includes("pickInventoryAccount"), "افتراضيات حسابات بالاسم لا 1140/رواتب");
+assert.ok(inv.includes('defaultAccount(accounts, "inventory")')
+  && inv.includes('defaultAccount(accounts, "cogs")')
+  && pur.includes('defaultAccount(accounts, "inventory")'),
+"افتراضيات الحسابات تعتمد الدور لا أرقاماً ثابتة أو API محذوف");
 assert.ok(!inv.includes('"5110"') && !pur.includes('"1140", "1150"'), "لا افتراضي رواتب/1140");
 for (const [name, src] of [["Inventory", inv], ["Purchasing", pur], ["PurchaseRequests", req]]) {
   assert.ok(src.includes('from "@/lib/audit"') && src.includes("logAudit("), `تدقيق ${name}`);

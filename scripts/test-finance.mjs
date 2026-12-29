@@ -74,6 +74,7 @@ assert.equal(s.cashFlow.netChange, 10000);
 // ZATCA QR TLV + UBL
 const inv = {
   number: "INV-2026-0001", issue_date: "2026-12-26", issue_time: "10:00:00",
+  uuid: "7d616dc6-83f1-4cf2-91ca-5b9b2fd1ea01",
   seller: { name: "شركة عين المتكاملة المحدودة", vat_number: "300000000000003" },
   buyer: { name: "عميل", vat_number: "310000000000003" },
   lines: [{ description: "شبكات", quantity: 1, unit_price: 10000, vat_rate: 15 }],
@@ -86,6 +87,18 @@ const xml = zatcaUblXml(inv);
 assert.ok(xml.includes("<cbc:ID>INV-2026-0001</cbc:ID>"));
 assert.ok(xml.includes("11500.00"));
 assert.ok(xml.includes("غير مربوط بمنصة فاتورة"));
+assert.equal(zatcaUblXml(inv).match(/<cbc:UUID>([^<]+)<\/cbc:UUID>/)?.[1], inv.uuid);
+const discountedXml = zatcaUblXml({
+  ...inv, id: undefined, uuid: "7d616dc6-83f1-4cf2-91ca-5b9b2fd1ea01",
+  lines: [{ description: "بند مخفض", quantity: 1, unit_price: 100, discount_percent: 10, vat_rate: 15 }],
+  totals: invoiceTotals([{ description: "بند مخفض", quantity: 1, unit_price: 100, discount_percent: 10, vat_rate: 15 }]),
+});
+assert.ok(discountedXml.includes("<cbc:ChargeIndicator>false</cbc:ChargeIndicator>"));
+assert.ok(discountedXml.includes("<cbc:AllowanceChargeReasonCode>95</cbc:AllowanceChargeReasonCode>"));
+assert.ok(discountedXml.includes('<cbc:Amount currencyID="SAR">10.00</cbc:Amount>'));
+assert.ok(discountedXml.includes('<cbc:BaseAmount currencyID="SAR">100.00</cbc:BaseAmount>'));
+assert.ok(discountedXml.includes('<cbc:LineExtensionAmount currencyID="SAR">90.00</cbc:LineExtensionAmount>'));
+assert.throws(() => zatcaUblXml({ ...inv, uuid: undefined }), /UUID محفوظ وصحيح/);
 
 const z = zakatFromLedger(accounts, entries, lines);
 assert.equal(z.netProfit, 10000); assert.equal(z.base, 10000); assert.equal(z.zakat, 250);

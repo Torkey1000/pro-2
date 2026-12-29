@@ -1529,6 +1529,8 @@
  "تسجيل يدوي": "Manual entry",
  "تعديل جدول دوام": "Edit work schedule",
  "تعذر تحميل الحضور": "Could not load attendance",
+ "ميزة ربط الإجازات بالحضور غير مفعّلة بعد": "Approved leave integration is not enabled yet",
+ "طبّق هجرة ربط الإجازات بالحضور قبل توليد الملخص. لم يُحفظ أي ملخص؛ تسجيل الحضور اليومي ما زال متاحاً.": "Apply the attendance-leave migration before generating summaries. No summary was saved; daily attendance recording remains available.",
  "تعذر فتح الكاميرا؛ الصق حمولة الرمز يدوياً": "Could not open camera; paste the code payload manually",
  "تلقائي: أول مسح حضور وثانيه انصراف": "Automatic: first scan check-in, second check-out",
  "توليد رمز QR": "Generate QR code",
