@@ -182,6 +182,22 @@ try {
   assert.equal(await visibleCount(user.ownerB, "job_titles"), 1, "owner B sees only valid B title");
   assert.equal(await visibleCount(user.viewerA, "job_titles"), 1, "viewer A retains valid same-company title read");
 
+  const ownerWrite = await asUser(user.ownerA, () => db.query(
+    "INSERT INTO public.departments (company_id, name) VALUES ($1, 'owner A') RETURNING company_id",
+    [companyA],
+  ));
+  assert.equal(ownerWrite.rows[0].company_id, companyA, "owner can manage own company department");
+  const adminWrite = await asUser(user.adminA, () => db.query(
+    "INSERT INTO public.departments (company_id, name) VALUES ($1, 'admin A') RETURNING company_id",
+    [companyA],
+  ));
+  assert.equal(adminWrite.rows[0].company_id, companyA, "admin can manage own company department");
+  const hrTitleWrite = await asUser(user.hrA, () => db.query(
+    "INSERT INTO public.job_titles (company_id, department_id, title) VALUES ($1, $2, 'HR title A') RETURNING company_id",
+    [companyA, deptA],
+  ));
+  assert.equal(hrTitleWrite.rows[0].company_id, companyA, "HR can manage own company title");
+
   const knownOtherCompanyDepartment = await asUser(user.hrA, () =>
     db.query("SELECT id FROM public.departments WHERE id = $1", [deptB]));
   assert.equal(knownOtherCompanyDepartment.rows.length, 0, "known B id is hidden from A");
