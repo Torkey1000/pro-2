@@ -89,18 +89,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       setUserEmail(session?.user.email ?? "");
       setUserId(session?.user.id ?? "");
       if (!session) { setInvestorOnly(false); setEntitlements(null); return; }
-      // حساب رُبط كمستثمر (نشطاً أو ملغياً) تُحصر واجهته في البوابة؛
-      // إن لم تُطبق الهجرة بعد يفشل الاستعلام فيبقى التخطيط كاملاً.
-      const loose = supabase as unknown as {
-        from: (t: string) => { select: (c: string) => {
-          eq: (c: string, v: string) => { limit: (n: number) => Promise<{ data: unknown[] | null; error: unknown }> };
-        } };
+      // حارس الواجهة يتبع دالة RLS نفسها: العضوية النشطة تبقي دور الشركة
+      // صريحاً حتى للحساب الذي لديه أيضاً ربط مستثمر.
+      const rpc = supabase as unknown as {
+        rpc: (f: string) => Promise<{ data: unknown; error: unknown }>;
       };
-      void (supabase as unknown as { rpc: (f: string) => Promise<{ data: unknown; error: unknown }> })
-        .rpc("is_platform_owner").then(({ data, error }) =>
-          setPlatformOwner(!error && data === true));
-      void loose.from("investor_links").select("id").eq("user_id", session.user.id).limit(1)
-        .then(({ data, error }) => setInvestorOnly(!error && !!data?.length));
+      void rpc.rpc("is_platform_owner").then(({ data, error }) =>
+        setPlatformOwner(!error && data === true));
+      void rpc.rpc("is_investor_user")
+        .then(({ data, error }) => setInvestorOnly(!error && data === true))
+        .catch(() => setInvestorOnly(false));
       void (async () => {
         let [all, cur] = await Promise.all([fetchMemberships(), fetchCurrentMembership()]);
         // إكمال تجربة بعد تأكيد البريد: بيانات التسجيل في metadata،

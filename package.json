@@ -58,7 +58,8 @@
     "test:atomic": "node --experimental-strip-types scripts/test-atomic-accounting.mjs",
     "test:phase4": "node --experimental-strip-types scripts/test-sales-payroll-phase4.mjs",
     "test:phase5": "node scripts/test-phase5.mjs",
-    "test:employee-partner-fix": "node --experimental-strip-types scripts/test-employee-partner-fix.mjs"
+    "test:employee-partner-fix": "node --experimental-strip-types scripts/test-employee-partner-fix.mjs",
+    "test:partner-owner-visibility": "node --experimental-strip-types scripts/test-partner-owner-visibility.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
