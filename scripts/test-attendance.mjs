@@ -2,7 +2,7 @@
 // ملخص شهري وغياب، أثر مالي يغذي الرواتب، وحمولة QR.
 import assert from "node:assert";
 import {
-  attendanceImpact, buildQrPayload, DEFAULT_SCHEDULE, evaluateDay,
+  applyApprovedLeaveDays, attendanceImpact, buildQrPayload, DEFAULT_SCHEDULE, evaluateDay,
   monthlySummary, parseQrPayload, scheduledMinutes,
 } from "../src/components/attendance/calc.ts";
 import { computePayslip } from "../src/components/payroll/calc.ts";
@@ -51,6 +51,23 @@ assert.equal(summary.absentDays, 5); // 8 - حاضر2 - إجازة1، وما ب�
 assert.equal(summary.lateMinutes, 20);
 assert.equal(summary.overtimeMinutes, 90);
 assert.equal(summary.overtimeHours, 1.5);
+
+// الإجازة المعتمدة تربط مباشرة بالملخص، وتستبدل الغياب لا الحضور الفعلي، ولا تُحسب بعطلة أو لموظف آخر.
+const mergedLeaveDays = applyApprovedLeaveDays(records, [
+  { employee_id: "e1", work_date: "2026-12-02" }, // سجل غياب يتحول لإجازة
+  { employee_id: "e1", work_date: "2026-12-03" }, // حضور فعلي يبقى حاضرًا
+  { employee_id: "e1", work_date: "2026-12-04" }, // الجمعة: عطلة أسبوعية
+  { employee_id: "other", work_date: "2026-12-01" },
+  { employee_id: "e1", work_date: "2026-12-08" }, // بلا سجل: يُنشأ له يوم إجازة
+], "e1", DEFAULT_SCHEDULE);
+assert.equal(mergedLeaveDays.find((r) => r.work_date === "2026-12-02")?.status, "leave");
+assert.equal(mergedLeaveDays.find((r) => r.work_date === "2026-12-03")?.status, "present");
+assert.equal(mergedLeaveDays.some((r) => r.work_date === "2026-12-04"), false);
+assert.equal(mergedLeaveDays.some((r) => r.work_date === "2026-12-01" && r.employee_id === "other"), false);
+assert.equal(mergedLeaveDays.find((r) => r.work_date === "2026-12-08")?.status, "leave");
+const linkedLeaveSummary = monthlySummary(mergedLeaveDays, DEFAULT_SCHEDULE, 2026, 12, "2026-12-10");
+assert.equal(linkedLeaveSummary.leaveDays, 2);
+assert.equal(linkedLeaveSummary.presentDays, 2);
 
 // أثر مالي: أجر ثابت 8000، يومي 266.667 ساعة 33.333
 const impact = attendanceImpact(
