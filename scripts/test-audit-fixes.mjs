@@ -52,7 +52,16 @@ assert.ok(!migration.includes("company_id is null or company_id = p_company_id")
 assert.ok(migration.includes("public.attendance_approved_leave_days"));
 assert.ok(migration.includes("lr.status = 'approved'"));
 assert.ok(migration.includes("lr.company_id = p_company_id and e.company_id = p_company_id"));
+assert.ok(migration.includes("where lr.company_id is null and e.company_id = p_company_id"));
+assert.ok(migration.includes("توجد إجازات معتمدة بلا شركة مرتبطة"));
 assert.ok(!/select[^;]*lr\.reason/is.test(migration));
+const attendanceUi = read("src/components/attendance/Attendance.tsx");
+assert.ok(attendanceUi.includes("if (leaveResult.missingRpc)"));
+assert.ok(attendanceUi.includes("ميزة ربط الإجازات بالحضور غير مفعّلة بعد"));
+assert.ok(attendanceUi.includes("لم يُحفظ أي ملخص"));
+const missingRpcStart = attendanceUi.indexOf("if (leaveResult.missingRpc)");
+const missingRpcEnd = attendanceUi.indexOf("const approvedLeaveDays", missingRpcStart);
+assert.ok(missingRpcEnd > missingRpcStart && attendanceUi.slice(missingRpcStart, missingRpcEnd).includes("return;"));
 
 // خطأ إدراج البنود يوقف إصدار الفاتورة قبل استدعاء issueInvoice.
 const finance = read("src/components/finance/Finance.tsx");

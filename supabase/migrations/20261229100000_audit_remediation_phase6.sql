@@ -715,6 +715,16 @@ begin
   end if;
   v_start := make_date(p_year, p_month, 1);
   v_end := (v_start + interval '1 month - 1 day')::date;
+  if exists (
+    select 1
+    from public.leave_requests lr
+    join public.employees e on e.id = lr.employee_id
+    where lr.company_id is null and e.company_id = p_company_id
+      and lr.status = 'approved'
+      and lr.start_date <= v_end and lr.end_date >= v_start
+  ) then
+    raise exception 'توجد إجازات معتمدة بلا شركة مرتبطة؛ راجع ربط الإجازات بموظفي الشركة قبل توليد الملخص';
+  end if;
   return query
     select distinct lr.employee_id, dates.work_date::date
     from public.leave_requests lr
