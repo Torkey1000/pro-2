@@ -13,6 +13,7 @@ import { transformPartnerData } from "./utils";
 import { PartnersCapitalInfo } from "./PartnersCapitalInfo";
 import { PartnersTable } from "./PartnersTable";
 import { DocumentUploadDialog } from "./DocumentUploadDialog";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 
 export function PartnersList() {
   const [partners, setPartners] = useState<Partner[]>([]);
@@ -31,16 +32,20 @@ export function PartnersList() {
   const fetchPartners = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('company_partners')
-        .select('*')
+      const companyId = await fetchCurrentCompanyId();
+      if (!companyId) { setPartners([]); setTotalCapital(0); return; }
+      const { data, error } = await (supabase as unknown as {
+        from: (t: string) => { select: (c: string) => { eq: (c: string, v: string) =>
+          { order: (c: string, o: { ascending: boolean }) =>
+            Promise<{ data: Record<string, unknown>[] | null; error: { message: string } | null }> } } };
+      }).from('company_partners').select('*').eq('company_id', companyId)
         .order('name', { ascending: true });
       
       if (error) throw error;
       
       if (data) {
         // Transform the data properly
-        const partnersData: Partner[] = data.map((item) => transformPartnerData(item));
+        const partnersData: Partner[] = data.map((item) => transformPartnerData(item as never));
         
         setPartners(partnersData);
         
