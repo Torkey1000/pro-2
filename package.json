@@ -42,6 +42,7 @@
     "test:live": "node --experimental-strip-types scripts/test-live-kpi.mjs",
     "test:tenant-separation": "node --experimental-strip-types scripts/test-tenant-separation.mjs",
     "test:data-protection": "node --experimental-strip-types scripts/test-data-protection.mjs",
+    "test:audit-fixes": "node --experimental-strip-types scripts/test-audit-fixes.mjs",
     "test:trial-platform": "node --experimental-strip-types scripts/test-trial-platform.mjs",
     "test:landing": "node --experimental-strip-types scripts/test-landing.mjs",
     "test:boot": "node scripts/test-boot.mjs",
@@ -56,7 +57,9 @@
     "test:roles": "node --experimental-strip-types scripts/test-roles-isolation.mjs",
     "test:atomic": "node --experimental-strip-types scripts/test-atomic-accounting.mjs",
     "test:phase4": "node --experimental-strip-types scripts/test-sales-payroll-phase4.mjs",
-    "test:phase5": "node scripts/test-phase5.mjs"
+    "test:phase5": "node scripts/test-phase5.mjs",
+    "test:employee-partner-fix": "node --experimental-strip-types scripts/test-employee-partner-fix.mjs",
+    "test:partner-owner-visibility": "node --experimental-strip-types scripts/test-partner-owner-visibility.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

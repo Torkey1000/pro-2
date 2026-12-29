@@ -175,7 +175,7 @@ export function zakatFromLedger(accounts: Account[], entries: JournalEntry[], li
 export interface ZatcaParty { name: string; vat_number: string; cr_number?: string; address?: string }
 export interface ZatcaInvoice {
   number: string; issue_date: string; issue_time?: string;
-  uuid?: string; document_type?: "simplified" | "standard" | "credit_note" | "debit_note";
+  uuid?: string; id?: string; document_type?: "simplified" | "standard" | "credit_note" | "debit_note";
   supply_date?: string; original_number?: string; note_reason?: string;
   seller: ZatcaParty; buyer: ZatcaParty;
   lines: InvoiceLineInput[]; totals: InvoiceTotals; currency?: string;
@@ -215,11 +215,21 @@ export function zatcaUblXml(inv: ZatcaInvoice): string {
       </cac:Party>`;
   const lines = inv.lines.map((l, i) => {
     const t = lineTotals(l);
+    const allowance = t.discount > 0 ? `
+    <cac:AllowanceCharge>
+      <cbc:ChargeIndicator>false</cbc:ChargeIndicator>
+      <cbc:AllowanceChargeReasonCode>95</cbc:AllowanceChargeReasonCode>
+      <cbc:AllowanceChargeReason>discount</cbc:AllowanceChargeReason>
+      <cbc:MultiplierFactorNumeric>${Number(l.discount_percent).toFixed(2)}</cbc:MultiplierFactorNumeric>
+      <cbc:Amount currencyID="${cur}">${t.discount.toFixed(2)}</cbc:Amount>
+      <cbc:BaseAmount currencyID="${cur}">${t.gross.toFixed(2)}</cbc:BaseAmount>
+    </cac:AllowanceCharge>` : "";
     return `
   <cac:InvoiceLine>
     <cbc:ID>${i + 1}</cbc:ID>
     <cbc:InvoicedQuantity unitCode="PCE">${l.quantity}</cbc:InvoicedQuantity>
     <cbc:LineExtensionAmount currencyID="${cur}">${t.taxable.toFixed(2)}</cbc:LineExtensionAmount>
+    ${allowance}
     <cac:TaxTotal><cbc:TaxAmount currencyID="${cur}">${t.vat.toFixed(2)}</cbc:TaxAmount></cac:TaxTotal>
     <cac:Item><cbc:Name>${esc(l.description)}</cbc:Name>
       <cac:ClassifiedTaxCategory><cbc:ID>${(l.vat_rate ?? 15) > 0 ? "S" : "Z"}</cbc:ID><cbc:Percent>${l.vat_rate ?? 15}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory>
@@ -229,7 +239,9 @@ export function zatcaUblXml(inv: ZatcaInvoice): string {
   }).join("");
   const typeCode = inv.document_type === "credit_note" ? "381" : inv.document_type === "debit_note" ? "383" : "388";
   const typeName = inv.document_type === "simplified" ? "0200000" : "0100000";
-  const uuid = inv.uuid || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : inv.number);
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const uuid = [inv.uuid, inv.id].find((value) => typeof value === "string" && uuidPattern.test(value)) ?? "";
+  if (!uuid) throw new Error("يجب تمرير معرف UUID محفوظ وصحيح للفاتورة قبل تصدير XML");
   const byRate = new Map<number, { taxable: number; vat: number }>();
   for (const l of inv.lines) {
     const rate = l.vat_rate ?? 15; const t = lineTotals(l);

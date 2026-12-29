@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 
 export interface Partner {
   id: string;
@@ -37,10 +38,12 @@ export function useCapitalData() {
   const { data: partners, isLoading } = useQuery({
     queryKey: ["partners"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("company_partners")
-        .select("*");
-      
+      const companyId = await fetchCurrentCompanyId();
+      if (!companyId) return [];
+      const { data, error } = await (supabase as unknown as {
+        from: (t: string) => { select: (c: string) => { eq: (c: string, v: string) =>
+          Promise<{ data: Record<string, unknown>[] | null; error: { message: string } | null }> } };
+      }).from("company_partners").select("*").eq("company_id", companyId);
       if (error) throw error;
       return data ?? [];
     }
@@ -50,11 +53,11 @@ export function useCapitalData() {
     if (partners) {
       // Transform partners data to ensure it has all required fields
       const transformedPartners: Partner[] = partners.map(p => ({
-        id: p.created_at,
-        name: p.name,
-        partner_type: p.partner_type || 'individual',
-        ownership_percentage: p.ownership_percentage || 0,
-        share_value: p.share_value || 0
+        id: String(p.id ?? p.created_at),
+        name: String(p.name ?? ''),
+        partner_type: String(p.partner_type || 'individual'),
+        ownership_percentage: Number(p.ownership_percentage) || 0,
+        share_value: Number(p.share_value) || 0
       }));
 
       // Calculate data

@@ -3,9 +3,9 @@
 import assert from "node:assert";
 import fs from "node:fs";
 import {
-  activeCompanyIds, backfillCompanyId, canAccessTenantRow,
+  activeCompanyIds, backfillCompanyId, canAccessTenantRow, canReadPartner,
   canAdministerCompany, canReadOwnership, canUpdateTenantRow,
-  fillCompanyId, isCompanyAdmin, primaryCompanyId,
+  fillCompanyId, isCompanyAdmin, isInvestorOnlyAccount, primaryCompanyId,
 } from "../src/components/tenant/calc.ts";
 
 const memberships = [
@@ -37,10 +37,23 @@ assert.equal(canAccessTenantRow(staff, memberships, "co3"), false);
 assert.equal(canAccessTenantRow(staff, memberships, null), false); // يتيم مخفي
 assert.equal(canAccessTenantRow(suspended, memberships, "co1"), false);
 assert.equal(canAccessTenantRow(outsider, memberships, "co1"), false);
-// المستثمر محصور حتى لو وُجدت عضوية خطأً باسمه
+// المستخدم ذو الربط المستثمر والعضوية النشطة يصبح حساباً ذا دورين؛
+// تُطبّق عليه صلاحية الشركة نفسها فقط، ويظل المستثمر المنفرد محصوراً.
 const investorMemberships = [...memberships,
   { userId: "u5", companyId: "co1", role: "owner", status: "active", createdAt: "2026-01-01" }];
-assert.equal(canAccessTenantRow(investor, investorMemberships, "co1"), false);
+const dualRole = {
+  ...investor,
+  isInvestor: isInvestorOnlyAccount([{ userId: "u5", status: "active" }], investorMemberships, "u5"),
+};
+assert.equal(dualRole.isInvestor, false);
+assert.equal(canAccessTenantRow(dualRole, investorMemberships, "co1"), true);
+assert.equal(canAccessTenantRow(dualRole, investorMemberships, "co3"), false);
+assert.equal(canReadPartner(dualRole, investorMemberships, "co1", "pa2"), true);
+assert.equal(canReadPartner(dualRole, investorMemberships, "co3", "pa2"), false);
+assert.equal(isInvestorOnlyAccount([{ userId: "u5", status: "revoked" }], [], "u5"), true);
+assert.equal(isInvestorOnlyAccount([{ userId: "u5", status: "revoked" }], investorMemberships, "u5"), false);
+assert.equal(canReadPartner(investor, memberships, "co1", "pa1"), true);
+assert.equal(canReadPartner(investor, memberships, "co1", "pa2"), false);
 
 // لا نقل صف بين الشركات بالتحديث
 assert.equal(canUpdateTenantRow(staff, memberships, "co1", "co1"), true);

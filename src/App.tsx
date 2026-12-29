@@ -139,6 +139,8 @@ function App() {
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/clients" element={<ClientsPage />} />
               <Route path="/partners" element={<PartnersPage />} />
+              <Route path="/partners/add" element={<PartnersPage />} />
+              <Route path="/partners/edit/:id" element={<PartnersPage />} />
               <Route path="/financial" element={<FinancialPage />} />
               <Route path="/inventory" element={<InventoryPage />} />
               <Route path="/purchasing" element={<PurchasingPage />} />

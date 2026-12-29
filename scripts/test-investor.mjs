@@ -1,5 +1,5 @@
 // اختبار بوابة المستثمر: ملخص ملكية من أحداث معتمدة، سجل تراكمي،
-// تقرير مجمع مطابق لدالة الهجرة، وتحقق ربط.
+// تقرير مجمع مطابق لدالة الهجرة، وتحقق ربط المرحلة 10 التاريخي.
 import assert from "node:assert";
 import fs from "node:fs";
 import {
@@ -75,7 +75,8 @@ for (const needle of [
   "revoke all on function public.investor_my_portal() from public",
   "grant execute on function public.investor_my_portal() to authenticated",
 ]) assert.ok(sql.includes(needle), needle);
-// الحصر بأي ربط سابق لا النشط فقط
+// المرحلة 10 تحصر أي ربط سابق؛ هجرة owner-visibility اللاحقة تسمح
+// بدور الشركة عند وجود عضوية نشطة مع إبقاء المستثمر المنفرد محصوراً.
 assert.match(sql, /select exists \(\s*select 1 from public\.investor_links where user_id = auth\.uid\(\)\)/);
 // لا سياسة حذف على الربط أو أحداث الملكية
 assert.ok(!/create policy investor_links_delete/.test(sql));

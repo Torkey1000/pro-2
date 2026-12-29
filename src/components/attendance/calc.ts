@@ -134,6 +134,30 @@ export function monthlySummary(
   return s;
 }
 
+export interface ApprovedLeaveDay { employee_id: string; work_date: string }
+
+/** تُحوّل أيام الإجازة المعتمدة إلى حضور؛ لا تستبدل حضوراً فعلياً ولا أيام العطلة. */
+export function applyApprovedLeaveDays(
+  records: AttendanceRecordLike[], leaveDays: ApprovedLeaveDay[],
+  employeeId: string, schedule: WorkSchedule,
+): AttendanceRecordLike[] {
+  const byDate = new Map(records
+    .filter((r) => r.employee_id === employeeId)
+    .map((r) => [r.work_date, r]));
+  for (const leave of leaveDays) {
+    if (leave.employee_id !== employeeId) continue;
+    const weekday = new Date(`${leave.work_date}T00:00:00`).getDay();
+    if (!schedule.workDays.includes(weekday)) continue;
+    const existing = byDate.get(leave.work_date);
+    if (existing && existing.status !== "absent") continue;
+    byDate.set(leave.work_date, {
+      employee_id: employeeId, work_date: leave.work_date, status: "leave",
+      worked_minutes: 0, late_minutes: 0, overtime_minutes: 0,
+    });
+  }
+  return [...byDate.values()];
+}
+
 export interface AttendanceImpact {
   overtimeAmount: number; absenceDeduction: number; lateDeduction: number;
 }

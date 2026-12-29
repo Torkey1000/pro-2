@@ -12,6 +12,7 @@ import { employeeCost } from "@/components/governance/calc";
 import { fmt } from "@/lib/ops";
 import { logAudit } from "@/lib/audit";
 import { fetchCurrentCompanyId } from "@/lib/currentCompany";
+import { normalizeDateInput } from "@/lib/display";
 
 /* نموذج موظف مرحلي مرتب: هوية ← عقد ووظيفة ← راتب وبدلات ← بنك وتأمينات
    ← مستندات وطوارئ. تحقق فوري، أرقام لاتينية، وملخص تكلفة قبل الحفظ. */
@@ -30,19 +31,42 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
   const set = (k: string, v: string) => { setTouched((p) => ({ ...p, [k]: true })); setF((p) => ({ ...p, [k]: v })); };
   const num = (k: string) => Number(f[k]) || 0;
 
-  const errors = useMemo(() => {
+  // تحقق كل الخطوات دفعة واحدة (لا خطوة العرض فقط): حقول القاعدة
+  // الإلزامية (name/identity/birth/joining/salary) كانت تُرسل فارغة
+  // فيفشل الحفظ كله برسالة قاعدة غامضة. التواريخ تُطبَّع وتُفحص
+  // صلاحيتها وترتيبها قبل أي إرسال.
+  const allErrors = useMemo(() => {
     const e: Record<string, string> = {};
-    if (step === 0) {
-      if (!f.name?.trim()) e.name = "الاسم مطلوب";
-      if (f.identity_number && !/^\d{10}$/.test(f.identity_number)) e.identity_number = "رقم الهوية/الإقامة 10 أرقام لاتينية";
-      if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) e.email = "بريد غير صحيح";
+    const today = new Date().toISOString().slice(0, 10);
+    const date = (k: string) => normalizeDateInput(f[k] ?? "");
+    if (!f.name?.trim()) e.name = "الاسم مطلوب";
+    if (!/^\d{10}$/.test((f.identity_number ?? "").replace(/\s/g, "")))
+      e.identity_number = "رقم الهوية/الإقامة 10 أرقام لاتينية";
+    if (!date("birth_date")) e.birth_date = "تاريخ ميلاد صحيح بصيغة YYYY-MM-DD مطلوب";
+    else if (date("birth_date") >= today) e.birth_date = "تاريخ الميلاد قبل اليوم";
+    if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) e.email = "بريد غير صحيح";
+    for (const k of ["iqama_expiry", "passport_expiry"]) {
+      if (f[k] && !date(k)) e[k] = "تاريخ صحيح بصيغة YYYY-MM-DD";
     }
-    if (step === 1 && !f.joining_date) e.joining_date = "تاريخ المباشرة مطلوب";
-    if (step === 2 && num("base_salary") <= 0) e.base_salary = "الراتب الأساسي أكبر من صفر";
-    if (step === 3 && f.iban && !/^SA\d{22}$/.test(f.iban.replace(/\s/g, ""))) e.iban = "آيبان سعودي يبدأ SA ثم 22 رقماً";
+    if (!date("joining_date")) e.joining_date = "تاريخ مباشرة صحيح بصيغة YYYY-MM-DD مطلوب";
+    if (f.contract_end_date && !date("contract_end_date")) e.contract_end_date = "تاريخ صحيح بصيغة YYYY-MM-DD";
+    else if (date("contract_end_date") && date("joining_date") && date("contract_end_date") < date("joining_date"))
+      e.contract_end_date = "نهاية العقد بعد تاريخ المباشرة";
+    if (f.probation_end_date && !date("probation_end_date")) e.probation_end_date = "تاريخ صحيح بصيغة YYYY-MM-DD";
+    else if (date("probation_end_date") && date("joining_date") && date("probation_end_date") < date("joining_date"))
+      e.probation_end_date = "نهاية التجربة بعد تاريخ المباشرة";
+    if (num("base_salary") <= 0) e.base_salary = "الراتب الأساسي أكبر من صفر";
+    if (f.iban && !/^SA\d{22}$/.test(f.iban.replace(/\s/g, ""))) e.iban = "آيبان سعودي يبدأ SA ثم 22 رقماً";
     return e;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f, step]);
+  }, [f]);
+  const STEP_KEYS: string[][] = [
+    ["name", "identity_number", "birth_date", "email", "iqama_expiry", "passport_expiry"],
+    ["joining_date", "contract_end_date", "probation_end_date"],
+    ["base_salary"], ["iban"], [],
+  ];
+  const errors = Object.fromEntries(
+    Object.entries(allErrors).filter(([k]) => STEP_KEYS[step].includes(k)));
 
   const cost = useMemo(() => employeeCost({
     isSaudi: f.nationality === "سعودي", gosiNewSystem: f.gosi_new === "yes",
@@ -70,6 +94,14 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
   );
 
   async function submit() {
+    const bad = Object.keys(allErrors);
+    if (bad.length) {
+      setAttempted(true);
+      const target = STEP_KEYS.findIndex((keys) => keys.some((k) => bad.includes(k)));
+      if (target >= 0) setStep(target);
+      toast({ title: tr("أكمل الحقول المطلوبة"), description: tr(allErrors[bad[0]]), variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       const limitError = await subscriptionLimitError("employees");
@@ -77,13 +109,18 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error(tr("يجب تسجيل الدخول لإضافة موظف"));
       const gross = num("base_salary") + num("housing_allowance") + num("transportation_allowance") + num("other_allowances");
+      const companyId = await fetchCurrentCompanyId();
+      if (!companyId) throw new Error(tr("تعذر تحديد الشركة الحالية — أعد تسجيل الدخول"));
+      const d = (k: string) => normalizeDateInput(f[k] ?? "") || null;
       const base: Record<string, unknown> = {
-        company_id: await fetchCurrentCompanyId(),
-        name: f.name, identity_number: f.identity_number || null,
-        birth_date: f.birth_date || null, nationality: f.nationality,
-        position: f.position || null, department: f.department || null,
-        salary: gross, joining_date: f.joining_date || null,
-        contract_type: f.contract_type, email: f.email || null, phone: f.phone || null,
+        company_id: companyId,
+        name: f.name.trim(), identity_number: f.identity_number.replace(/\s/g, ""),
+        birth_date: d("birth_date"), nationality: f.nationality,
+        // أعمدة نصية NOT NULL قديمة: "" بدل null حتى لا يفشل الحفظ
+        // قبل هجرة تخفيف القيد، والاختياري يبقى اختيارياً في الواجهة.
+        position: f.position?.trim() ?? "", department: f.department?.trim() ?? "",
+        salary: gross, joining_date: d("joining_date"),
+        contract_type: f.contract_type, email: f.email?.trim() ?? "", phone: f.phone?.trim() ?? "",
         base_salary: num("base_salary"), housing_allowance: num("housing_allowance"),
         transportation_allowance: num("transportation_allowance"),
         other_allowances: num("other_allowances") > 0 ? [{ name: "بدلات أخرى", amount: num("other_allowances") }] : [],
@@ -95,11 +132,11 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
         labor_fees: num("labor_fees"), created_by: user.id,
       };
       const extra: Record<string, unknown> = {
-        iqama_number: f.iqama_number || null, iqama_expiry: f.iqama_expiry || null,
-        passport_number: f.passport_number || null, passport_expiry: f.passport_expiry || null,
+        iqama_number: f.iqama_number || null, iqama_expiry: d("iqama_expiry"),
+        passport_number: f.passport_number || null, passport_expiry: d("passport_expiry"),
         manager_name: f.manager_name || null, work_location: f.work_location || null,
-        contract_end_date: f.contract_end_date || null,
-        probation_end_date: f.probation_end_date || null,
+        contract_end_date: d("contract_end_date"),
+        probation_end_date: d("probation_end_date"),
         iban: f.iban?.replace(/\s/g, "") || null, bank_name: f.bank_name || null,
         emergency_name: f.emergency_name || null, emergency_phone: f.emergency_phone || null,
         preferred_channel: f.preferred_channel,
@@ -133,8 +170,8 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       {step === 0 && <div className="ds-grid">
-        {field("الاسم الكامل", "name")}{field("رقم الهوية", "identity_number")}
-        {field("تاريخ الميلاد", "birth_date", "date")}
+        {field("الاسم الكامل *", "name")}{field("رقم الهوية *", "identity_number")}
+        {field("تاريخ الميلاد *", "birth_date", "date", "YYYY-MM-DD")}
         {select("الجنسية", "nationality", [["سعودي", "سعودي"], ["غير سعودي", "غير سعودي"]])}
         {field("رقم الإقامة", "iqama_number")}{field("انتهاء الإقامة", "iqama_expiry", "date")}
         {field("رقم الجواز", "passport_number")}{field("انتهاء الجواز", "passport_expiry", "date")}
@@ -144,12 +181,12 @@ export default function EmployeeForm({ onSuccess }: { onSuccess: () => void }) {
         {field("المسمى الوظيفي", "position")}{field("القسم", "department")}
         {field("المدير المباشر", "manager_name")}{field("موقع العمل", "work_location")}
         {select("نوع العقد", "contract_type", [["full-time", "دوام كامل"], ["part-time", "دوام جزئي"], ["contract", "عقد محدد المدة"]])}
-        {field("تاريخ المباشرة", "joining_date", "date")}
+        {field("تاريخ المباشرة *", "joining_date", "date", "YYYY-MM-DD")}
         {field("نهاية العقد", "contract_end_date", "date")}
         {field("نهاية فترة التجربة", "probation_end_date", "date")}
       </div>}
       {step === 2 && <div className="space-y-3"><div className="ds-grid">
-        {field("الراتب الأساسي", "base_salary", "number")}
+        {field("الراتب الأساسي *", "base_salary", "number")}
         {field("بدل السكن", "housing_allowance", "number")}
         {field("بدل النقل", "transportation_allowance", "number")}
         {field("بدلات أخرى", "other_allowances", "number")}
