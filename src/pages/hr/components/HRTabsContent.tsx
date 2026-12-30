@@ -5,7 +5,6 @@ import { Users2, Calculator, Sparkles } from "lucide-react";
 import { EmployeeCostCalculator } from "@/components/hr/EmployeeCalculator";
 import EmployeeList from "@/components/hr/EmployeeList";
 import HRAutomation from "@/components/hr/automation/HRAutomation";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 interface HRTabsContentProps {
   activeTab: string;
@@ -16,8 +15,6 @@ export function HRTabsContent({
   activeTab,
   setActiveTab
 }: HRTabsContentProps) {
-  const queryClient = new QueryClient();
-
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
       <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
@@ -32,9 +29,7 @@ export function HRTabsContent({
           {' '}{tr("الأتمتة والإجازات")}{' '}</TabsTrigger>
       </TabsList>
       <TabsContent value="list" className="space-y-4">
-        <QueryClientProvider client={queryClient}>
-          <EmployeeList />
-        </QueryClientProvider>
+        <EmployeeList />
       </TabsContent>
       <TabsContent value="calculator">
         <EmployeeCostCalculator />

@@ -390,31 +390,46 @@ export type Database = {
           cost_breakdown: Json | null
           created_at: string
           created_by: string
-          department: string
+          company_id: string | null
+          contract_end_date: string | null
+          department: string | null
+          emergency_name: string | null
+          emergency_phone: string | null
           documents: Json | null
           documents_expiry: Json | null
-          email: string
+          email: string | null
           employee_gosi_contribution: number | null
           employee_type: string | null
           employment_number: string | null
+          gosi_new_system: boolean
           gosi_details: Json | null
           gosi_subscription: number | null
           housing_allowance: number | null
           id: string
           identity_number: string
+          iban: string | null
+          iqama_expiry: string | null
+          iqama_number: string | null
           joining_date: string
           labor_fees: number | null
+          manager_name: string | null
           medical_insurance_cost: number | null
           name: string
           nationality: string
           other_allowances: Json | null
-          phone: string
+          other_allowances_amount: number
+          passport_expiry: string | null
+          passport_number: string | null
+          phone: string | null
           photo_url: string | null
-          position: string
+          position: string | null
+          preferred_channel: string | null
+          probation_end_date: string | null
           salary: number
           transfer_fees: number | null
           transportation_allowance: number | null
           visa_fees: number | null
+          work_location: string | null
         }
         Insert: {
           base_salary?: number | null
@@ -425,31 +440,46 @@ export type Database = {
           cost_breakdown?: Json | null
           created_at?: string
           created_by: string
-          department: string
+          company_id?: string | null
+          contract_end_date?: string | null
+          department?: string | null
+          emergency_name?: string | null
+          emergency_phone?: string | null
           documents?: Json | null
           documents_expiry?: Json | null
-          email: string
+          email?: string | null
           employee_gosi_contribution?: number | null
           employee_type?: string | null
           employment_number?: string | null
+          gosi_new_system?: boolean
           gosi_details?: Json | null
           gosi_subscription?: number | null
           housing_allowance?: number | null
           id?: string
           identity_number: string
+          iban?: string | null
+          iqama_expiry?: string | null
+          iqama_number?: string | null
           joining_date: string
           labor_fees?: number | null
+          manager_name?: string | null
           medical_insurance_cost?: number | null
           name: string
           nationality: string
           other_allowances?: Json | null
-          phone: string
+          other_allowances_amount?: number
+          passport_expiry?: string | null
+          passport_number?: string | null
+          phone?: string | null
           photo_url?: string | null
-          position: string
+          position?: string | null
+          preferred_channel?: string | null
+          probation_end_date?: string | null
           salary: number
           transfer_fees?: number | null
           transportation_allowance?: number | null
           visa_fees?: number | null
+          work_location?: string | null
         }
         Update: {
           base_salary?: number | null
@@ -460,31 +490,46 @@ export type Database = {
           cost_breakdown?: Json | null
           created_at?: string
           created_by?: string
-          department?: string
+          company_id?: string | null
+          contract_end_date?: string | null
+          department?: string | null
+          emergency_name?: string | null
+          emergency_phone?: string | null
           documents?: Json | null
           documents_expiry?: Json | null
-          email?: string
+          email?: string | null
           employee_gosi_contribution?: number | null
           employee_type?: string | null
           employment_number?: string | null
+          gosi_new_system?: boolean
           gosi_details?: Json | null
           gosi_subscription?: number | null
           housing_allowance?: number | null
           id?: string
           identity_number?: string
+          iban?: string | null
+          iqama_expiry?: string | null
+          iqama_number?: string | null
           joining_date?: string
           labor_fees?: number | null
+          manager_name?: string | null
           medical_insurance_cost?: number | null
           name?: string
           nationality?: string
           other_allowances?: Json | null
-          phone?: string
+          other_allowances_amount?: number
+          passport_expiry?: string | null
+          passport_number?: string | null
+          phone?: string | null
           photo_url?: string | null
-          position?: string
+          position?: string | null
+          preferred_channel?: string | null
+          probation_end_date?: string | null
           salary?: number
           transfer_fees?: number | null
           transportation_allowance?: number | null
           visa_fees?: number | null
+          work_location?: string | null
         }
         Relationships: []
       }

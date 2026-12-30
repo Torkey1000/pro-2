@@ -32,6 +32,10 @@
     "test:dashboard": "node --experimental-strip-types scripts/test-dashboard.mjs",
     "test:documents": "node --experimental-strip-types scripts/test-documents.mjs",
     "test:employee360": "node --experimental-strip-types scripts/test-employee360.mjs",
+    "test:employee-form": "node --experimental-strip-types scripts/test-employee-form.mjs",
+    "test:employee-edit-route": "node scripts/test-employee-edit-route.mjs",
+    "test:employee-ticket-annual": "node --experimental-strip-types scripts/test-employee-ticket-annual.mjs",
+    "test:employee-query-refresh": "node scripts/test-employee-query-refresh.mjs",
     "test:visual": "node scripts/test-visual.mjs",
     "test:display": "node --experimental-strip-types scripts/test-display.mjs",
     "test:governance": "node --experimental-strip-types scripts/test-governance.mjs",
@@ -59,8 +63,7 @@
     "test:phase4": "node --experimental-strip-types scripts/test-sales-payroll-phase4.mjs",
     "test:phase5": "node scripts/test-phase5.mjs",
     "test:employee-partner-fix": "node --experimental-strip-types scripts/test-employee-partner-fix.mjs",
-    "test:partner-owner-visibility": "node --experimental-strip-types scripts/test-partner-owner-visibility.mjs",
-    "test:department-job-title-rls": "node scripts/test-department-job-title-rls.mjs"
+    "test:partner-owner-visibility": "node --experimental-strip-types scripts/test-partner-owner-visibility.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
@@ -122,7 +125,6 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.4",
     "@eslint/js": "^9.9.0",
     "@tailwindcss/typography": "^0.5.15",
     "@types/node": "^22.5.5",

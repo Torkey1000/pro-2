@@ -12,15 +12,14 @@ type EmployeeRow = Database["public"]["Tables"]["employees"]["Row"];
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Eye, Pencil, Trash, AlertCircle } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 
 interface EmployeeTableProps {
   employees: EmployeeRow[];
   onDelete?: (id: string) => Promise<boolean>;
+  onEdit?: (employee: EmployeeRow) => void;
 }
 
-const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) => {
-  const navigate = useNavigate();
+const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete, onEdit }) => {
   const [profileEmployee, setProfileEmployee] = useState<EmployeeRow | null>(null);
 
   const handleDelete = async (id: string) => {
@@ -81,7 +80,7 @@ const EmployeeTable: React.FC<EmployeeTableProps> = ({ employees, onDelete }) =>
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setProfileEmployee(employee)}>
                       <Eye className="h-4 w-4 me-1" /> {' '}{tr("ملف الموظف 360")}{' '}</Button>
-                    <Button variant="outline" size="sm" onClick={() => navigate(`/hr/employees/edit/${employee.id}`)}>
+                    <Button variant="outline" size="sm" onClick={() => onEdit?.(employee)}>
                       <Pencil className="h-4 w-4 me-1" /> {' '}{tr("تعديل")}{' '}</Button>
                     {onDelete && (
                       <Button variant="outline" size="sm" className="text-red-600" onClick={() => handleDelete(employee.id)}>
