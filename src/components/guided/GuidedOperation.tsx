@@ -20,11 +20,13 @@ export type GuidedResult = { values: Values; completions: StepCompletion[] };
 
 const L = (t: BiText, lang: string) => (lang === "en" ? t.en : t.ar);
 
-export default function GuidedOperation({ op, summaryLines, onExecute, executing }: {
+export default function GuidedOperation({ op, summaryLines, onExecute, executing, mode = "simulation" }: {
   op: Op;
   summaryLines: (values: Values) => BiText[];
   onExecute: (result: GuidedResult) => Promise<BiText[]>;
   executing?: boolean;
+  /** real لعملية حقيقية تحفظ وترحّل: لا شارة محاكاة ولا تأكيد محاكاة. */
+  mode?: "simulation" | "real";
 }) {
   const { lang } = useLanguage();
   const ar = lang !== "en";
@@ -66,7 +68,9 @@ export default function GuidedOperation({ op, summaryLines, onExecute, executing
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">{ar ? "محاكاة موسومة" : "Labelled simulation"}</Badge>
+        {mode === "simulation"
+          ? <Badge variant="secondary">{ar ? "محاكاة موسومة" : "Labelled simulation"}</Badge>
+          : <Badge>{ar ? "عملية حقيقية" : "Real operation"}</Badge>}
         <span className="text-sm text-muted-foreground" dir="ltr">
           {progress.done}/{progress.total} · {progress.percent}%
         </span>
@@ -208,7 +212,9 @@ export default function GuidedOperation({ op, summaryLines, onExecute, executing
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled={executing} onClick={() => void execute()}>
               {executing ? (ar ? "جارٍ التنفيذ…" : "Executing…")
-                : (ar ? "أؤكد التنفيذ كمحاكاة موسومة" : "Confirm execution as labelled simulation")}
+                : mode === "real"
+                  ? (ar ? "أؤكد التنفيذ الحقيقي والحفظ والترحيل" : "Confirm real execution, save and posting")
+                  : (ar ? "أؤكد التنفيذ كمحاكاة موسومة" : "Confirm execution as labelled simulation")}
             </Button>
             <Button type="button" variant="outline" onClick={() => { setPhase("steps"); setStepIdx(0); }}>
               {ar ? "مراجعة الخطوات" : "Review steps"}

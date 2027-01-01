@@ -3264,5 +3264,20 @@
  "لم يُسجل الحول (بداية/نهاية)؛ النسبة 2.5% افتراض حول هجري كامل يحتاج تأكيد المحاسب": "Hawl (start/end) not recorded; 2.5% assumes a full Hijri hawl and needs accountant confirmation",
  "تاريخ نهاية الحول قبل بدايته؛ صحح التواريخ قبل الاعتماد": "Hawl end is before its start; fix the dates before relying on it",
  "الحول ناقص ({0} يوماً من 354)؛ قد لا تجب الزكاة بعد أو تُحسب بنسبة مدة — راجع المحاسب قبل الإقرار": "Hawl incomplete ({0} of 354 days); zakat may not be due yet or is prorated — consult the accountant before filing",
- "\nتقرير حساب الزكاة والضريبة\n===============================\nالتاريخ: {0}\nالسنة المالية: {1}\n\nمعلومات الشركة:\n--------------\nاسم الشركة: {2}\nالرقم الضريبي: {3}\nالسجل التجاري: {4}\n\nتفاصيل الحساب:\n------------\nرأس المال: {5} ريال\nالأرباح السنوية: {6} ريال\nإجمالي الوعاء الزكوي: {7} ريال\n\nالمستحقات:\n---------\nمبلغ الزكاة: {8} ريال\nضريبة مسجلة في السجل (ليست ضريبة دخل محسوبة هنا): {9} ريال\nملاحظة: لا يُجمع البندان مستحقاً واحداً؛ لكل منهما إقراره وجهته\n\nالحالة: {11}\nتاريخ الدفع: {12}\n    ": "\nZakat and Tax Calculation Report\n===============================\nDate: {0}\nFiscal Year: {1}\n\nCompany Information:\n--------------\nCompany Name: {2}\nTax Number: {3}\nCommercial Registration: {4}\n\nCalculation Details:\n------------\nCapital: {5} SAR\nAnnual Profits: {6} SAR\nTotal Zakat Base: {7} SAR\n\nAmounts Due:\n---------\nZakat Amount: {8} SAR\nTax recorded on the record (not income tax computed here): {9} SAR\nNote: the two amounts are not summed into one liability; each has its own return and authority\n\nStatus: {11}\nPayment Date: {12}\n    "
+ "\nتقرير حساب الزكاة والضريبة\n===============================\nالتاريخ: {0}\nالسنة المالية: {1}\n\nمعلومات الشركة:\n--------------\nاسم الشركة: {2}\nالرقم الضريبي: {3}\nالسجل التجاري: {4}\n\nتفاصيل الحساب:\n------------\nرأس المال: {5} ريال\nالأرباح السنوية: {6} ريال\nإجمالي الوعاء الزكوي: {7} ريال\n\nالمستحقات:\n---------\nمبلغ الزكاة: {8} ريال\nضريبة مسجلة في السجل (ليست ضريبة دخل محسوبة هنا): {9} ريال\nملاحظة: لا يُجمع البندان مستحقاً واحداً؛ لكل منهما إقراره وجهته\n\nالحالة: {11}\nتاريخ الدفع: {12}\n    ": "\nZakat and Tax Calculation Report\n===============================\nDate: {0}\nFiscal Year: {1}\n\nCompany Information:\n--------------\nCompany Name: {2}\nTax Number: {3}\nCommercial Registration: {4}\n\nCalculation Details:\n------------\nCapital: {5} SAR\nAnnual Profits: {6} SAR\nTotal Zakat Base: {7} SAR\n\nAmounts Due:\n---------\nZakat Amount: {8} SAR\nTax recorded on the record (not income tax computed here): {9} SAR\nNote: the two amounts are not summed into one liability; each has its own return and authority\n\nStatus: {11}\nPayment Date: {12}\n    ",
+ "حالة غير معروفة": "Unknown status",
+ "عملية حقيقية": "Real operation",
+ "أؤكد التنفيذ الحقيقي والحفظ والترحيل": "Confirm real execution, save and posting",
+ "منتهية خدمته": "Terminated",
+ "مستقيل": "Resigned",
+ "في إجازة": "On leave",
+ "تحت التجربة": "On probation",
+ "لم تبدأ": "Not started",
+ "قيد المراجعة": "Under review",
+ "معاد": "Returned",
+ "انصراف مبكر": "Early leave",
+ "عن بعد": "Remote",
+ "ثابت": "Fixed",
+ "متغير": "Variable",
+ "نسبة مئوية": "Percentage"
 }

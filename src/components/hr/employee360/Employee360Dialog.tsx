@@ -47,8 +47,15 @@ const STATUS_LABEL: Record<string, string> = {
   resignation: "استقالة", termination: "إنهاء خدمة", contract_end: "انتهاء عقد",
   retirement: "تقاعد", death: "وفاة",
   owner: "المالك", hr: "الموارد البشرية", manager: "المدير", employee: "الموظف",
+  inactive: "غير نشط", terminated: "منتهية خدمته", resigned: "مستقيل",
+  suspended: "موقوف", on_leave: "في إجازة", probation: "تحت التجربة",
+  issued: "مصدرة", partially_paid: "مدفوعة جزئياً", overdue: "متأخرة",
+  in_progress: "قيد التنفيذ", todo: "لم تبدأ", not_started: "لم تبدأ",
+  under_review: "قيد المراجعة", submitted: "مقدم", returned: "معاد",
+  late: "متأخر", early_leave: "انصراف مبكر", remote: "عن بعد",
+  fixed: "ثابت", variable: "متغير", percentage: "نسبة مئوية",
 };
-const label = (v: string) => (v ? (STATUS_LABEL[v] ? tr(STATUS_LABEL[v]) : toLatinDigits(v)) : "—");
+const label = (v: string) => (v ? (STATUS_LABEL[v] ? tr(STATUS_LABEL[v]) : tr("حالة غير معروفة")) : "—");
 const money = (n: number) => formatCurrency(n);
 const day = (v: unknown) => {
   const s = str(v).slice(0, 10);
