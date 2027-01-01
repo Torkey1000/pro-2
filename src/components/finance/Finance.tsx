@@ -226,7 +226,7 @@ export default function Finance() {
   async function createInvoice(issue: boolean) {
     const name = partnerName.trim() || str(clients.find((c) => str(c.id) === clientId)?.name);
     if (!name) { toast({ title: tr("اكتب اسم العميل أو المورد"), variant: "destructive" }); return; }
-    if (!effectiveDraftLines.some((l) => l.description.trim() && num(l.quantity) > 0 && num(l.unit_price) > 0)) {
+    if (totals.total <= 0 || !effectiveDraftLines.some((l) => l.description.trim() && num(l.quantity) > 0 && num(l.unit_price) > 0)) {
       toast({ title: tr("أضف بنداً واحداً على الأقل بوصف وكمية وسعر"), variant: "destructive" }); return;
     }
     if (issue && (!accRP || !accRE || (totals.vat > 0 && !accVat))) {
@@ -239,35 +239,32 @@ export default function Finance() {
       invoices.filter((i) => i.kind === kind).map((i) => str(i.number)));
     const buyerBusiness = !!partnerVat.trim() || !!str(clients.find((c) => str(c.id) === clientId)?.cr_number);
     const documentType = kind === "sales" ? classifyDocument({ buyerIsBusiness: buyerBusiness, total: totals.total }) : "standard";
-    const res = await insertAdaptive("invoices", {
-      company_id: company?.id ?? null, kind, number, document_type: documentType,
-      client_id: clientId || null, partner_name: name,
-      partner_vat_number: partnerVat.trim() || null,
-      project_id: projectId || null, issue_date: issueDate, due_date: dueDate || null,
-      status: "draft", subtotal: totals.subtotal, discount: totals.discount,
-      taxable: totals.taxable, vat: totals.vat, total: totals.total,
-      receivable_payable_account_id: accRP || null,
-      revenue_expense_account_id: accRE || null, vat_account_id: accVat || null,
-      created_by: auth.user?.id ?? null,
+    const rpc = await callAtomic<Row>("create_invoice_atomic", {
+      p_invoice: {
+        company_id: company?.id ?? null, kind, number, document_type: documentType,
+        client_id: clientId || null, partner_name: name,
+        partner_vat_number: partnerVat.trim() || null,
+        project_id: projectId || null, issue_date: issueDate, due_date: dueDate || null,
+        status: "draft", subtotal: totals.subtotal, discount: totals.discount,
+        taxable: totals.taxable, vat: totals.vat, total: totals.total,
+        receivable_payable_account_id: accRP || null,
+        revenue_expense_account_id: accRE || null, vat_account_id: accVat || null,
+        created_by: auth.user?.id ?? null,
+      },
+      p_lines: effectiveDraftLines.filter((l) => l.description.trim()).map((l) => ({
+        description: l.description.trim(), quantity: num(l.quantity),
+        unit_price: num(l.unit_price), discount_percent: num(l.discount_percent),
+        vat_rate: l.vat_rate ?? 15,
+        ...(l.product_id ? { product_id: l.product_id } : {}),
+        ...(l.warehouse_id ? { warehouse_id: l.warehouse_id } : {}),
+      })),
     });
-    if (res.error || !res.data) {
+    if (rpc.error || !rpc.data) {
       setSaving(false);
-      toast({ title: tr("فشل حفظ الفاتورة"), description: res.error?.message, variant: "destructive" });
+      toast({ title: tr("فشل حفظ الفاتورة"), description: rpc.error ?? undefined, variant: "destructive" });
       return;
     }
-    const invoiceId = str(res.data.id);
-    const le = await db.from("invoice_lines").insert(effectiveDraftLines.filter((l) => l.description.trim()).map((l) => ({
-      company_id: company?.id ?? null, invoice_id: invoiceId, description: l.description.trim(),
-      quantity: num(l.quantity), unit_price: num(l.unit_price),
-      discount_percent: num(l.discount_percent), vat_rate: l.vat_rate ?? 15,
-      ...(l.product_id ? { product_id: l.product_id } : {}),
-      ...(l.warehouse_id ? { warehouse_id: l.warehouse_id } : {}),
-    })));
-    if (le.error) {
-      setSaving(false);
-      toast({ title: tr("فشل حفظ بنود الفاتورة"), description: le.error.message, variant: "destructive" });
-      return;
-    }
+    const invoiceId = str(rpc.data.invoice_id);
     if (issue) await issueInvoice({ id: invoiceId, kind, number, partner_name: name, issue_date: issueDate, ...totals, project_id: projectId || null,
       receivable_payable_account_id: accRP, revenue_expense_account_id: accRE, vat_account_id: accVat, partner_vat_number: partnerVat, document_type: documentType },
       effectiveDraftLines.filter((l) => l.description.trim()).map((l) => ({ ...l })));
@@ -665,32 +662,28 @@ export default function Finance() {
     const noteTotals = invoiceTotals(noteLines);
     const prefix = type === "credit_note" ? "CN" : "DN";
     const number = nextSequentialNumber(prefix, new Date().getFullYear(), invoices.map((i) => str(i.number)));
-    const res = await insertAdaptive("invoices", {
-      company_id: company?.id ?? null, kind: "sales", number, document_type: type,
-      client_id: str(inv.client_id) || null, partner_name: str(inv.partner_name),
-      partner_vat_number: str(inv.partner_vat_number) || null,
-      project_id: str(inv.project_id) || null, issue_date: today, status: "draft",
-      subtotal: noteTotals.subtotal, discount: noteTotals.discount, taxable: noteTotals.taxable,
-      vat: noteTotals.vat, total: noteTotals.total,
-      receivable_payable_account_id: str(inv.receivable_payable_account_id) || null,
-      revenue_expense_account_id: str(inv.revenue_expense_account_id) || null,
-      vat_account_id: str(inv.vat_account_id) || null,
-      original_invoice_id: str(inv.id), original_number: str(inv.number), note_reason: reason.trim(),
-      notes: `${tr(DOC_TITLE[type])} — ${tr("مرجع")} ${str(inv.number)}: ${reason.trim()}`,
+    const rpc = await callAtomic<Row>("create_invoice_atomic", {
+      p_invoice: {
+        company_id: company?.id ?? null, kind: "sales", number, document_type: type,
+        client_id: str(inv.client_id) || null, partner_name: str(inv.partner_name),
+        partner_vat_number: str(inv.partner_vat_number) || null,
+        project_id: str(inv.project_id) || null, issue_date: today, status: "draft",
+        subtotal: noteTotals.subtotal, discount: noteTotals.discount, taxable: noteTotals.taxable,
+        vat: noteTotals.vat, total: noteTotals.total,
+        receivable_payable_account_id: str(inv.receivable_payable_account_id) || null,
+        revenue_expense_account_id: str(inv.revenue_expense_account_id) || null,
+        vat_account_id: str(inv.vat_account_id) || null,
+        original_invoice_id: str(inv.id), original_number: str(inv.number), note_reason: reason.trim(),
+        notes: `${tr(DOC_TITLE[type])} — ${tr("مرجع")} ${str(inv.number)}: ${reason.trim()}`,
+      },
+      p_lines: noteLines.map((l) => ({
+        description: l.description, quantity: l.quantity, unit_price: l.unit_price,
+        discount_percent: l.discount_percent, vat_rate: l.vat_rate,
+        ...(l.product_id ? { product_id: l.product_id } : {}),
+        ...(l.warehouse_id ? { warehouse_id: l.warehouse_id } : {}),
+      })),
     });
-    if (res.error || !res.data) { toast({ title: tr("فشل إنشاء الإشعار"), description: res.error?.message, variant: "destructive" }); return; }
-    const le = await db.from("invoice_lines").insert(noteLines.map((l) => ({
-      company_id: company?.id ?? null, invoice_id: str(res.data?.id), description: l.description,
-      quantity: l.quantity, unit_price: l.unit_price,
-      discount_percent: l.discount_percent, vat_rate: l.vat_rate,
-      ...(l.product_id ? { product_id: l.product_id } : {}),
-      ...(l.warehouse_id ? { warehouse_id: l.warehouse_id } : {}),
-    })));
-    if (le.error) {
-      toast({ title: tr("فشل حفظ بنود الإشعار"), description: le.error.message, variant: "destructive" });
-      await load();
-      return;
-    }
+    if (rpc.error || !rpc.data) { toast({ title: tr("فشل إنشاء الإشعار"), description: rpc.error ?? undefined, variant: "destructive" }); return; }
     toast({ title: type === "credit_note"
       ? tr("أُنشئ الإشعار الدائن مسودة بسقف الأصلية؛ إصداره يعيد المخزون المتتبع ويعكس تكلفته")
       : tr("أُنشئ الإشعار مسودة؛ راجعه ثم أصدره ورحّل قيده") });

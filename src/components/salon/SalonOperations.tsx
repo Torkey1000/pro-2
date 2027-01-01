@@ -12,6 +12,7 @@ import { newIdempotencyKey } from "@/lib/accountRoles";
 import { defaultAccount } from "@/lib/accountRoles";
 import type { Account } from "@/components/accounting/ledger/calc";
 import { logAudit } from "@/lib/audit";
+import { salonInvoiceAuditEvent, type SalonAuditEvent } from "./auditOutcome";
 import { zatcaQrBase64 } from "@/components/finance/calc";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import GuidedOperation, { type GuidedResult } from "@/components/guided/GuidedOperation";
@@ -116,6 +117,7 @@ export default function SalonOperations() {
     }
     setExecuting(true);
     const outcome: BiText[] = [];
+    let auditEvent: SalonAuditEvent | null = null;
     try {
       const company = await fetchCurrentCompany();
       const companyId = str(company?.id) || null;
@@ -148,9 +150,11 @@ export default function SalonOperations() {
         const revAcc = defaultAccount(accounts, "service_revenue");
         const vatAcc = defaultAccount(accounts, "vat_payable");
         if (!client || !service) {
+          auditEvent = salonInvoiceAuditEvent(who, null, "العميلة أو الخدمة المختارة لم تعد موجودة");
           outcome.push(T("لم تُنفذ: العميلة أو الخدمة المختارة لم تعد موجودة؛ حدّث الصفحة واختر من جديد.",
             "Not executed: selected client or service no longer exists; refresh and choose again."));
         } else if (!cashAcc || !revAcc || (vat.vat > 0 && !vatAcc) || (num(v.card) > 0 && !cardAcc)) {
+          auditEvent = salonInvoiceAuditEvent(who, null, "شجرة الحسابات غير جاهزة");
           outcome.push(T("لم تُنفذ: شجرة الحسابات غير جاهزة بعد. طبّق هجرة شجرة الحسابات أو راجع قسم المحاسبة.",
             "Not executed: chart of accounts not ready. Apply the chart seed migration or check Accounting."));
         } else {
@@ -171,11 +175,8 @@ export default function SalonOperations() {
             p_cash: num(v.cash), p_card: num(v.card),
             p_journal_lines: journalLines,
           });
-          if (!rpc.missingRpc) {
-            if (rpc.error) {
-              outcome.push(T(`لم تُحفظ الفاتورة؛ لم يُكتب شيء جزئي: ${rpc.error}`,
-                `Invoice not saved; nothing partial written: ${rpc.error}`));
-            } else {
+          auditEvent = salonInvoiceAuditEvent(who, rpc);
+          if (!rpc.error) {
               const number = str(rpc.data?.number);
               const qr = zatcaQrBase64({ number, issue_date: today, issue_time: issueTime,
                 seller: { name: str(company?.name) || "المنشأة", vat_number: str(company?.vat_number) || str(company?.tax_number) },
@@ -188,10 +189,9 @@ export default function SalonOperations() {
               outcome.push(T(
                 `تمت العملية حقيقياً: فاتورة ${number} للعميلة ${str(client.name)} عن خدمة ${str(service.name_ar)}، مصدرة ومدفوعة وقيد مرحّل متوازن${registered ? ` (ضريبة ${vat.vat})` : " بلا ضريبة لعدم التسجيل الضريبي"}.`,
                 `Real operation done: invoice ${number} for ${str(client.name)}, service ${str(service.name_ar)}, issued, paid, balanced journal${registered ? ` (VAT ${vat.vat})` : " with no VAT as not VAT-registered"}.`));
-            }
           } else {
-            outcome.push(T("لم تُنفذ الفاتورة: الدالة الذرية غير مطبقة في قاعدة البيانات؛ طبّق الهجرات أولاً. لم يُكتب شيء جزئي.",
-              "Invoice not executed: atomic function not applied in the database; apply migrations first. Nothing partial written."));
+            outcome.push(T(`لم تُحفظ الفاتورة؛ لم يُكتب شيء جزئي: ${rpc.error}`,
+              `Invoice not saved; nothing partial written: ${rpc.error}`));
           }
         }
       } else if (op.key === "daily_expense_purchasing") {
@@ -214,10 +214,11 @@ export default function SalonOperations() {
         outcome.push(T("سُجلت العملية وخطواتها محاكاة في سجل التدقيق باسم المشغّل ووقتها",
           "Operation and its steps audit-logged as simulation with operator and time"));
       }
-      await logAudit("salon", op.key, "guided_execute",
-        op.key === "invoice_pay"
-          ? `${who} نفذ فاتورة صالون حقيقية بدخول مالك فقط`
-          : `${who} نفذ محاكاة ${op.key} بدخول مالك فقط`);
+      const finalAudit = auditEvent ?? {
+        action: "guided_execute",
+        reason: `${who} نفذ محاكاة ${op.key} بدخول مالك فقط`,
+      };
+      await logAudit("salon", op.key, finalAudit.action, finalAudit.reason);
       outcome.push(T("كل خطوة مسجلة بمن أكملها ومتى في سجل التدقيق (الحوكمة)", "Every step recorded with who completed it and when in the audit log (Governance)"));
     } finally {
       setExecuting(false);
