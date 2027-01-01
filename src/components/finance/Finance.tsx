@@ -174,6 +174,9 @@ export default function Finance() {
   const vatRegistered = company?.vat_registered === true;
   const effectiveDraftLines = linesByVatRegistration(draftLines, vatRegistered);
   const totals = invoiceTotals(effectiveDraftLines);
+  const invoiceFormValid = !!(partnerName.trim() || clientId)
+    && effectiveDraftLines.some((l) => l.description.trim() && num(l.quantity) > 0 && num(l.unit_price) > 0);
+  const invoiceIssueValid = invoiceFormValid && !!accRP && !!accRE && (totals.vat <= 0 || !!accVat);
   const sales = invoices.filter((i) => i.kind === "sales");
   const purchases = invoices.filter((i) => i.kind === "purchase");
   const agingOf = (list: Row[]) => aging(
@@ -1004,8 +1007,8 @@ export default function Finance() {
                 <span>{tr("الضريبة")}: {fmt(totals.vat)}</span>
                 <span className="font-bold">{tr("الإجمالي")}: {fmt(totals.total)} {tr("ريال")}</span>
                 <span className="flex-1" />
-                <Button variant="secondary" disabled={saving} onClick={() => void createInvoice(false)}>{tr("حفظ مسودة")}</Button>
-                <Button disabled={saving} onClick={() => void createInvoice(true)}>{tr("إصدار وترحيل القيد")}</Button>
+                <Button variant="secondary" disabled={saving || !invoiceFormValid} onClick={() => void createInvoice(false)}>{tr("حفظ مسودة")}</Button>
+                <Button disabled={saving || !invoiceIssueValid} onClick={() => void createInvoice(true)}>{tr("إصدار وترحيل القيد")}</Button>
               </div>
               <p className="text-sm text-muted-foreground">
                 {tr("الإصدار يولّد قيداً مرحَّلاً مرتبطاً بالفاتورة، وكل تحصيل أو سداد يولّد قيده. تجهيز ZATCA محلي: QR وXML فقط، غير مربوط بمنصة فاتورة ولا اعتماد مدعى.")}

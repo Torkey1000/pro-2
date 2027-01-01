@@ -309,13 +309,6 @@ export default function Attendance() {
     const leaveResult = await callAtomic<ApprovedLeaveDay[]>("attendance_approved_leave_days", {
       p_company_id: str(company.id), p_year: periodYear, p_month: periodMonth,
     });
-    if (leaveResult.missingRpc) {
-      setSaving(false);
-      toast({ title: tr("ميزة ربط الإجازات بالحضور غير مفعّلة بعد"),
-        description: tr("طبّق هجرة ربط الإجازات بالحضور قبل توليد الملخص. لم يُحفظ أي ملخص؛ تسجيل الحضور اليومي ما زال متاحاً."),
-        variant: "destructive" });
-      return;
-    }
     if (leaveResult.error) {
       setSaving(false);
       toast({ title: tr("تعذر تحميل الحضور"), description: leaveResult.error, variant: "destructive" });

@@ -7,12 +7,11 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/i18n";
-import { callAtomic, db, fmt, insertJournal, num, str, type Row } from "@/lib/ops";
+import { callAtomic, db, fmt, num, str, type Row } from "@/lib/ops";
 import { newIdempotencyKey } from "@/lib/accountRoles";
-import { defaultAccount, sourceKey } from "@/lib/accountRoles";
+import { defaultAccount } from "@/lib/accountRoles";
 import type { Account } from "@/components/accounting/ledger/calc";
 import { logAudit } from "@/lib/audit";
-import { nextSequentialNumber } from "@/components/finance/invoiceCompliance";
 import { zatcaQrBase64 } from "@/components/finance/calc";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import GuidedOperation, { type GuidedResult } from "@/components/guided/GuidedOperation";
@@ -191,46 +190,8 @@ export default function SalonOperations() {
                 `Real operation done: invoice ${number} for ${str(client.name)}, service ${str(service.name_ar)}, issued, paid, balanced journal${registered ? ` (VAT ${vat.vat})` : " with no VAT as not VAT-registered"}.`));
             }
           } else {
-            // ما قبل هجرة مرحلة 4: مسار قديم معلن، ربط العميلة والخدمة
-            // محفوظ لكن الحفظ ليس ذرياً بعد.
-            const invRes = await db.from("invoices").select("number,company_id");
-            const number = nextSequentialNumber("INV", new Date().getFullYear(),
-              ((invRes.data ?? []) as Record<string, unknown>[])
-                .filter((i) => !i.company_id || i.company_id === companyId).map((i) => str(i.number)));
-            const res = await db.from("invoices").insert({
-              company_id: companyId, kind: "sales", number, document_type: "simplified",
-              client_id: clientId, partner_name: str(client.name),
-              issue_date: today, status: "issued",
-              subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total,
-            }).select("id").single();
-            if (res.error || !res.data) {
-              outcome.push(T(`تعذر حفظ الفاتورة: ${res.error?.message ?? ""}`, `Invoice save failed: ${res.error?.message ?? ""}`));
-            } else {
-              const invId = str(res.data.id);
-              await db.from("invoice_lines").insert({
-                company_id: companyId, invoice_id: invId, product_id: serviceId,
-                description: str(service.name_ar), quantity: 1,
-                unit_price: vat.taxable, discount_percent: 0, vat_rate: registered ? 15 : 0,
-              });
-              if (num(v.cash) > 0) await db.from("invoice_payments").insert({
-                company_id: companyId, invoice_id: invId, amount: num(v.cash),
-                payment_date: today, method: "cash" });
-              if (num(v.card) > 0) await db.from("invoice_payments").insert({
-                company_id: companyId, invoice_id: invId, amount: num(v.card),
-                payment_date: today, method: "card" });
-              const journal = await insertJournal(`فاتورة صالون ${number}`, today, number, journalLines,
-                { idempotencyKey: sourceKey("salon-invoice", invId) });
-              const qr = zatcaQrBase64({ number, issue_date: today, issue_time: issueTime,
-                seller: { name: str(company?.name) || "المنشأة", vat_number: str(company?.vat_number) || str(company?.tax_number) },
-                buyer: { name: str(client.name), vat_number: str(client.vat_number) }, lines: [],
-                totals: { subtotal: vat.taxable, discount: 0, taxable: vat.taxable, vat: vat.vat, total: vat.total } });
-              await db.from("invoices").update({ journal_entry_id: journal.id, zatca_qr: qr, issue_time: issueTime }).eq("id", invId);
-              outcome.push(journal.error
-                ? T(`حُفظت الفاتورة ${number} مرتبطة بالعميلة والخدمة؛ تعذر ترحيل القيد: ${journal.error}. طبّق هجرة مرحلة 4 للحفظ الذري.`,
-                    `Invoice ${number} saved linked to client and service; journal failed: ${journal.error}. Apply phase 4 migration for atomic save.`)
-                : T(`تمت العملية حقيقياً: فاتورة ${number} للعميلة ${str(client.name)} عن خدمة ${str(service.name_ar)} مصدرة ومدفوعة وقيد مرحّل (مسار ما قبل هجرة مرحلة 4).`,
-                    `Real operation done: invoice ${number} for ${str(client.name)}, service ${str(service.name_ar)}, issued, paid, journal posted (pre-phase-4 path).`));
-            }
+            outcome.push(T("لم تُنفذ الفاتورة: الدالة الذرية غير مطبقة في قاعدة البيانات؛ طبّق الهجرات أولاً. لم يُكتب شيء جزئي.",
+              "Invoice not executed: atomic function not applied in the database; apply migrations first. Nothing partial written."));
           }
         }
       } else if (op.key === "daily_expense_purchasing") {
@@ -383,6 +344,7 @@ export default function SalonOperations() {
             </div>
           )}
           <GuidedOperation key={`${op.key}-${role}`} op={op}
+            mode={op.key === "invoice_pay" ? "real" : "simulation"}
             summaryLines={(v) => summaryFor(op, v)}
             onExecute={execute} executing={executing} />
         </div>

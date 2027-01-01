@@ -7,8 +7,8 @@ import { newIdempotencyKey } from "@/lib/accountRoles";
 
 /* أدوات مشتركة لوحدات التشغيل: عميل مرن، ترحيل قيد ذري عبر RPC
    بمفتاح منع تكرار، وحسابات افتراضية بالمعنى (accountRoles).
-   الرجوع للمسار القديم فقط إن غابت دالة RPC (هجرة مرحلة 3 غير
-   مطبقة بعد) ويُعلن في النتيجة؛ خطأ عمل من RPC لا يُبتلع أبداً. */
+   لا رجوع غير ذري: غياب دالة RPC خطأ صريح يوقف العملية ولا يكتب
+   شيئاً جزئياً؛ خطأ عمل من RPC لا يُبتلع أبداً. */
 
 export type Row = Record<string, unknown>;
 export type DbError = { message: string; code?: string } | null;
@@ -39,7 +39,7 @@ export const isMissingRpc = (e: DbError) =>
 export interface AtomicResult<T = Row> {
   data: T | null;
   error: string | null;
-  /** true إن غابت الهجرة فيجوز للمستدعي مساره القديم المعلن. */
+  /** محفوظ للتوافق؛ دائماً false لأن غياب RPC خطأ صريح لا مسار بديل. */
   missingRpc: boolean;
 }
 
@@ -47,7 +47,9 @@ export interface AtomicResult<T = Row> {
 export async function callAtomic<T = Row>(fn: string, args: Row): Promise<AtomicResult<T>> {
   const res = await db.rpc(fn, args);
   if (!res.error) return { data: (res.data as T) ?? null, error: null, missingRpc: false };
-  if (isMissingRpc(res.error)) return { data: null, error: null, missingRpc: true };
+  if (isMissingRpc(res.error))
+    return { data: null, missingRpc: false,
+      error: `الدالة الذرية ${fn} غير مطبقة في قاعدة البيانات؛ طبّق الهجرات أولاً. لم يُكتب شيء.` };
   return { data: null, error: res.error.message, missingRpc: false };
 }
 
@@ -64,7 +66,6 @@ export async function lockedPeriodError(date: string): Promise<string | null> {
 export interface JournalResult {
   id: string | null;
   error: string | null;
-  /** true إن رُحِّل بالمسار القديم لغياب هجرة مرحلة 3 (معلن لا صامت). */
   legacy?: boolean;
 }
 
@@ -100,39 +101,5 @@ export async function insertJournal(
       line_description: l.line_description ?? null,
     })),
   });
-  if (!rpc.missingRpc)
-    return rpc.error ? { id: null, error: rpc.error } : { id: str(rpc.data) || null, error: null };
-  return insertJournalLegacy(description, date, ref, lines, companyId, opts?.reversalOf);
-}
-
-/** مسار ما قبل هجرة مرحلة 3 فقط: مسودة ثم بنود ثم ترحيل، مع تجاوز تعارض الرقم. */
-async function insertJournalLegacy(
-  description: string, date: string, ref: string, lines: JournalLineInput[],
-  companyId: string, reversalOf?: string,
-): Promise<JournalResult> {
-  const { data: auth } = await db.auth.getUser();
-  const existing = await db.from("journal_entries_v2").select("entry_no").order("entry_no", { ascending: false });
-  let nextNo = (existing.data ?? []).reduce((m, e) => Math.max(m, num(e.entry_no)), 0) + 1;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const res = await db.from("journal_entries_v2").insert({
-      company_id: companyId,
-      entry_no: nextNo, entry_date: date, description, document_ref: ref,
-      status: "draft", created_by: auth.user?.id ?? null,
-      reversal_of: reversalOf ?? null,
-    }).select("id").single();
-    if (!res.error && res.data) {
-      const entryId = str(res.data.id);
-      const le = await db.from("journal_lines").insert(lines.map((l) => ({ ...l, entry_id: entryId, company_id: companyId })));
-      if (le.error) return { id: null, error: le.error.message, legacy: true };
-      const pe = await db.from("journal_entries_v2")
-        .update({ status: "posted", posted_by: auth.user?.id ?? null }).eq("id", entryId);
-      if (pe.error) return { id: null, error: pe.error.message, legacy: true };
-      return { id: entryId, error: null, legacy: true };
-    }
-    if (!res.error || !/duplicate|unique/i.test(res.error.message)) {
-      return { id: null, error: res.error?.message ?? "journal", legacy: true };
-    }
-    nextNo += 1;
-  }
-  return { id: null, error: "entry_no", legacy: true };
+  return rpc.error ? { id: null, error: rpc.error } : { id: str(rpc.data) || null, error: null };
 }
