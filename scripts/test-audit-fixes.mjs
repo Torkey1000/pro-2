@@ -1,6 +1,8 @@
 import assert from "node:assert";
 import fs from "node:fs";
 import { mapEmployeeImport } from "../src/components/hr/importCalc.ts";
+import { atomicResult } from "../src/lib/atomicResult.ts";
+import { salonInvoiceAuditEvent } from "../src/components/salon/auditOutcome.ts";
 
 const read = (path) => fs.readFileSync(path, "utf8");
 const migration = read("supabase/migrations/20261229100000_audit_remediation_phase6.sql");
@@ -56,19 +58,49 @@ assert.ok(migration.includes("where lr.company_id is null and e.company_id = p_c
 assert.ok(migration.includes("توجد إجازات معتمدة بلا شركة مرتبطة"));
 assert.ok(!/select[^;]*lr\.reason/is.test(migration));
 const attendanceUi = read("src/components/attendance/Attendance.tsx");
-assert.ok(attendanceUi.includes("if (leaveResult.missingRpc)"));
-assert.ok(attendanceUi.includes("ميزة ربط الإجازات بالحضور غير مفعّلة بعد"));
-assert.ok(attendanceUi.includes("لم يُحفظ أي ملخص"));
-const missingRpcStart = attendanceUi.indexOf("if (leaveResult.missingRpc)");
-const missingRpcEnd = attendanceUi.indexOf("const approvedLeaveDays", missingRpcStart);
-assert.ok(missingRpcEnd > missingRpcStart && attendanceUi.slice(missingRpcStart, missingRpcEnd).includes("return;"));
+assert.ok(!attendanceUi.includes("missingRpc"), "لا فرع missingRpc ميت في الحضور");
 
-// خطأ إدراج البنود يوقف إصدار الفاتورة قبل استدعاء issueInvoice.
-const finance = read("src/components/finance/Finance.tsx");
-const lineFailure = finance.indexOf("if (le.error) {");
-const lineFailureReturn = finance.indexOf("return;", lineFailure);
-const issueCall = finance.indexOf("if (issue) await issueInvoice", lineFailure);
-assert.ok(lineFailure >= 0 && lineFailureReturn > lineFailure && issueCall > lineFailureReturn);
+// عقد missingRpc الجديد: غياب الدالة خطأ صريح وmissingRpc=false دائماً.
+const rpcOk = atomicResult("create_salon_invoice_atomic", { data: { number: "INV-1" }, error: null });
+assert.deepEqual(rpcOk, { data: { number: "INV-1" }, error: null, missingRpc: false });
+const rpcFail = atomicResult("create_salon_invoice_atomic", { data: null, error: { message: "رفض خادمي", code: "P0001" } });
+assert.equal(rpcFail.missingRpc, false);
+assert.equal(rpcFail.error, "رفض خادمي");
+const rpcMissing = atomicResult("create_salon_invoice_atomic", { data: null, error: { message: "Could not find the function", code: "PGRST202" } });
+assert.equal(rpcMissing.missingRpc, false);
+assert.ok(rpcMissing.error.includes("غير مطبقة") && rpcMissing.error.includes("لم يُكتب شيء"));
+
+// تدقيق الصالون: نجاح RPC وحده guided_execute؛ الفشل والغياب guided_execute_failed.
+assert.equal(salonInvoiceAuditEvent("المالك", rpcOk).action, "guided_execute");
+for (const bad of [rpcFail, rpcMissing, null]) {
+  const ev = salonInvoiceAuditEvent("المالك", bad);
+  assert.equal(ev.action, "guided_execute_failed");
+  assert.ok(ev.reason.includes("لم تُصدر"));
+}
+assert.equal(salonInvoiceAuditEvent("المالك", null, "شجرة الحسابات غير جاهزة").action, "guided_execute_failed");
+const salonUi = read("src/components/salon/SalonOperations.tsx");
+assert.ok(salonUi.includes("auditEvent = salonInvoiceAuditEvent(who, rpc)"));
+assert.ok(!salonUi.includes('logAudit("salon", op.key, "guided_execute"'));
+
+// حماية خادمية للفاتورة الفارغة/الصفرية في الإنشاء والإصدار.
+const guard = read("supabase/migrations/20270101010000_invoice_nonempty_guard.sql");
+assert.ok(guard.includes("create or replace function public.create_invoice_atomic"));
+assert.ok(guard.includes("لا يمكن إنشاء فاتورة بلا بند صالح"));
+assert.ok(guard.includes("لا يمكن إنشاء فاتورة بإجمالي صفري"));
+assert.ok(guard.includes("invoices_positive_total_guard"));
+assert.ok(guard.includes("invoices_issued_lines_guard"));
+assert.ok(guard.includes("deferrable initially deferred"));
+assert.ok(guard.includes("assert_invoice_valid_lines"));
+assert.ok(migration.includes("if v_line_count = 0 or v_inv.total <= 0"));
+const financeUi = read("src/components/finance/Finance.tsx");
+assert.equal((financeUi.match(/create_invoice_atomic/g) || []).length, 2);
+assert.ok(!financeUi.includes('insertAdaptive("invoices"'));
+
+// إنشاء الفاتورة ذري: فشل RPC يعود قبل issueInvoice، فلا رأس بلا بنود.
+const createRpc = financeUi.indexOf('callAtomic<Row>("create_invoice_atomic"');
+const createFailReturn = financeUi.indexOf("return;", financeUi.indexOf("if (rpc.error || !rpc.data)", createRpc));
+const issueCall = financeUi.indexOf("if (issue) await issueInvoice", createRpc);
+assert.ok(createRpc >= 0 && createFailReturn > createRpc && issueCall > createFailReturn);
 
 // التصدير يستخدم UUID محفوظاً أو معرف الفاتورة الثابت؛ لا randomUUID في XML.
 const financeCalc = read("src/components/finance/calc.ts");
@@ -78,4 +110,4 @@ assert.ok(!financeCalc.includes("crypto.randomUUID()"));
 
 // الهجرة إصلاحية ولا تمحو سجلات أو جداول.
 assert.ok(!/\b(drop\s+table|drop\s+column|delete\s+from|truncate)\b/i.test(migration));
-console.log("audit fixes: import, accounting, receipts, privacy, attendance, XML and save guard OK");
+console.log("audit fixes: import, accounting, receipts, privacy, missingRpc contract, salon audit, empty-invoice server guard, XML and save guard OK");

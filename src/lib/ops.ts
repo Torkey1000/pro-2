@@ -4,6 +4,8 @@ import type { JournalLineInput } from "@/components/accounting/ledger/calc";
 import { lockedPeriodMessage, type AccountingPeriod } from "@/components/periods/calc";
 import { fetchCurrentCompanyId } from "@/lib/currentCompany";
 import { newIdempotencyKey } from "@/lib/accountRoles";
+import { atomicResult, isMissingRpcError, type AtomicResult } from "@/lib/atomicResult";
+export type { AtomicResult };
 
 /* أدوات مشتركة لوحدات التشغيل: عميل مرن، ترحيل قيد ذري عبر RPC
    بمفتاح منع تكرار، وحسابات افتراضية بالمعنى (accountRoles).
@@ -32,25 +34,11 @@ export const isMissingTable = (e: DbError) =>
   !!e && /does not exist|not find the table|schema cache|42P01|PGRST205/i.test(e.message || "");
 
 /** دالة RPC غير موجودة بعد (هجرة غير مطبقة) لا خطأ عمل. */
-export const isMissingRpc = (e: DbError) =>
-  !!e && (e.code === "PGRST202" || e.code === "42883"
-    || /could not find the function|function .* does not exist|schema cache/i.test(e.message || ""));
+export const isMissingRpc = isMissingRpcError;
 
-export interface AtomicResult<T = Row> {
-  data: T | null;
-  error: string | null;
-  /** محفوظ للتوافق؛ دائماً false لأن غياب RPC خطأ صريح لا مسار بديل. */
-  missingRpc: boolean;
-}
-
-/** نداء RPC ذري: خطأ العمل يعود صريحاً، وغياب الدالة وحده missingRpc. */
+/** نداء RPC ذري: خطأ العمل وغياب الدالة كلاهما خطأ صريح، بلا رجوع غير ذري. */
 export async function callAtomic<T = Row>(fn: string, args: Row): Promise<AtomicResult<T>> {
-  const res = await db.rpc(fn, args);
-  if (!res.error) return { data: (res.data as T) ?? null, error: null, missingRpc: false };
-  if (isMissingRpc(res.error))
-    return { data: null, missingRpc: false,
-      error: `الدالة الذرية ${fn} غير مطبقة في قاعدة البيانات؛ طبّق الهجرات أولاً. لم يُكتب شيء.` };
-  return { data: null, error: res.error.message, missingRpc: false };
+  return atomicResult<T>(fn, await db.rpc(fn, args));
 }
 
 /**
