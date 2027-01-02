@@ -45,3 +45,30 @@ export function auditSaveMessage(results: boolean[]): { ar: string; en: string }
         en: "Warning: the audit log could not be fully saved; the operation above stands as described, but its steps are not audit-documented — check audit permissions/migrations and retry",
       };
 }
+
+export type AuditLogger = (
+  module: string, entity: string, action: string, reason?: string,
+) => Promise<boolean>;
+
+/**
+ * المسار الفعلي لتدقيق فاتورة الصالون: يبني الحدث من نتيجة RPC ثم
+ * يستدعي logAudit الحقيقي، ويعيد هل حُفظ فعلاً ورسالة العرض الصادقة.
+ */
+export async function recordSalonInvoiceAudit(
+  log: AuditLogger,
+  entity: string,
+  who: string,
+  rpc: AtomicResult | null,
+  preflightError?: string,
+): Promise<{ event: SalonAuditEvent; saved: boolean; message: { ar: string; en: string } }> {
+  const event = salonInvoiceAuditEvent(who, rpc, preflightError);
+  const saved = await recordAuditEvent(log, entity, event);
+  return { event, saved, message: auditSaveMessage([saved]) };
+}
+
+/** حفظ حدث تدقيق مبني فعلاً عبر logAudit وإعادة نتيجة الحفظ كما هي. */
+export async function recordAuditEvent(
+  log: AuditLogger, entity: string, event: SalonAuditEvent,
+): Promise<boolean> {
+  return log("salon", entity, event.action, event.reason);
+}

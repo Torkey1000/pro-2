@@ -12,7 +12,7 @@ import { newIdempotencyKey } from "@/lib/accountRoles";
 import { defaultAccount } from "@/lib/accountRoles";
 import type { Account } from "@/components/accounting/ledger/calc";
 import { logAudit } from "@/lib/audit";
-import { auditSaveMessage, salonInvoiceAuditEvent, type SalonAuditEvent } from "./auditOutcome";
+import { auditSaveMessage, recordAuditEvent, salonInvoiceAuditEvent, type SalonAuditEvent } from "./auditOutcome";
 import { zatcaQrBase64 } from "@/components/finance/calc";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import GuidedOperation, { type GuidedResult } from "@/components/guided/GuidedOperation";
@@ -219,7 +219,7 @@ export default function SalonOperations() {
         action: "guided_execute",
         reason: `${who} نفذ محاكاة ${op.key} بدخول مالك فقط`,
       };
-      auditResults.push(await logAudit("salon", op.key, finalAudit.action, finalAudit.reason));
+      auditResults.push(await recordAuditEvent(logAudit, op.key, finalAudit));
       const auditMsg = auditSaveMessage(auditResults);
       outcome.push(T(auditMsg.ar, auditMsg.en));
     } finally {
