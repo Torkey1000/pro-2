@@ -60,7 +60,8 @@
     "test:phase5": "node scripts/test-phase5.mjs",
     "test:employee-partner-fix": "node --experimental-strip-types scripts/test-employee-partner-fix.mjs",
     "test:partner-owner-visibility": "node --experimental-strip-types scripts/test-partner-owner-visibility.mjs",
-    "test:department-job-title-rls": "node scripts/test-department-job-title-rls.mjs"
+    "test:department-job-title-rls": "node scripts/test-department-job-title-rls.mjs",
+    "test:invoice-db": "node scripts/test-invoice-db.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

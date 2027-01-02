@@ -12,7 +12,7 @@ import { newIdempotencyKey } from "@/lib/accountRoles";
 import { defaultAccount } from "@/lib/accountRoles";
 import type { Account } from "@/components/accounting/ledger/calc";
 import { logAudit } from "@/lib/audit";
-import { salonInvoiceAuditEvent, type SalonAuditEvent } from "./auditOutcome";
+import { auditSaveMessage, salonInvoiceAuditEvent, type SalonAuditEvent } from "./auditOutcome";
 import { zatcaQrBase64 } from "@/components/finance/calc";
 import { fetchCurrentCompany } from "@/lib/currentCompany";
 import GuidedOperation, { type GuidedResult } from "@/components/guided/GuidedOperation";
@@ -118,13 +118,14 @@ export default function SalonOperations() {
     setExecuting(true);
     const outcome: BiText[] = [];
     let auditEvent: SalonAuditEvent | null = null;
+    const auditResults: boolean[] = [];
     try {
       const company = await fetchCurrentCompany();
       const companyId = str(company?.id) || null;
       const who = op.key === "invoice_pay" ? operator.trim() : `${SIM}${operator.trim()}`;
       for (const c of result.completions) {
-        await logAudit("salon", op.key, `guided_step:${c.step}`,
-          `${who} أكمل الخطوة ${c.at}`);
+        auditResults.push(await logAudit("salon", op.key, `guided_step:${c.step}`,
+          `${who} أكمل الخطوة ${c.at}`));
       }
       if (op.key === "client_booking") {
         const res = await db.from("clients").insert({
@@ -132,8 +133,8 @@ export default function SalonOperations() {
           name: SIM + (v.client_name ?? ""), phone: v.client_mobile ?? null, type: "individual",
         }).select("id").single();
         outcome.push(res.error
-          ? T(`سُجلت الخطوات في التدقيق؛ حفظ العميل في العملاء تعذر: ${res.error.message}`, `Steps audit-logged; client save failed: ${res.error.message}`)
-          : T("حُفظ عميل محاكاة موسوم في العملاء، والحجز في سجل التدقيق حتى تُطبق هجرة جداول الصالون", "Labelled simulation client saved in Clients; booking in audit until salon tables migration is applied"));
+          ? T(`حفظ العميل في العملاء تعذر: ${res.error.message}`, `Client save failed: ${res.error.message}`)
+          : T("حُفظ عميل محاكاة موسوم في العملاء؛ الحجز يوثق في سجل التدقيق حتى تُطبق هجرة جداول الصالون", "Labelled simulation client saved in Clients; booking is audit-documented until salon tables migration is applied"));
       } else if (op.key === "invoice_pay") {
         // عملية حقيقية بلا شارة محاكاة: عميلة وخدمة مسجلتان، ضريبة
         // حسب تسجيل المنشأة، حفظ ذري (فاتورة+بند+دفع+قيد) عبر RPC.
@@ -208,18 +209,19 @@ export default function SalonOperations() {
           : T(`حُفظت مسودة ${number} موسومة محاكاة؛ الاعتماد والترحيل من المشتريات`,
               `Draft ${number} saved labelled simulation; approval and posting from Purchasing`));
       } else if (op.key === "attendance_absence") {
-        outcome.push(T("سُجل الحضور/الغياب محاكاة في التدقيق؛ التسجيل الرسمي من شاشة الحضور والانصراف لموظف مسجل، والغياب يفتح متابعة بلا جزاء تلقائي",
-          "Attendance/absence simulation audit-logged; official entry from Attendance for a registered employee, absence opens follow-up with no automatic penalty"));
+        outcome.push(T("الحضور/الغياب محاكاة؛ التسجيل الرسمي من شاشة الحضور والانصراف لموظف مسجل، والغياب يفتح متابعة بلا جزاء تلقائي",
+          "Attendance/absence is simulation; official entry from Attendance for a registered employee, absence opens follow-up with no automatic penalty"));
       } else {
-        outcome.push(T("سُجلت العملية وخطواتها محاكاة في سجل التدقيق باسم المشغّل ووقتها",
-          "Operation and its steps audit-logged as simulation with operator and time"));
+        outcome.push(T("العملية محاكاة موسومة باسم المشغّل ووقتها",
+          "Operation is labelled simulation with operator and time"));
       }
       const finalAudit = auditEvent ?? {
         action: "guided_execute",
         reason: `${who} نفذ محاكاة ${op.key} بدخول مالك فقط`,
       };
-      await logAudit("salon", op.key, finalAudit.action, finalAudit.reason);
-      outcome.push(T("كل خطوة مسجلة بمن أكملها ومتى في سجل التدقيق (الحوكمة)", "Every step recorded with who completed it and when in the audit log (Governance)"));
+      auditResults.push(await logAudit("salon", op.key, finalAudit.action, finalAudit.reason));
+      const auditMsg = auditSaveMessage(auditResults);
+      outcome.push(T(auditMsg.ar, auditMsg.en));
     } finally {
       setExecuting(false);
     }
@@ -241,8 +243,10 @@ export default function SalonOperations() {
       const a = document.createElement("a");
       a.href = url; a.download = `pro2-backup-simulation-${manifest.checksum}.json`; a.click();
       URL.revokeObjectURL(url);
-      await logAudit("salon", "backup", "export", `${SIM}تصدير نسخة بعدّادات ${JSON.stringify(manifest.counts)} بصمة ${manifest.checksum}`);
-      toast({ title: ar ? "صُدّرت نسخة احتياطية محاكاة بعدّادات وبصمة" : "Simulation backup exported with counts and checksum" });
+      const auditSaved = await logAudit("salon", "backup", "export", `${SIM}تصدير نسخة بعدّادات ${JSON.stringify(manifest.counts)} بصمة ${manifest.checksum}`);
+      toast(auditSaved
+        ? { title: ar ? "صُدّرت نسخة احتياطية محاكاة بعدّادات وبصمة" : "Simulation backup exported with counts and checksum" }
+        : { title: ar ? "صُدّرت النسخة لكن تعذر حفظ سجل التدقيق" : "Backup exported but audit log save failed", variant: "destructive" as const });
     } finally {
       setBackingUp(false);
     }
