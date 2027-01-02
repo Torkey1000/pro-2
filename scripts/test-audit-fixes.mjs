@@ -2,7 +2,7 @@ import assert from "node:assert";
 import fs from "node:fs";
 import { mapEmployeeImport } from "../src/components/hr/importCalc.ts";
 import { atomicResult } from "../src/lib/atomicResult.ts";
-import { salonInvoiceAuditEvent } from "../src/components/salon/auditOutcome.ts";
+import { auditSaveMessage, salonInvoiceAuditEvent } from "../src/components/salon/auditOutcome.ts";
 
 const read = (path) => fs.readFileSync(path, "utf8");
 const migration = read("supabase/migrations/20261229100000_audit_remediation_phase6.sql");
@@ -81,6 +81,14 @@ assert.equal(salonInvoiceAuditEvent("المالك", null, "شجرة الحساب
 const salonUi = read("src/components/salon/SalonOperations.tsx");
 assert.ok(salonUi.includes("auditEvent = salonInvoiceAuditEvent(who, rpc)"));
 assert.ok(!salonUi.includes('logAudit("salon", op.key, "guided_execute"'));
+// فشل حفظ التدقيق يظهر ولا يُدّعى التسجيل.
+assert.ok(auditSaveMessage([true, true]).ar.includes("مسجلة"));
+assert.ok(auditSaveMessage([true, false]).ar.includes("تعذر حفظ سجل التدقيق"));
+assert.ok(auditSaveMessage([false]).ar.includes("غير موثقة"));
+assert.ok(salonUi.includes("auditResults.push(await logAudit"));
+assert.ok(salonUi.includes("auditSaveMessage(auditResults)"));
+assert.ok(!salonUi.includes("سُجلت الخطوات في التدقيق"));
+assert.ok(!salonUi.includes("سُجلت العملية وخطواتها محاكاة في سجل التدقيق"));
 
 // حماية خادمية للفاتورة الفارغة/الصفرية في الإنشاء والإصدار.
 const guard = read("supabase/migrations/20270101010000_invoice_nonempty_guard.sql");

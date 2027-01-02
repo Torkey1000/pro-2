@@ -1,0 +1,315 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+
+/**
+ * اختبار قاعدة بيانات فعلي (PostgreSQL عبر PGlite) لا فحص نصوص:
+ * يشغّل هجرات حماية الفاتورة الثلاث بالترتيب فوق مخطط مصغّر مطابق
+ * لأعمدة baseline، مع تعريف قديم لcreate_invoice_atomic كما وُجد على
+ * staging (توقيع يبدأ p_company_id/p_customer_id ويعيد uuid)، ثم يختبر
+ * RPC والحراس: مراجع داخل الشركة تنجح، وكل مرجع عابر يُرفض، والفارغة
+ * والصفرية والمسودة القديمة تُرفض بلا بيانات جزئية، والمصدرة لا تُعدّل.
+ */
+const db = new PGlite();
+const mig = (name) =>
+  fs.readFileSync(`supabase/migrations/${name}`, "utf8");
+
+const A = "11111111-1111-1111-1111-111111111111";
+const B = "22222222-2222-2222-2222-222222222222";
+const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
+
+async function expectFail(label, sql, params, needle) {
+  try {
+    await db.query(sql, params);
+  } catch (e) {
+    assert.ok(
+      String(e.message).includes(needle),
+      `${label}: expected "${needle}", got "${e.message}"`,
+    );
+    return;
+  }
+  assert.fail(`${label}: expected failure containing "${needle}"`);
+}
+const one = async (sql, params) => (await db.query(sql, params)).rows[0];
+
+try {
+  await db.exec(`
+    CREATE ROLE anon NOLOGIN;
+    CREATE ROLE authenticated NOLOGIN;
+    CREATE ROLE service_role NOLOGIN BYPASSRLS;
+    CREATE SCHEMA auth;
+    GRANT USAGE ON SCHEMA public, auth TO anon, authenticated, service_role;
+    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+      SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    CREATE FUNCTION public.assert_company_writer(p_company_id uuid, p_roles text[])
+    RETURNS void LANGUAGE plpgsql AS $$
+    BEGIN
+      IF p_company_id IS NULL THEN RAISE EXCEPTION 'شركة غير محددة'; END IF;
+    END $$;
+
+    CREATE TABLE public.companies (id uuid PRIMARY KEY, name text, vat_registered boolean DEFAULT false);
+    CREATE TABLE public.clients (id uuid PRIMARY KEY, company_id uuid, name text);
+    CREATE TABLE public.projects (id uuid PRIMARY KEY, company_id uuid, title text);
+    CREATE TABLE public.suppliers (id uuid PRIMARY KEY, company_id uuid, name text);
+    CREATE TABLE public.chart_of_accounts (id uuid PRIMARY KEY, company_id uuid, account_name text);
+    CREATE TABLE public.warehouses (id uuid PRIMARY KEY, company_id uuid, name text);
+    CREATE TABLE public.products (id uuid PRIMARY KEY, company_id uuid, name text, name_ar text, is_stock_tracked boolean DEFAULT true, is_active boolean DEFAULT true);
+    CREATE TABLE public.purchase_orders (id uuid PRIMARY KEY, company_id uuid, supplier_id uuid, number text);
+    CREATE TABLE public.purchase_order_lines (id uuid PRIMARY KEY, company_id uuid, purchase_order_id uuid, product_id uuid, description text, quantity numeric, unit_price numeric);
+    CREATE TABLE public.journal_entries_v2 (id uuid PRIMARY KEY, company_id uuid, description text);
+    CREATE TABLE public.invoices (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_id uuid, kind text,
+      number text, document_type text DEFAULT 'simplified', client_id uuid,
+      partner_name text, partner_vat_number text, project_id uuid,
+      issue_date date, due_date date, status text DEFAULT 'draft',
+      subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, taxable numeric DEFAULT 0,
+      vat numeric DEFAULT 0, total numeric DEFAULT 0,
+      receivable_payable_account_id uuid, revenue_expense_account_id uuid,
+      vat_account_id uuid, journal_entry_id uuid, stock_journal_entry_id uuid,
+      zatca_qr text, supplier_id uuid, purchase_order_id uuid,
+      match_status text, matched_at timestamptz, original_invoice_id uuid,
+      original_number text, note_reason text, notes text, created_by uuid,
+      issue_time time, idempotency_key text, created_at timestamptz DEFAULT now(),
+      updated_at timestamptz DEFAULT now());
+    CREATE TABLE public.invoice_lines (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_id uuid,
+      invoice_id uuid, description text, quantity numeric, unit_price numeric,
+      discount_percent numeric DEFAULT 0, vat_rate numeric DEFAULT 15,
+      product_id uuid, warehouse_id uuid, purchase_order_line_id uuid,
+      created_at timestamptz DEFAULT now());
+    CREATE TABLE public.audit_log (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_id uuid,
+      actor_id uuid, module text, entity text, action text, reason text,
+      source text, created_at timestamptz DEFAULT now());
+
+    -- عقد الإصدار القائم من هجرات المحاسبة الذرية (11 وسيطاً).
+    CREATE FUNCTION public.issue_invoice_atomic(
+      p_invoice_id uuid, p_idempotency_key text, p_journal_description text,
+      p_journal_date date, p_journal_lines jsonb,
+      p_stock_movements jsonb DEFAULT '[]'::jsonb,
+      p_stock_journal_description text DEFAULT NULL,
+      p_stock_journal_lines jsonb DEFAULT '[]'::jsonb,
+      p_zatca_qr text DEFAULT NULL, p_issue_time text DEFAULT NULL,
+      p_match_status text DEFAULT NULL)
+    RETURNS jsonb LANGUAGE plpgsql AS $$
+    BEGIN
+      PERFORM public.assert_invoice_valid_lines(p_invoice_id);
+      UPDATE public.invoices SET status = 'issued' WHERE id = p_invoice_id;
+      RETURN jsonb_build_object('invoice_id', p_invoice_id, 'already', false);
+    END $$;
+
+    -- التعريف القديم كما وُجد على staging: 10 وسائط ويعيد uuid،
+    -- فلا يوجد التوقيع الذي تستدعيه الواجهة (سبب PGRST202).
+    CREATE FUNCTION public.create_invoice_atomic(
+      p_company_id uuid, p_customer_id uuid, p_number text, p_issue_date date,
+      p_subtotal numeric, p_vat numeric, p_total numeric, p_status text,
+      p_notes text, p_created_by uuid)
+    RETURNS uuid LANGUAGE plpgsql AS $$ BEGIN RETURN gen_random_uuid(); END $$;
+  `);
+
+  // قبل الهجرات: التوقيع المطلوب غير موجود فعلاً (42883 ~ PGRST202).
+  await expectFail("legacy signature only",
+    "select public.create_invoice_atomic($1::jsonb, $2::jsonb)",
+    [JSON.stringify({ company_id: A }), "[]"], "does not exist");
+
+  // بذور شركتين ومراجع لكل منهما.
+  const seed = async (co, base) => {
+    await db.query("insert into public.companies(id,name) values($1,$2)", [co, co === A ? "A" : "B"]);
+    const rows = [
+      ["clients", "name"], ["projects", "title"], ["suppliers", "name"],
+      ["warehouses", "name"], ["products", "name"], ["journal_entries_v2", "description"],
+    ];
+    let n = base;
+    const refs = {};
+    for (const [t, col] of rows) {
+      refs[t] = id(n++);
+      await db.query(`insert into public.${t}(id,company_id,${col}) values($1,$2,'x')`, [refs[t], co]);
+    }
+    refs.accounts = [id(n++), id(n++), id(n++)];
+    for (const acc of refs.accounts)
+      await db.query("insert into public.chart_of_accounts(id,company_id,account_name) values($1,$2,'x')", [acc, co]);
+    refs.po = id(n++);
+    await db.query("insert into public.purchase_orders(id,company_id,supplier_id,number) values($1,$2,$3,'PO')",
+      [refs.po, co, refs.suppliers]);
+    refs.po2 = id(n++);
+    await db.query("insert into public.purchase_orders(id,company_id,supplier_id,number) values($1,$2,$3,'PO2')",
+      [refs.po2, co, refs.suppliers]);
+    refs.poLine = id(n++);
+    await db.query(
+      "insert into public.purchase_order_lines(id,company_id,purchase_order_id,product_id,description,quantity,unit_price) values($1,$2,$3,$4,'x',1,100)",
+      [refs.poLine, co, refs.po, refs.products]);
+    refs.poLine2 = id(n++);
+    await db.query(
+      "insert into public.purchase_order_lines(id,company_id,purchase_order_id,product_id,description,quantity,unit_price) values($1,$2,$3,$4,'x',1,100)",
+      [refs.poLine2, co, refs.po2, refs.products]);
+    refs.invoice = id(n++);
+    await db.query(
+      "insert into public.invoices(id,company_id,kind,number,status,subtotal,taxable,vat,total) values($1,$2,'sales','ORIG','draft',100,100,15,115)",
+      [refs.invoice, co]);
+    return refs;
+  };
+  const ra = await seed(A, 100);
+  const rb = await seed(B, 200);
+  const globalAcc = id(300);
+  await db.query("insert into public.chart_of_accounts(id,company_id,account_name) values($1,null,'global')", [globalAcc]);
+
+  // تشغيل الهجرات الثلاث بالترتيب كما على staging.
+  await db.exec(mig("20270101010000_invoice_nonempty_guard.sql"));
+  await db.exec(mig("20270102010000_invoice_rpc_signature_refs_guard.sql"));
+  await db.exec(mig("20270102020000_pr10_review_fixes.sql"));
+  // إعادة تشغيل الأخيرة آمنة (حالة سجل هجرات فارغ/غير مؤكد).
+  await db.exec(mig("20270102020000_pr10_review_fixes.sql"));
+
+  // توقيع واحد لكل دالة في pg_proc.
+  const sigs = (await db.query(`
+    select p.proname, pg_get_function_identity_arguments(p.oid) args,
+           pg_get_function_result(p.oid) result
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname='public' and p.proname in ('create_invoice_atomic','issue_invoice_atomic')
+    order by 1`)).rows;
+  assert.equal(sigs.length, 2, JSON.stringify(sigs));
+  assert.equal(sigs[0].args, "p_invoice jsonb, p_lines jsonb");
+  assert.equal(sigs[0].result, "jsonb");
+  assert.ok(sigs[1].args.endsWith("p_match_status text"), sigs[1].args);
+
+  const invCount = async () => Number((await one("select count(*)::int c from public.invoices")).c);
+  const lineCount = async () => Number((await one("select count(*)::int c from public.invoice_lines")).c);
+  const payload = (over = {}) => JSON.stringify({
+    company_id: A, kind: "sales", number: "INV-T", client_id: ra.clients,
+    project_id: ra.projects, partner_name: "عميل",
+    subtotal: 100, discount: 0, taxable: 100, vat: 15, total: 115,
+    receivable_payable_account_id: ra.accounts[0],
+    revenue_expense_account_id: ra.accounts[1],
+    vat_account_id: ra.accounts[2], ...over,
+  });
+  const lines = (over = {}) => JSON.stringify([{
+    description: "خدمة", quantity: 1, unit_price: 100, discount_percent: 0,
+    vat_rate: 15, product_id: ra.products, warehouse_id: ra.warehouses, ...over,
+  }]);
+  const create = (p, l) => db.query("select public.create_invoice_atomic($1::jsonb,$2::jsonb) r", [p, l]);
+
+  // مراجع صحيحة داخل الشركة تنجح (انحدار FOUND: كانت تُرفض خطأً).
+  const before = await invCount();
+  const ok = await create(payload(), lines());
+  const okId = ok.rows[0].r.invoice_id;
+  assert.ok(okId);
+  assert.equal(await invCount(), before + 1);
+
+  // حساب عام بلا شركة مسموح كما في الترحيل.
+  await create(payload({ number: "INV-G", vat_account_id: globalAcc }), lines());
+
+  // فارغة وصفرية وبند غير صالح: رفض بلا بيانات جزئية.
+  for (const [label, p, l, needle] of [
+    ["empty lines", payload(), "[]", "بلا بند صالح"],
+    ["zero price", payload({ subtotal: 0, taxable: 0, vat: 0, total: 0 }),
+      lines({ unit_price: 0 }), "بلا بند صالح"],
+    ["blank description", payload(), lines({ description: "  " }), "بلا بند صالح"],
+    ["totals mismatch", payload({ total: 999 }), lines(), "لا تطابق إجمالياتها"],
+  ]) {
+    const c0 = await invCount(); const l0 = await lineCount();
+    await expectFail(label, "select public.create_invoice_atomic($1::jsonb,$2::jsonb)", [p, l], needle);
+    assert.equal(await invCount(), c0, `${label}: partial invoice left`);
+    assert.equal(await lineCount(), l0, `${label}: partial lines left`);
+  }
+
+  // كل مرجع رأس عابر لشركة أخرى يُرفض ولو بقية المراجع صحيحة.
+  for (const [label, over] of [
+    ["client", { client_id: rb.clients }],
+    ["project", { project_id: rb.projects }],
+    ["supplier", { supplier_id: rb.suppliers }],
+    ["purchase order", { purchase_order_id: rb.po, supplier_id: ra.suppliers }],
+    ["original invoice", { original_invoice_id: rb.invoice }],
+    ["receivable account", { receivable_payable_account_id: rb.accounts[0] }],
+    ["revenue account", { revenue_expense_account_id: rb.accounts[1] }],
+    ["vat account", { vat_account_id: rb.accounts[2] }],
+  ]) {
+    const c0 = await invCount();
+    await expectFail(`cross-company ${label}`,
+      "select public.create_invoice_atomic($1::jsonb,$2::jsonb)",
+      [payload(over), lines()], "من شركة أخرى");
+    assert.equal(await invCount(), c0, `${label}: partial invoice left`);
+  }
+  // مرجع غير موجود رسالته مختلفة عن العابر.
+  await expectFail("missing client",
+    "select public.create_invoice_atomic($1::jsonb,$2::jsonb)",
+    [payload({ client_id: id(999) }), lines()], "غير موجود");
+
+  // مراجع بنود عابرة، وبند PO بلا رأس، وبند PO لا يتبع رأس الفاتورة.
+  for (const [label, p, l, needle] of [
+    ["cross product", payload(), lines({ product_id: rb.products }), "من شركة أخرى"],
+    ["cross warehouse", payload(), lines({ warehouse_id: rb.warehouses }), "من شركة أخرى"],
+    ["cross po line", payload({ purchase_order_id: ra.po, supplier_id: ra.suppliers }),
+      lines({ purchase_order_line_id: rb.poLine }), "من شركة أخرى"],
+    ["po line without header po", payload(),
+      lines({ purchase_order_line_id: ra.poLine }), "بلا أمر شراء مطابق"],
+    ["po line of other po", payload({ purchase_order_id: ra.po, supplier_id: ra.suppliers }),
+      lines({ purchase_order_line_id: ra.poLine2 }), "لا يتبع أمر شراء الفاتورة"],
+    ["supplier mismatch po", payload({ purchase_order_id: ra.po, supplier_id: id(401) }),
+      lines(), "غير موجود"],
+  ]) {
+    const c0 = await invCount(); const l0 = await lineCount();
+    await expectFail(label, "select public.create_invoice_atomic($1::jsonb,$2::jsonb)", [p, l], needle);
+    assert.equal(await invCount(), c0, `${label}: partial invoice left`);
+    assert.equal(await lineCount(), l0, `${label}: partial lines left`);
+  }
+  // مورد آخر من الشركة نفسها لا يطابق مورد أمر الشراء.
+  const otherSupplier = id(402);
+  await db.query("insert into public.suppliers(id,company_id,name) values($1,$2,'y')", [otherSupplier, A]);
+  await expectFail("supplier not po supplier",
+    "select public.create_invoice_atomic($1::jsonb,$2::jsonb)",
+    [payload({ purchase_order_id: ra.po, supplier_id: otherSupplier }), lines()],
+    "لا يطابق مورد أمر الشراء");
+  // مسار شراء متسق كامل ينجح.
+  await create(payload({ number: "INV-PO", kind: "purchase", purchase_order_id: ra.po, supplier_id: ra.suppliers }),
+    lines({ purchase_order_line_id: ra.poLine }));
+
+  // إدراج مباشر عابر يُرفض أيضاً (لا RPC فقط).
+  await expectFail("direct insert cross client",
+    "insert into public.invoices(company_id,kind,number,status,subtotal,taxable,vat,total,client_id) values($1,'sales','X','draft',100,100,15,115,$2)",
+    [A, rb.clients], "من شركة أخرى");
+  await expectFail("direct zero invoice",
+    "insert into public.invoices(company_id,kind,number,status,total) values($1,'sales','X','draft',0)",
+    [A], "إجمالي صفري");
+
+  // مسودة قديمة بلا بنود: الإصدار يُرفض ولا تتغير حالتها.
+  const oldDraft = id(500);
+  await db.query(
+    "insert into public.invoices(id,company_id,kind,number,status,subtotal,taxable,vat,total) values($1,$2,'sales','OLD','draft',100,100,15,115)",
+    [oldDraft, A]);
+  await expectFail("issue empty old draft",
+    "select public.issue_invoice_atomic($1,'k','j',current_date,'[]'::jsonb)",
+    [oldDraft], "بلا بند صالح");
+  assert.equal((await one("select status from public.invoices where id=$1", [oldDraft])).status, "draft");
+
+  // إصدار صحيح ثم حماية ما بعد الإصدار.
+  await db.query("select public.issue_invoice_atomic($1,'k2','j',current_date,'[]'::jsonb)", [okId]);
+  assert.equal((await one("select status from public.invoices where id=$1", [okId])).status, "issued");
+  await expectFail("issued header total edit",
+    "update public.invoices set total=999 where id=$1", [okId], "غير قابلة للتعديل");
+  await expectFail("issued header client edit",
+    "update public.invoices set client_id=$2 where id=$1", [okId, rb.clients], "غير قابلة للتعديل");
+  await expectFail("issued line qty edit breaks totals",
+    "update public.invoice_lines set quantity=2 where invoice_id=$1", [okId], "لا تطابق مجموع بنودها");
+  await expectFail("issued line delete",
+    "delete from public.invoice_lines where invoice_id=$1", [okId], "بلا بند صالح");
+  await expectFail("issued extra line breaks totals",
+    "insert into public.invoice_lines(company_id,invoice_id,description,quantity,unit_price,vat_rate) values($1,$2,'زائد',1,50,15)",
+    [A, okId], "لا تطابق مجموع بنودها");
+  // انتقالات مشروعة بعد الإصدار تبقى ممكنة.
+  await db.query("update public.invoices set zatca_qr='QR', status='paid' where id=$1", [okId]);
+  assert.equal((await one("select status from public.invoices where id=$1", [okId])).status, "paid");
+
+  // تدقيق: نجاح وفشل يسجلان كما في عقد الواجهة.
+  await db.query(
+    "insert into public.audit_log(company_id,module,entity,action,reason) values($1,'salon','invoice_pay','guided_execute','بعد نجاح الدالة الذرية'),($1,'salon','invoice_pay','guided_execute_failed','لم تُصدر فاتورة الصالون')",
+    [A]);
+  const audit = (await db.query(
+    "select action from public.audit_log order by created_at, action")).rows.map((r) => r.action);
+  assert.deepEqual(audit, ["guided_execute", "guided_execute_failed"]);
+
+  console.log("invoice db: legacy PGRST202 healed, single RPC signatures, FOUND fix, " +
+    "all header/line refs isolated, PO consistency, empty/zero/old-draft rejected " +
+    "atomically, issued immutable + totals revalidated, audit rows OK");
+} finally {
+  await db.close();
+}

@@ -29,3 +29,19 @@ export function salonInvoiceAuditEvent(
     reason: `${who} نفذ فاتورة صالون حقيقية${number ? ` ${number}` : ""} بدخول مالك فقط بعد نجاح الدالة الذرية`,
   };
 }
+
+/**
+ * نتيجة حفظ التدقيق كما تُعرض للمستخدم: فشل logAudit (false) يظهر صراحة
+ * ولا يُدّعى أن الخطوات سُجلت.
+ */
+export function auditSaveMessage(results: boolean[]): { ar: string; en: string } {
+  return results.every(Boolean)
+    ? {
+        ar: "كل خطوة مسجلة بمن أكملها ومتى في سجل التدقيق (الحوكمة)",
+        en: "Every step recorded with who completed it and when in the audit log (Governance)",
+      }
+    : {
+        ar: "تنبيه: تعذر حفظ سجل التدقيق كاملاً؛ العملية أعلاه كما وُصفت، لكن خطواتها غير موثقة في التدقيق — راجع صلاحيات التدقيق أو الهجرات ثم أعد المحاولة",
+        en: "Warning: the audit log could not be fully saved; the operation above stands as described, but its steps are not audit-documented — check audit permissions/migrations and retry",
+      };
+}
