@@ -212,6 +212,37 @@ try {
   assert.ok(cancelSrc.includes("assert_company_writer(v_inv.company_id,"));
   assert.ok(cancelSrc.includes("array['owner','admin','accountant']"));
 
+  // بقاء overload الإلغاء القديم المعيب (uuid,uuid) بجانب الصحيح كما
+  // على staging: هجرة التنظيف ترفض الحذف مع اعتماد قائم، ثم تحذف
+  // القديم فقط وتثبت توقيعاً واحداً (uuid,text)، وإعادتها آمنة.
+  await db.exec(`
+    CREATE FUNCTION public.cancel_invoice_atomic(p_invoice_id uuid, p_company_id uuid)
+    RETURNS jsonb LANGUAGE plpgsql AS $$ BEGIN RETURN '{}'::jsonb; END $$;
+    CREATE VIEW public.legacy_cancel_dep AS
+      SELECT public.cancel_invoice_atomic(
+        '00000000-0000-0000-0000-000000000001'::uuid,
+        '00000000-0000-0000-0000-000000000002'::uuid) AS r;`);
+  await assert.rejects(
+    db.exec(mig("20270102050000_pr11_cancel_overload_cleanup.sql")),
+    /اعتماديات على cancel_invoice_atomic\(uuid,uuid\)/);
+  await db.exec("DROP VIEW public.legacy_cancel_dep");
+  await db.exec(mig("20270102050000_pr11_cancel_overload_cleanup.sql"));
+  await db.exec(mig("20270102050000_pr11_cancel_overload_cleanup.sql"));
+  const cancelSigs = (await db.query(`
+    select pg_get_function_identity_arguments(p.oid) args,
+           pg_get_function_result(p.oid) result
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname='public' and p.proname='cancel_invoice_atomic'`)).rows;
+  assert.equal(cancelSigs.length, 1, JSON.stringify(cancelSigs));
+  assert.equal(cancelSigs[0].args, "p_invoice_id uuid, p_idempotency_key text");
+  assert.equal(cancelSigs[0].result, "jsonb");
+  await expectFail("legacy cancel overload gone",
+    "select public.cancel_invoice_atomic($1::uuid,$2::uuid)",
+    [ra.invoice, A], "does not exist");
+  const guardStatus2 = (await one("select public.invoice_guard_status() s")).s;
+  assert.equal(guardStatus2.migration, "20270102050000_pr11_cancel_overload_cleanup");
+  assert.equal(guardStatus2.cancel_signature_count, 1);
+
   // توقيع واحد لكل دالة في pg_proc.
   const sigs = (await db.query(`
     select p.proname, pg_get_function_identity_arguments(p.oid) args,
