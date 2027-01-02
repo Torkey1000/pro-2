@@ -102,6 +102,23 @@ const createFailReturn = financeUi.indexOf("return;", financeUi.indexOf("if (rpc
 const issueCall = financeUi.indexOf("if (issue) await issueInvoice", createRpc);
 assert.ok(createRpc >= 0 && createFailReturn > createRpc && issueCall > createFailReturn);
 
+// ملاحظتا PR #9: توقيع RPC واحد مطابق، ومراجع فاتورة معزولة بين الشركات.
+const refsGuard = read("supabase/migrations/20270102010000_invoice_rpc_signature_refs_guard.sql");
+assert.ok(refsGuard.includes("pg_get_function_identity_arguments(p.oid) <> 'p_invoice jsonb, p_lines jsonb'"));
+assert.ok(refsGuard.includes("p_match_status text'"));
+assert.ok(refsGuard.includes("create or replace function public.create_invoice_atomic(\n  p_invoice jsonb, p_lines jsonb)"));
+assert.ok(financeUi.includes("p_match_status: null"));
+for (const needle of [
+  "invoices_references_company_guard", "invoice_lines_references_company_guard",
+  "مرجع الفاتورة من شركة أخرى", "شركة بند الفاتورة لا تطابق شركة الفاتورة",
+  "بند أمر الشراء لا يتبع أمر شراء الفاتورة", "مورد الفاتورة لا يطابق مورد أمر الشراء",
+  "'clients','العميل'", "'projects','المشروع'", "'suppliers','المورد'",
+  "'purchase_orders','أمر الشراء'", "'invoices','الفاتورة الأصلية'",
+  "'products','المنتج أو الخدمة'", "'warehouses','المستودع'",
+  "'purchase_order_lines','بند أمر الشراء'",
+]) assert.ok(refsGuard.includes(needle), needle);
+assert.ok(!/\b(drop\s+table|drop\s+column|delete\s+from|truncate)\b/i.test(refsGuard));
+
 // التصدير يستخدم UUID محفوظاً أو معرف الفاتورة الثابت؛ لا randomUUID في XML.
 const financeCalc = read("src/components/finance/calc.ts");
 assert.ok(financeCalc.includes("[inv.uuid, inv.id].find"));
