@@ -473,7 +473,7 @@ export default function Finance() {
       p_stock_movements: movementRows,
       p_stock_journal_description: `${docType === "credit_note" ? tr("عودة مخزون إشعار دائن") : tr("تكلفة بضاعة مباعة")} ${str(inv.number)}`,
       p_stock_journal_lines: cogsLines,
-      p_zatca_qr: qr, p_issue_time: issueTime,
+      p_zatca_qr: qr, p_issue_time: issueTime, p_match_status: null,
     });
     if (!rpc.missingRpc) {
       if (rpc.error) {
