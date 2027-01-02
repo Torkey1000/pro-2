@@ -166,10 +166,51 @@ try {
   await db.exec(mig("20270102030000_pr11_review_fixes.sql"));
   // إعادة تشغيل الأخيرة آمنة (حالة سجل هجرات فارغ/تطبيق يدوي غير مؤكد).
   await db.exec(mig("20270102030000_pr11_review_fixes.sql"));
+  // محاكاة عيوب نسخة staging المكتشفة: guard_status يبحث توقيعاً خاطئاً
+  // issue_invoice_atomic(uuid,uuid)، وcancel يستدعي دالة غائبة وassert
+  // بوسيط واحد. يجب أن يفشل الإلغاء فعلاً قبل هجرة الإصلاح.
+  await db.exec(`
+    CREATE OR REPLACE FUNCTION public.invoice_guard_status()
+    RETURNS jsonb LANGUAGE sql STABLE AS $$
+      SELECT jsonb_build_object('migration','broken-staging',
+        'issue_present',
+        to_regprocedure('public.issue_invoice_atomic(uuid,uuid)') IS NOT NULL) $$;
+    CREATE OR REPLACE FUNCTION public.cancel_invoice_atomic(
+      p_invoice_id uuid, p_idempotency_key text DEFAULT NULL)
+    RETURNS jsonb LANGUAGE plpgsql AS $$
+    DECLARE v_company uuid;
+    BEGIN
+      SELECT company_id INTO v_company FROM public.invoices WHERE id = p_invoice_id;
+      PERFORM public.assert_company_writer(v_company);
+      PERFORM public.reverse_journal_entry_v2(p_invoice_id);
+      RETURN '{}'::jsonb;
+    END $$;`);
+  const brokenStatus = (await one("select public.invoice_guard_status() s")).s;
+  assert.equal(brokenStatus.issue_present, false);
+  await expectFail("broken staging cancel",
+    "select public.cancel_invoice_atomic($1,'x')", [ra.invoice], "does not exist");
+  // هجرة الإصلاح المكدسة، وإعادة تشغيلها آمنة.
+  await db.exec(mig("20270102040000_pr11_staging_signature_fixes.sql"));
+  await db.exec(mig("20270102040000_pr11_staging_signature_fixes.sql"));
   const guardStatus = (await one("select public.invoice_guard_status() s")).s;
-  assert.equal(guardStatus.migration, "20270102030000_pr11_review_fixes");
-  assert.ok(guardStatus.rpc_signatures.some((x) => x.startsWith("cancel_invoice_atomic(")));
+  assert.equal(guardStatus.migration, "20270102040000_pr11_staging_signature_fixes");
+  assert.deepEqual(guardStatus.rpc_present, {
+    create_invoice_atomic: true, issue_invoice_atomic: true,
+    cancel_invoice_atomic: true, assert_company_writer: true,
+  });
+  assert.equal(guardStatus.rpc_signatures.create_invoice_atomic,
+    "create_invoice_atomic(p_invoice jsonb, p_lines jsonb)");
+  assert.ok(guardStatus.rpc_signatures.issue_invoice_atomic
+    .endsWith("p_match_status text)"), guardStatus.rpc_signatures.issue_invoice_atomic);
+  assert.equal(guardStatus.rpc_signatures.assert_company_writer,
+    "assert_company_writer(p_company_id uuid, p_roles text[])");
   assert.ok(guardStatus.triggers.includes("invoice_lines_issued_immutable_guard"));
+  // جسم cancel المصحح لا يعتمد على الدالة الغائبة ويمرر الوسيطين.
+  const cancelSrc = (await one(
+    "select prosrc from pg_proc where oid = to_regprocedure('public.cancel_invoice_atomic(uuid,text)')")).prosrc;
+  assert.ok(!cancelSrc.includes("reverse_journal_entry_v2"));
+  assert.ok(cancelSrc.includes("assert_company_writer(v_inv.company_id,"));
+  assert.ok(cancelSrc.includes("array['owner','admin','accountant']"));
 
   // توقيع واحد لكل دالة في pg_proc.
   const sigs = (await db.query(`
