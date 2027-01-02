@@ -2,7 +2,8 @@ import assert from "node:assert";
 import fs from "node:fs";
 import { mapEmployeeImport } from "../src/components/hr/importCalc.ts";
 import { atomicResult } from "../src/lib/atomicResult.ts";
-import { auditSaveMessage, salonInvoiceAuditEvent } from "../src/components/salon/auditOutcome.ts";
+import { auditSaveMessage, recordSalonInvoiceAudit, salonInvoiceAuditEvent } from "../src/components/salon/auditOutcome.ts";
+import { logAuditWith } from "../src/lib/auditCore.ts";
 
 const read = (path) => fs.readFileSync(path, "utf8");
 const migration = read("supabase/migrations/20261229100000_audit_remediation_phase6.sql");
@@ -89,6 +90,39 @@ assert.ok(salonUi.includes("auditResults.push(await logAudit"));
 assert.ok(salonUi.includes("auditSaveMessage(auditResults)"));
 assert.ok(!salonUi.includes("سُجلت الخطوات في التدقيق"));
 assert.ok(!salonUi.includes("سُجلت العملية وخطواتها محاكاة في سجل التدقيق"));
+
+// المسار الفعلي logAudit: قلب الإدراج نفسه بحقن تبعيات، لا صف يدوي.
+{
+  const inserted = [];
+  const okDeps = {
+    getUserId: async () => "user-1", getCompanyId: async () => "co-1",
+    insert: async (row) => { inserted.push(row); return { error: null }; },
+  };
+  assert.equal(await logAuditWith(okDeps, "salon", "invoice_pay", "guided_execute", "سبب"), true);
+  assert.deepEqual(inserted[0], { company_id: "co-1", actor_id: "user-1", module: "salon",
+    entity: "invoice_pay", action: "guided_execute", reason: "سبب", source: "web" });
+  assert.equal(await logAuditWith({ ...okDeps, insert: async () => ({ error: { message: "RLS" } }) },
+    "salon", "invoice_pay", "guided_execute"), false);
+  assert.equal(await logAuditWith({ ...okDeps, insert: async () => { throw new Error("down"); } },
+    "salon", "invoice_pay", "guided_execute"), false);
+  // أربع حالات عبر recordSalonInvoiceAudit الذي تستخدمه الشاشة فعلاً.
+  const calls = [];
+  const logger = async (m, e, a, r) => { calls.push([m, e, a, r]); return true; };
+  let out = await recordSalonInvoiceAudit(logger, "invoice_pay", "المالك", rpcOk);
+  assert.equal(out.event.action, "guided_execute"); assert.equal(out.saved, true);
+  assert.ok(out.message.ar.includes("مسجلة"));
+  out = await recordSalonInvoiceAudit(logger, "invoice_pay", "المالك", rpcFail);
+  assert.equal(out.event.action, "guided_execute_failed");
+  out = await recordSalonInvoiceAudit(logger, "invoice_pay", "المالك", rpcMissing);
+  assert.equal(out.event.action, "guided_execute_failed");
+  assert.ok(out.event.reason.includes("غير مطبقة"));
+  out = await recordSalonInvoiceAudit(async () => false, "invoice_pay", "المالك", rpcOk);
+  assert.equal(out.saved, false);
+  assert.ok(out.message.ar.includes("تعذر حفظ سجل التدقيق"));
+  assert.ok(!out.message.ar.includes("كل خطوة مسجلة"));
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every(([m, e]) => m === "salon" && e === "invoice_pay"));
+}
 
 // حماية خادمية للفاتورة الفارغة/الصفرية في الإنشاء والإصدار.
 const guard = read("supabase/migrations/20270101010000_invoice_nonempty_guard.sql");

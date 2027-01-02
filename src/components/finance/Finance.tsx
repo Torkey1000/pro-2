@@ -522,11 +522,24 @@ export default function Finance() {
   }
 
   async function cancelInvoice(inv: Row) {
-    if (inv.status !== "draft") {
-      toast({ title: tr("الفاتورة المصدرة لا تُلغى بصمت؛ صححها بقيد عكسي من الدفاتر"), variant: "destructive" });
+    if (inv.status === "draft") {
+      await db.from("invoices").update({ status: "cancelled" }).eq("id", str(inv.id));
+      await load();
       return;
     }
-    await db.from("invoices").update({ status: "cancelled" }).eq("id", str(inv.id));
+    if (inv.status === "partially_paid" || inv.status === "paid") {
+      toast({ title: tr("فاتورة عليها دفع لا تُلغى؛ رد الدفع بقيد عكسي أولاً"), variant: "destructive" });
+      return;
+    }
+    // المصدرة تُلغى ذرياً فقط: قيد عكسي مرحل مرتبط ثم إلغاء، أو لا شيء.
+    const rpc = await callAtomic<Row>("cancel_invoice_atomic", {
+      p_invoice_id: str(inv.id), p_idempotency_key: `invoice-cancel:${str(inv.id)}`,
+    });
+    if (rpc.error) {
+      toast({ title: tr("تعذر إلغاء الفاتورة ذرياً؛ لم يُكتب شيء"), description: rpc.error, variant: "destructive" });
+      return;
+    }
+    toast({ title: tr("أُلغيت الفاتورة بقيد عكسي مرحل مرتبط بها") });
     await load();
   }
 

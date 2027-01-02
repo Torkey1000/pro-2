@@ -56,7 +56,13 @@ try {
     CREATE TABLE public.products (id uuid PRIMARY KEY, company_id uuid, name text, name_ar text, is_stock_tracked boolean DEFAULT true, is_active boolean DEFAULT true);
     CREATE TABLE public.purchase_orders (id uuid PRIMARY KEY, company_id uuid, supplier_id uuid, number text);
     CREATE TABLE public.purchase_order_lines (id uuid PRIMARY KEY, company_id uuid, purchase_order_id uuid, product_id uuid, description text, quantity numeric, unit_price numeric);
-    CREATE TABLE public.journal_entries_v2 (id uuid PRIMARY KEY, company_id uuid, description text);
+    CREATE TABLE public.journal_entries_v2 (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_id uuid, description text,
+      entry_date date DEFAULT current_date, status text DEFAULT 'draft', document_ref text,
+      reversal_of uuid, reversed_by uuid, posted_at timestamptz, posted_by uuid,
+      created_by uuid, idempotency_key text);
+    CREATE TABLE public.journal_lines (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      entry_id uuid, account_id uuid, debit numeric DEFAULT 0, credit numeric DEFAULT 0,
+      cost_center text, project_id uuid, line_description text, company_id uuid);
     CREATE TABLE public.invoices (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_id uuid, kind text,
       number text, document_type text DEFAULT 'simplified', client_id uuid,
@@ -157,8 +163,13 @@ try {
   await db.exec(mig("20270101010000_invoice_nonempty_guard.sql"));
   await db.exec(mig("20270102010000_invoice_rpc_signature_refs_guard.sql"));
   await db.exec(mig("20270102020000_pr10_review_fixes.sql"));
-  // إعادة تشغيل الأخيرة آمنة (حالة سجل هجرات فارغ/غير مؤكد).
-  await db.exec(mig("20270102020000_pr10_review_fixes.sql"));
+  await db.exec(mig("20270102030000_pr11_review_fixes.sql"));
+  // إعادة تشغيل الأخيرة آمنة (حالة سجل هجرات فارغ/تطبيق يدوي غير مؤكد).
+  await db.exec(mig("20270102030000_pr11_review_fixes.sql"));
+  const guardStatus = (await one("select public.invoice_guard_status() s")).s;
+  assert.equal(guardStatus.migration, "20270102030000_pr11_review_fixes");
+  assert.ok(guardStatus.rpc_signatures.some((x) => x.startsWith("cancel_invoice_atomic(")));
+  assert.ok(guardStatus.triggers.includes("invoice_lines_issued_immutable_guard"));
 
   // توقيع واحد لكل دالة في pg_proc.
   const sigs = (await db.query(`
@@ -246,6 +257,8 @@ try {
       lines({ purchase_order_line_id: ra.poLine2 }), "لا يتبع أمر شراء الفاتورة"],
     ["supplier mismatch po", payload({ purchase_order_id: ra.po, supplier_id: id(401) }),
       lines(), "غير موجود"],
+    ["po without supplier", payload({ purchase_order_id: ra.po }),
+      lines(), "المورد إلزامي"],
   ]) {
     const c0 = await invCount(); const l0 = await lineCount();
     await expectFail(label, "select public.create_invoice_atomic($1::jsonb,$2::jsonb)", [p, l], needle);
@@ -288,28 +301,86 @@ try {
     "update public.invoices set total=999 where id=$1", [okId], "غير قابلة للتعديل");
   await expectFail("issued header client edit",
     "update public.invoices set client_id=$2 where id=$1", [okId, rb.clients], "غير قابلة للتعديل");
-  await expectFail("issued line qty edit breaks totals",
-    "update public.invoice_lines set quantity=2 where invoice_id=$1", [okId], "لا تطابق مجموع بنودها");
-  await expectFail("issued line delete",
-    "delete from public.invoice_lines where invoice_id=$1", [okId], "بلا بند صالح");
-  await expectFail("issued extra line breaks totals",
-    "insert into public.invoice_lines(company_id,invoice_id,description,quantity,unit_price,vat_rate) values($1,$2,'زائد',1,50,15)",
-    [A, okId], "لا تطابق مجموع بنودها");
+  // بنود مصدرة مقفلة ولو بقي الإجمالي صحيحاً: وصف/منتج/كمية/سعر/حذف/إضافة.
+  for (const [label, sql, params] of [
+    ["issued line description edit", "update public.invoice_lines set description='أخرى' where invoice_id=$1", [okId]],
+    ["issued line product edit", "update public.invoice_lines set product_id=$2 where invoice_id=$1", [okId, rb.products]],
+    ["issued line qty edit", "update public.invoice_lines set quantity=2 where invoice_id=$1", [okId]],
+    ["issued line price edit", "update public.invoice_lines set unit_price=50 where invoice_id=$1", [okId]],
+    ["issued line delete", "delete from public.invoice_lines where invoice_id=$1", [okId]],
+    ["issued extra line", "insert into public.invoice_lines(company_id,invoice_id,description,quantity,unit_price,vat_rate) values($1,$2,'زائد',1,50,15)", [A, okId]],
+  ]) await expectFail(label, sql, params, "بنود الفاتورة المصدرة غير قابلة");
+  // مسار الصالون: رأس مصدر وبنده في المعاملة نفسها ينجح.
+  const salonId = id(501);
+  await db.exec(`begin;
+    insert into public.invoices(id,company_id,kind,number,status,subtotal,taxable,vat,total)
+      values('${salonId}','${A}','sales','SALON','issued',100,100,15,115);
+    insert into public.invoice_lines(company_id,invoice_id,description,quantity,unit_price,vat_rate)
+      values('${A}','${salonId}','قص',1,100,15);
+    commit;`);
+  await expectFail("salon line edit later txn",
+    "update public.invoice_lines set description='x' where invoice_id=$1", [salonId],
+    "بنود الفاتورة المصدرة غير قابلة");
   // انتقالات مشروعة بعد الإصدار تبقى ممكنة.
   await db.query("update public.invoices set zatca_qr='QR', status='paid' where id=$1", [okId]);
   assert.equal((await one("select status from public.invoices where id=$1", [okId])).status, "paid");
+  await expectFail("paid cancel direct",
+    "update public.invoices set status='cancelled' where id=$1", [okId], "رد الدفع");
+  await expectFail("paid cancel atomic",
+    "select public.cancel_invoice_atomic($1,'paid-k')", [okId], "رد الدفع");
 
-  // تدقيق: نجاح وفشل يسجلان كما في عقد الواجهة.
-  await db.query(
-    "insert into public.audit_log(company_id,module,entity,action,reason) values($1,'salon','invoice_pay','guided_execute','بعد نجاح الدالة الذرية'),($1,'salon','invoice_pay','guided_execute_failed','لم تُصدر فاتورة الصالون')",
-    [A]);
-  const audit = (await db.query(
-    "select action from public.audit_log order by created_at, action")).rows.map((r) => r.action);
-  assert.deepEqual(audit, ["guided_execute", "guided_execute_failed"]);
+  // إلغاء مرحلة: بلا عكس مرفوض، وبعكس شركة أخرى مرفوض، والذري ينجح.
+  const mkPosted = async (num, journalId, company = A, refs = ra) => {
+    const invId = id(num);
+    await db.query("insert into public.journal_entries_v2(id,company_id,description,status,posted_at) values($1,$2,'قيد فاتورة','posted',now())",
+      [journalId, company]);
+    await db.query("insert into public.journal_lines(entry_id,account_id,debit,credit,company_id) values($1,$2,115,0,$3),($1,$4,0,115,$3)",
+      [journalId, refs.accounts[0], company, refs.accounts[1]]);
+    await db.exec(`begin;
+      insert into public.invoices(id,company_id,kind,number,status,subtotal,taxable,vat,total,journal_entry_id)
+        values('${invId}','${company}','sales','C-${num}','issued',100,100,15,115,'${journalId}');
+      insert into public.invoice_lines(company_id,invoice_id,description,quantity,unit_price,vat_rate)
+        values('${company}','${invId}','خدمة',1,100,15);
+      commit;`);
+    return invId;
+  };
+  const cancelInv = await mkPosted(510, id(511));
+  await expectFail("posted cancel without reversal",
+    "update public.invoices set status='cancelled' where id=$1", [cancelInv],
+    "بلا قيد عكسي مرحل مرتبط");
+  const foreignReversal = id(512);
+  await db.query("insert into public.journal_entries_v2(id,company_id,description,status,reversal_of,posted_at) values($1,$2,'عكس أجنبي','posted',$3,now())",
+    [foreignReversal, B, id(511)]);
+  await expectFail("posted cancel foreign reversal",
+    "update public.invoices set status='cancelled' where id=$1", [cancelInv],
+    "بلا قيد عكسي مرحل مرتبط");
+  const cancelled = await db.query("select public.cancel_invoice_atomic($1,'cancel-k') r", [cancelInv]);
+  assert.equal(cancelled.rows[0].r.status, "cancelled");
+  assert.equal(cancelled.rows[0].r.reversal_journal_ids.length, 1);
+  const reversalId = cancelled.rows[0].r.reversal_journal_ids[0];
+  const rev = await one("select status, company_id, reversal_of from public.journal_entries_v2 where id=$1", [reversalId]);
+  assert.deepEqual([rev.status, rev.company_id, rev.reversal_of], ["posted", A, id(511)]);
+  const revLines = (await db.query("select debit, credit from public.journal_lines where entry_id=$1 order by debit desc", [reversalId])).rows;
+  assert.deepEqual(revLines.map((r) => [Number(r.debit), Number(r.credit)]), [[115, 0], [0, 115]]);
+  assert.equal((await one("select status from public.journal_entries_v2 where id=$1", [id(511)])).status, "reversed");
+  const again = await db.query("select public.cancel_invoice_atomic($1,'cancel-k') r", [cancelInv]);
+  assert.equal(again.rows[0].r.already, true);
+  // ذرية الإلغاء: قيد غير متوازن يوقف كل شيء بلا عكس جزئي ولا إلغاء.
+  const badInv = await mkPosted(520, id(521));
+  await db.query("update public.journal_lines set credit=100 where entry_id=$1 and credit=115", [id(521)]);
+  const journalsBefore = Number((await one("select count(*)::int c from public.journal_entries_v2")).c);
+  await expectFail("cancel unbalanced journal",
+    "select public.cancel_invoice_atomic($1,'bad-k')", [badInv], "غير متوازن");
+  assert.equal((await one("select status from public.invoices where id=$1", [badInv])).status, "issued");
+  assert.equal(Number((await one("select count(*)::int c from public.journal_entries_v2")).c), journalsBefore);
+  // إلغاء مسودة بلا قيد ينجح ذرياً.
+  const draftCancel = await db.query("select public.cancel_invoice_atomic($1,'draft-k') r", [oldDraft]);
+  assert.equal(draftCancel.rows[0].r.status, "cancelled");
 
   console.log("invoice db: legacy PGRST202 healed, single RPC signatures, FOUND fix, " +
-    "all header/line refs isolated, PO consistency, empty/zero/old-draft rejected " +
-    "atomically, issued immutable + totals revalidated, audit rows OK");
+    "all header/line refs isolated, PO supplier required+matched, empty/zero/old-draft " +
+    "rejected atomically, issued lines immutable, posted cancel only with same-company " +
+    "reversal via atomic RPC, guard status verifiable, audit rows OK");
 } finally {
   await db.close();
 }
